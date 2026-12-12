@@ -16,6 +16,9 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 - **Render:** medium-poly 3D, rendered at low resolution and scaled up for a pixelly look.
 - **World shape:** a "tiny globe" like *Animal Crossing*: the world rolls away over a horizon
   as you walk up the screen, so heading north feels a little like walking downhill.
+- **Setting:** Pacific Northwest. A village in a clearing, hemmed in by a **looming conifer
+  forest** and a **large, dark lake**. Overcast skies, mist, mossy greens, timber cabins.
+  No deciduous trees.
 - **Characters:** everyone is stubby. Villagers are animals.
 - **Player (for now):** a little hooded figure.
 - **No combat.** All pressure is social, spiritual and economic.
@@ -39,6 +42,12 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 - **Water sits below ground level**, carved into whatever level it's on. Rivers on high
   ground spill down waterfalls.
 - The island is painted as two PNGs in `assets/maps/` (see the README there).
+- **The wilds are procedural** (seeded): the lake pushes in from one side with a noise-shaped
+  shoreline, and the forest closes in on the rest with a ragged edge and lone stragglers.
+  Both avoid the village (paths, ramps, cliffs, buildings).
+- **The lake can be waded into**, but it shelves away from a pebbly shore and darkens as it
+  deepens. **Go too deep and you die** (why: TBD!). You slow down as the water rises.
+- Trees between the camera and the player dither away so you never lose sight of yourself.
 - The grid can be edited live from code and rebuilt in well under a tenth of a second,
   ready for terraforming, pond placement, etc.
 
@@ -88,5 +97,7 @@ Big games get finished by building a *small complete loop* first, then widening 
 - What do prayers look like as a resource? A number, physical objects, something stranger?
 - Is the village a single hand-built map, or partly generated?
 - Who is the hooded figure, story-wise? Why do they owe a demon?
-- **Crossing water and cliffs:** bridges? ladders? a vaulting pole? (The starter island's
-  north-east corner is cut off by the river until we have bridges!)
+- **Crossing water and cliffs:** bridges? ladders? a vaulting pole?
+- **Why does deep water kill you?** Something in the lake? The patron? Cold? (Death text is placeholder.)
+- **What does dying cost?** Right now you just respawn. Lost prayers? Patron displeasure?
+- **Is the forest ever enterable?** Paths into it, clearings, things living in it?

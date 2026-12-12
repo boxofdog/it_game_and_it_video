@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/pixel_display.gd" id="1_display"]
 [ext_resource type="PackedScene" path="res://scenes/levels/test_level.tscn" id="2_level"]
+[ext_resource type="Script" path="res://scripts/death_screen.gd" id="3_death"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -39,4 +40,25 @@ theme_override_colors/font_color = Color(1, 1, 1, 0.85)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 22
-text = "WASD move  ·  Shift sprint  ·  Q / E rotate camera"
+text = "WASD move  ·  Shift sprint  ·  Q / E rotate camera  ·  mind the deep water"
+
+[node name="DeathScreen" type="ColorRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.05, 0)
+script = ExtResource("3_death")
+
+[node name="Message" type="Label" parent="UI/DeathScreen"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.85, 1)
+theme_override_font_sizes/font_size = 44
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -93,3 +93,14 @@ func _update_world_curve(b: Basis) -> void:
 	RenderingServer.global_shader_parameter_set("curve_origin", _focus)
 	RenderingServer.global_shader_parameter_set("curve_forward", forward.normalized())
 	RenderingServer.global_shader_parameter_set("curve_radius", world_curve_radius if world_curve_enabled else 0.0)
+	RenderingServer.global_shader_parameter_set("camera_back", b.z)
+	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)
+	if target:
+		RenderingServer.global_shader_parameter_set("player_position", target.global_position)
+
+
+## Jump straight to the target with no smoothing (e.g. after respawning).
+func snap_to_target() -> void:
+	if target:
+		_focus = target.global_position
+	_update_transform()

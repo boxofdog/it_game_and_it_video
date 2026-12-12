@@ -9,8 +9,8 @@ A 3D game made in **Godot 4.8**.
 
 See **[docs/DESIGN.md](docs/DESIGN.md)** for the pitch, the systems wishlist and open questions.
 
-**Reshaping the island:** it's painted as two tiny PNGs in `assets/maps/`.
-See [assets/maps/README.md](assets/maps/README.md) for the colour legend.
+**Reshaping the village:** it's painted as two tiny PNGs in `assets/maps/`; the lake and
+forest around it are generated from a seed. See [assets/maps/README.md](assets/maps/README.md).
 
 ---
 
@@ -30,6 +30,8 @@ See [assets/maps/README.md](assets/maps/README.md) for the colour legend.
 | Sprint          | Shift             | X / Square*          |
 | Rotate camera   | Q / E             | Left / Right bumper  |
 
+Mind the lake: wade in too deep and you won't come back (well, you'll respawn).
+
 \* Temporary binding, we'll pick real ones once we know what the game needs.
 
 ---
@@ -38,7 +40,7 @@ See [assets/maps/README.md](assets/maps/README.md) for the colour legend.
 
 ```
 assets/          <- YOUR stuff goes here
-  maps/          The island, painted as pixel images (1 pixel = 1 tile)
+  maps/          The village, painted as pixel images (1 pixel = 1 tile)
   models/        3D models (.glb / .gltf preferred, .blend also works)
   textures/      Images used on models (.png)
   materials/     Godot material files (.tres) we make from your textures

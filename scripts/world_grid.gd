@@ -4,14 +4,17 @@ extends Node3D
 ## The tile-based world: a grid of 1 m tiles, each with a height level and a
 ## ground type, Animal Crossing style.
 ##
-## The island is authored as two small images where 1 pixel = 1 tile
-## (see assets/maps/README.md for the colour legend):
-##   - height_map: which level each tile is on (0, 1, 2, 3) plus ramps
-##   - ground_map: what's painted on top (path, sand, water), transparent = grass
+## Two layers make the world:
+##  1. The village, hand-painted as two small images where 1 pixel = 1 tile
+##     (see assets/maps/README.md for the colour legend):
+##       - height_map: which level each tile is on (0, 1, 2, 3) plus ramps
+##       - ground_map: what's painted on top (path, sand, water), transparent = grass
+##  2. The wilds, generated from `world_seed` (see WorldGenerator): a big lake
+##     on one side and a looming conifer forest closing in the rest.
 ##
-## From those it builds the terrain mesh, cliff faces, water, and collision.
-## Cliffs get invisible barriers so you can't walk off edges or into water;
-## ramps are the only way between levels.
+## From those it builds the terrain mesh, cliffs, water, trees and collision.
+## Cliffs and the forest get invisible barriers; ramps are the only way between
+## levels. The lake can be waded into, but past `deadly_depth` it kills you.
 ##
 ## Game code can change tiles at runtime (terraforming, placing a pond...):
 ##     grid.set_kind(cell, WorldGrid.Kind.WATER)
@@ -20,7 +23,7 @@ extends Node3D
 
 signal rebuilt
 
-enum Kind { GRASS, PATH, SAND, WATER, RAMP }
+enum Kind { GRASS, PATH, SAND, WATER, RAMP, LAKE, FOREST }
 enum Dir { NORTH, EAST, SOUTH, WEST }  # North is -Z, i.e. "up" in the map image
 
 const TILE_SIZE := 1.0
@@ -50,23 +53,89 @@ const GROUND_LEGEND := {
 		ground_map = value
 		_queue_rebuild(true)
 
+@export_group("Wilds (procedural)")
+## Change this to get a different lake and forest. Same seed = same world.
+@export var world_seed: int = 1:
+	set(value):
+		world_seed = value
+		_queue_rebuild(true)
+## Pick a new random seed every time the game starts (the editor keeps `world_seed`).
+@export var randomize_seed_on_start: bool = false
+@export_tool_button("Reroll lake & forest", "RandomNumberGenerator") var _reroll_button := _reroll
+@export var generate_lake: bool = true:
+	set(value):
+		generate_lake = value
+		_queue_rebuild(true)
+## Roughly how big the lake is. 1 = normal.
+@export_range(0.5, 2.0, 0.05) var lake_size: float = 1.0:
+	set(value):
+		lake_size = value
+		_queue_rebuild(true)
+## How much deeper the lake gets per tile away from the shore, in metres.
+@export var lake_shelf_slope: float = 0.3:
+	set(value):
+		lake_shelf_slope = value
+		_queue_rebuild(true)
+@export var lake_max_depth: float = 4.0:
+	set(value):
+		lake_max_depth = value
+		_queue_rebuild(true)
+## Water deeper than this (in metres) kills you. The water darkens toward it.
+@export var deadly_depth: float = 0.8:
+	set(value):
+		deadly_depth = value
+		_queue_rebuild()
+@export var generate_forest: bool = true:
+	set(value):
+		generate_forest = value
+		_queue_rebuild(true)
+## How far the forest reaches in from the map edge, in tiles (varies between these).
+@export var forest_depth_min: float = 5.0:
+	set(value):
+		forest_depth_min = value
+		_queue_rebuild(true)
+@export var forest_depth_max: float = 11.0:
+	set(value):
+		forest_depth_max = value
+		_queue_rebuild(true)
+## Chance of a lone fir on grass tiles right next to the forest (fades out further in).
+@export_range(0.0, 1.0, 0.01) var lone_tree_density: float = 0.12:
+	set(value):
+		lone_tree_density = value
+		_queue_rebuild(true)
+## Fraction of forest tiles with a tree on them.
+@export_range(0.0, 1.0, 0.01) var forest_density: float = 0.6:
+	set(value):
+		forest_density = value
+		_queue_rebuild()
+## Leave empty to use the built-in placeholder fir. A Blockbench model's mesh goes here.
+@export var tree_mesh: Mesh:
+	set(value):
+		tree_mesh = value
+		_queue_rebuild()
+
 @export_group("Shape")
 ## How tall one level (one cliff) is, in metres.
 @export var level_height: float = 1.25:
 	set(value):
 		level_height = value
 		_queue_rebuild()
-## How far below the surrounding ground the water surface sits.
+## How far below the surrounding ground painted water (ponds, rivers) sits.
 @export var water_drop: float = 0.3:
 	set(value):
 		water_drop = value
 		_queue_rebuild()
+## Height of the lake's surface (just under the shore).
+@export var lake_surface: float = -0.12:
+	set(value):
+		lake_surface = value
+		_queue_rebuild()
 ## How far the invisible cliff barriers reach above the top of a cliff.
 @export var barrier_height: float = 3.0
-## How many tiles of open ocean to draw around the island.
-@export var ocean_margin: int = 24:
+## How many tiles of forest / lake to draw past the edge of the map.
+@export var outer_margin: int = 16:
 	set(value):
-		ocean_margin = value
+		outer_margin = value
 		_queue_rebuild()
 
 @export_group("Look")
@@ -75,31 +144,46 @@ const GROUND_LEGEND := {
 	set(value):
 		show_tile_checker = value
 		_queue_rebuild()
-@export var grass_color := Color(0.45, 0.68, 0.35):
+@export var grass_color := Color(0.36, 0.50, 0.30):
 	set(value):
 		grass_color = value
 		_queue_rebuild()
-@export var path_color := Color(0.80, 0.70, 0.52):
+@export var path_color := Color(0.55, 0.48, 0.38):
 	set(value):
 		path_color = value
 		_queue_rebuild()
-@export var sand_color := Color(0.93, 0.86, 0.62):
+@export var shore_color := Color(0.60, 0.58, 0.53):
 	set(value):
-		sand_color = value
+		shore_color = value
 		_queue_rebuild()
-@export var ramp_color := Color(0.66, 0.56, 0.45):
+@export var ramp_color := Color(0.46, 0.38, 0.30):
 	set(value):
 		ramp_color = value
 		_queue_rebuild()
-@export var cliff_color := Color(0.60, 0.48, 0.38):
+@export var cliff_color := Color(0.47, 0.47, 0.44):
 	set(value):
 		cliff_color = value
 		_queue_rebuild()
-@export var riverbed_color := Color(0.33, 0.40, 0.33):
+@export var forest_floor_color := Color(0.17, 0.24, 0.16):
 	set(value):
-		riverbed_color = value
+		forest_floor_color = value
 		_queue_rebuild()
-@export var water_material: Material
+@export var lakebed_color := Color(0.30, 0.30, 0.25):
+	set(value):
+		lakebed_color = value
+		_queue_rebuild()
+@export var pond_color := Color(0.30, 0.48, 0.52):
+	set(value):
+		pond_color = value
+		_queue_rebuild()
+@export var shallow_water_color := Color(0.38, 0.55, 0.55):
+	set(value):
+		shallow_water_color = value
+		_queue_rebuild()
+@export var deep_water_color := Color(0.06, 0.12, 0.17):
+	set(value):
+		deep_water_color = value
+		_queue_rebuild()
 
 var width: int = 0
 var depth: int = 0
@@ -109,19 +193,33 @@ var _kind := PackedByteArray()
 var _ramp_dir := PackedByteArray()  # uphill direction (Dir)
 var _ramp_idx := PackedByteArray()  # which tile of the ramp this is, from the bottom
 var _ramp_len := PackedByteArray()  # how many tiles long the ramp is
+var _lake_depth := PackedFloat32Array()
+var _tree := PackedByteArray()  # lone trees standing in the clearing
 
 var _mesh_instance: MeshInstance3D
 var _body: StaticBody3D
 var _collision: CollisionShape3D
+var _trees: MultiMeshInstance3D
+var _tree_body: StaticBody3D
 var _terrain_material: StandardMaterial3D
+var _water_material: StandardMaterial3D
+var _tree_material: StandardMaterial3D
+var _default_tree_mesh: Mesh
 var _rebuild_queued := false
 var _reload_queued := false
 
 
 func _ready() -> void:
+	add_to_group("world_grid")
+	if randomize_seed_on_start and not Engine.is_editor_hint():
+		world_seed = randi()
 	_ensure_nodes()
-	load_from_maps()
+	_reload()
 	rebuild()
+
+
+func _reroll() -> void:
+	world_seed = randi() % 100000
 
 
 # --- Coordinates ------------------------------------------------------------
@@ -149,10 +247,14 @@ func _origin() -> Vector2:
 	return Vector2(-width * TILE_SIZE * 0.5, -depth * TILE_SIZE * 0.5)
 
 
+func _clamp(cell: Vector2i) -> Vector2i:
+	return Vector2i(clampi(cell.x, 0, maxi(width - 1, 0)), clampi(cell.y, 0, maxi(depth - 1, 0)))
+
+
 # --- Reading and editing tiles ----------------------------------------------
 
 func get_level(cell: Vector2i) -> int:
-	return _level[_i(cell)] if in_bounds(cell) else 0
+	return _level[_i(_clamp(cell))] if width > 0 else 0
 
 
 func set_level(cell: Vector2i, level: int) -> void:
@@ -160,8 +262,9 @@ func set_level(cell: Vector2i, level: int) -> void:
 		_level[_i(cell)] = level
 
 
+## Outside the map, this returns the kind of the nearest edge tile.
 func get_kind(cell: Vector2i) -> Kind:
-	return _kind[_i(cell)] as Kind if in_bounds(cell) else Kind.WATER
+	return _kind[_i(_clamp(cell))] as Kind if width > 0 else Kind.GRASS
 
 
 ## Note: ramps are worked out from the height map; to add one at runtime,
@@ -184,9 +287,49 @@ func set_ramp(cell: Vector2i, base_level: int, uphill: Dir, index: int = 0, leng
 	_ramp_len[i] = length
 
 
-## Can the player (or a villager) stand on this tile?
+## How deep the lakebed is under the lake's surface at this tile, in metres.
+func get_lake_depth(cell: Vector2i) -> float:
+	return _lake_depth[_i(_clamp(cell))] if width > 0 else 0.0
+
+
+func set_lake_depth(cell: Vector2i, metres: float) -> void:
+	if in_bounds(cell):
+		_lake_depth[_i(cell)] = metres
+
+
+func has_tree(cell: Vector2i) -> bool:
+	return in_bounds(cell) and _tree[_i(cell)] == 1
+
+
+func set_tree(cell: Vector2i, value: bool) -> void:
+	if in_bounds(cell):
+		_tree[_i(cell)] = 1 if value else 0
+
+
+## Can the player (or a villager) stand on this tile? (Deep lake counts as
+## walkable: it's just a very bad idea.)
 func is_walkable(cell: Vector2i) -> bool:
-	return in_bounds(cell) and get_kind(cell) != Kind.WATER
+	if not in_bounds(cell):
+		return false
+	var k := get_kind(cell)
+	return k != Kind.WATER and k != Kind.FOREST and not has_tree(cell)
+
+
+## Ground you can move across freely, ignoring individual trees (they have
+## their own round collision). Forest, rivers and off-map are not.
+func _open_ground(cell: Vector2i) -> bool:
+	if not in_bounds(cell):
+		return false
+	var k := get_kind(cell)
+	return k != Kind.WATER and k != Kind.FOREST
+
+
+## How deep the lake water is above a point, in metres (0 if not in the lake).
+func get_water_depth_at(world_pos: Vector3) -> float:
+	if get_kind(world_to_cell(world_pos)) != Kind.LAKE or not in_bounds(world_to_cell(world_pos)):
+		return 0.0
+	var surface := (global_transform * Vector3(0, lake_surface, 0)).y
+	return maxf(0.0, surface - world_pos.y)
 
 
 ## Height of the ground at the centre of a tile (riverbed for water, middle of a ramp).
@@ -199,7 +342,12 @@ func _i(cell: Vector2i) -> int:
 	return cell.y * width + cell.x
 
 
-# --- Loading from the map images --------------------------------------------
+# --- Loading ----------------------------------------------------------------
+
+func _reload() -> void:
+	load_from_maps()
+	WorldGenerator.generate(self)
+
 
 func load_from_maps() -> void:
 	if height_map == null:
@@ -289,22 +437,28 @@ func _resize(w: int, d: int) -> void:
 	_ramp_dir.resize(n); _ramp_dir.fill(0)
 	_ramp_idx.resize(n); _ramp_idx.fill(0)
 	_ramp_len.resize(n); _ramp_len.fill(1)
+	_lake_depth.resize(n); _lake_depth.fill(0.0)
+	_tree.resize(n); _tree.fill(0)
 
 
 # --- Building the mesh and collision ----------------------------------------
 
 ## Corner heights of a tile in metres: [north-west, north-east, south-east, south-west].
+## Outside the map, tiles copy the nearest edge tile.
 func _corners(x: int, z: int) -> PackedFloat32Array:
-	var cell := Vector2i(x, z)
-	if not in_bounds(cell):
-		var h := -2.0 * level_height
-		return PackedFloat32Array([h, h, h, h])
+	if width == 0:
+		return PackedFloat32Array([0, 0, 0, 0])
+	var cell := _clamp(Vector2i(x, z))
 	var i := _i(cell)
 	var level := _level[i]
 	match _kind[i]:
 		Kind.WATER:
 			var bed := (level - 1) * level_height
 			return PackedFloat32Array([bed, bed, bed, bed])
+		Kind.LAKE:
+			# Each corner averages the tiles around it, so the lakebed is a smooth
+			# slope. Corners touching dry land stay at shore height: no seams.
+			return PackedFloat32Array([_lake_corner(x, z), _lake_corner(x + 1, z), _lake_corner(x + 1, z + 1), _lake_corner(x, z + 1)])
 		Kind.RAMP:
 			var lo := (level + float(_ramp_idx[i]) / _ramp_len[i]) * level_height
 			var hi := (level + float(_ramp_idx[i] + 1) / _ramp_len[i]) * level_height
@@ -315,6 +469,17 @@ func _corners(x: int, z: int) -> PackedFloat32Array:
 				_: return PackedFloat32Array([hi, lo, lo, hi])
 	var h := level * level_height
 	return PackedFloat32Array([h, h, h, h])
+
+
+## Lakebed height at a grid corner (corner x, z sits between tiles x-1..x, z-1..z).
+func _lake_corner(cx: int, cz: int) -> float:
+	var total := 0.0
+	for off in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+		var c := _clamp(Vector2i(cx, cz) + off)
+		if _kind[_i(c)] != Kind.LAKE:
+			return _level[_i(c)] * level_height
+		total += _lake_depth[_i(c)]
+	return -total * 0.25
 
 
 ## For each direction: which two corners of this tile lie on that edge, and the
@@ -339,25 +504,24 @@ func _deferred_rebuild() -> void:
 	_rebuild_queued = false
 	if _reload_queued:
 		_reload_queued = false
-		load_from_maps()
+		_reload()
 	rebuild()
 
 
-## Regenerates the terrain mesh and collision from the current tile data.
-## Call this after changing tiles.
+## Regenerates the terrain mesh, trees and collision from the current tile
+## data. Call this after changing tiles.
 func rebuild() -> void:
 	_ensure_nodes()
 	var terrain := _Builder.new()
 	var water := _Builder.new()
 	var collision := PackedVector3Array()
 	var origin := _origin()
-	var water_y := -water_drop
 
-	for z in depth:
-		for x in width:
+	for z in range(-outer_margin, depth + outer_margin):
+		for x in range(-outer_margin, width + outer_margin):
 			var cell := Vector2i(x, z)
-			var i := _i(cell)
-			var kind: Kind = _kind[i] as Kind
+			var inside := in_bounds(cell)
+			var kind := get_kind(cell)
 			var c := _corners(x, z)
 			var x0 := origin.x + x * TILE_SIZE
 			var x1 := x0 + TILE_SIZE
@@ -369,15 +533,23 @@ func rebuild() -> void:
 			var sw := Vector3(x0, c[3], z1)
 
 			# The tile's top surface
-			var col := _top_color(cell, kind)
-			terrain.quad(nw, ne, se, sw, col, Vector3.UP)
-			collision.append_array([nw, ne, se, nw, se, sw])
+			terrain.quad(nw, ne, se, sw, _top_color(cell, kind), Vector3.UP)
+			if inside:
+				collision.append_array([nw, ne, se, nw, se, sw])
 
-			if kind == Kind.WATER:
-				var wy := _level[i] * level_height + water_y
-				water.quad(Vector3(x0, wy, z0), Vector3(x1, wy, z0), Vector3(x1, wy, z1), Vector3(x0, wy, z1), Color.WHITE, Vector3.UP)
+			# Water surfaces
+			if kind == Kind.WATER and inside:
+				var wy := _level[_i(cell)] * level_height - water_drop
+				water.quad(Vector3(x0, wy, z0), Vector3(x1, wy, z0), Vector3(x1, wy, z1), Vector3(x0, wy, z1), pond_color, Vector3.UP)
+			elif kind == Kind.LAKE:
+				var ly := lake_surface
+				water.quad_colors(Vector3(x0, ly, z0), Vector3(x1, ly, z0), Vector3(x1, ly, z1), Vector3(x0, ly, z1),
+					[_water_color(c[0]), _water_color(c[1]), _water_color(c[2]), _water_color(c[3])], Vector3.UP)
 
-			# Cliffs, banks and waterfalls along each edge
+			if not inside:
+				continue
+
+			# Cliffs, banks, waterfalls and barriers along each edge
 			var pts := [[nw, ne], [ne, se], [sw, se], [nw, sw]]  # edge endpoints per Dir
 			for dir in 4:
 				var ncell: Vector2i = cell + DIR_OFFSETS[dir]
@@ -387,28 +559,31 @@ func rebuild() -> void:
 				var a1 := c[ec[0][1]]
 				var b0 := nc[ec[1][0]]
 				var b1 := nc[ec[1][1]]
-				if absf(a0 - b0) < EPS and absf(a1 - b1) < EPS:
+				var level_seam := absf(a0 - b0) < EPS and absf(a1 - b1) < EPS
+				var walk_change := _open_ground(cell) != _open_ground(ncell)
+				if level_seam and not walk_change and in_bounds(ncell):
 					continue  # seamless, walk straight across
 				var p0: Vector3 = pts[dir][0]
 				var p1: Vector3 = pts[dir][1]
 				var normal := Vector3(DIR_OFFSETS[dir].x, 0, DIR_OFFSETS[dir].y)
 
 				# This tile is the higher side: draw the cliff face down to the neighbour
-				if a0 >= b0 - EPS and a1 >= b1 - EPS:
+				if not level_seam and a0 >= b0 - EPS and a1 >= b1 - EPS:
 					var top0 := Vector3(p0.x, a0, p0.z)
 					var top1 := Vector3(p1.x, a1, p1.z)
 					var bot0 := Vector3(p0.x, b0, p0.z)
 					var bot1 := Vector3(p1.x, b1, p1.z)
 					terrain.quad_colors(top0, top1, bot1, bot0,
-						[cliff_color, cliff_color, cliff_color.darkened(0.25), cliff_color.darkened(0.25)], normal)
+						[cliff_color, cliff_color, cliff_color.darkened(0.3), cliff_color.darkened(0.3)], normal)
 					# Waterfall where a river drops to a lower river
 					if kind == Kind.WATER and get_kind(ncell) == Kind.WATER and in_bounds(ncell):
-						var hi_y := _level[i] * level_height + water_y
-						var lo_y := get_level(ncell) * level_height + water_y
+						var hi_y := _level[_i(cell)] * level_height - water_drop
+						var lo_y := get_level(ncell) * level_height - water_drop
 						water.quad(Vector3(p0.x, hi_y, p0.z), Vector3(p1.x, hi_y, p1.z),
-							Vector3(p1.x, lo_y, p1.z), Vector3(p0.x, lo_y, p0.z), Color.WHITE, normal)
+							Vector3(p1.x, lo_y, p1.z), Vector3(p0.x, lo_y, p0.z), pond_color.lightened(0.2), normal)
 
-				# Invisible barrier, once per edge (east/south edges, plus the map border)
+				# Invisible barrier: wherever heights jump, or you'd step from
+				# walkable ground into forest/river. Once per edge.
 				if dir == Dir.EAST or dir == Dir.SOUTH or not in_bounds(ncell):
 					var lo := minf(minf(a0, a1), minf(b0, b1)) - 0.1
 					var hi := maxf(maxf(a0, a1), maxf(b0, b1)) + barrier_height
@@ -417,16 +592,6 @@ func rebuild() -> void:
 					var w2 := Vector3(p1.x, hi, p1.z)
 					var w3 := Vector3(p0.x, hi, p0.z)
 					collision.append_array([w0, w1, w2, w0, w2, w3])
-
-	# Open ocean around the island (just for looks)
-	for z in range(-ocean_margin, depth + ocean_margin):
-		for x in range(-ocean_margin, width + ocean_margin):
-			if in_bounds(Vector2i(x, z)):
-				continue
-			var x0 := origin.x + x * TILE_SIZE
-			var z0 := origin.y + z * TILE_SIZE
-			water.quad(Vector3(x0, water_y, z0), Vector3(x0 + TILE_SIZE, water_y, z0),
-				Vector3(x0 + TILE_SIZE, water_y, z0 + TILE_SIZE), Vector3(x0, water_y, z0 + TILE_SIZE), Color.WHITE, Vector3.UP)
 
 	var mesh := ArrayMesh.new()
 	if terrain.count() > 0:
@@ -440,22 +605,83 @@ func rebuild() -> void:
 	shape.set_faces(collision)
 	_collision.shape = shape
 
-	# Re-apply the tiny-globe curve to the fresh mesh (only exists while the game runs)
+	_build_trees()
+
+	# Re-apply the tiny-globe curve to the fresh meshes (only exists while the game runs)
 	var curve := get_node_or_null("/root/WorldCurve")
 	if curve:
 		curve.apply_to(_mesh_instance)
+		curve.apply_to(_trees)
 	rebuilt.emit()
+
+
+func _build_trees() -> void:
+	var transforms: Array[Transform3D] = []
+	for child in _tree_body.get_children():
+		child.free()
+	var origin := _origin()
+	for z in range(-outer_margin, depth + outer_margin):
+		for x in range(-outer_margin, width + outer_margin):
+			var cell := Vector2i(x, z)
+			var forest := get_kind(cell) == Kind.FOREST
+			var lone := has_tree(cell)
+			if not forest and not lone:
+				continue
+			# A per-tile random stream, so trees stay put when other tiles change
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash(Vector3i(x, z, world_seed))
+			if forest and rng.randf() > forest_density:
+				continue
+			var depth_in := 0.0  # trees get taller the deeper into the forest they are
+			if forest:
+				var edge := mini(mini(x, z), mini(width - 1 - x, depth - 1 - z))
+				depth_in = clampf((forest_depth_max - edge) / forest_depth_max, 0.0, 1.5)
+			var s := rng.randf_range(0.8, 1.05) + depth_in * 0.35
+			var jitter := Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3)) if forest else Vector2.ZERO
+			var pos := Vector3(origin.x + (x + 0.5 + jitter.x) * TILE_SIZE, get_surface_height(cell), origin.y + (z + 0.5 + jitter.y) * TILE_SIZE)
+			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.9, 1.1), s * rng.randf_range(0.95, 1.3), s))
+			transforms.append(Transform3D(basis, pos))
+			if lone:
+				# Lone trees in the clearing need their own collision
+				var col := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = 0.35
+				cyl.height = 3.0
+				col.shape = cyl
+				col.position = pos + Vector3(0, 1.5, 0)
+				_tree_body.add_child(col)
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = tree_mesh if tree_mesh else _get_default_tree_mesh()
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
+	_trees.multimesh = mm
+	if tree_mesh == null:
+		_trees.material_override = _get_tree_material()
+	else:
+		_trees.material_override = null
+
+
+func _water_color(bed_height: float) -> Color:
+	var d := lake_surface - bed_height
+	# Gentle at first, then a sharp darkening as it nears the deadly depth
+	var t := clampf(d / deadly_depth, 0.0, 1.4)
+	t = smoothstep(0.0, 1.0, t * 0.75) if t < 1.0 else 0.6 + 0.4 * clampf((t - 1.0) / 0.4, 0.0, 1.0)
+	return shallow_water_color.lerp(deep_water_color, t)
 
 
 func _top_color(cell: Vector2i, kind: Kind) -> Color:
 	var col: Color
 	match kind:
 		Kind.PATH: col = path_color
-		Kind.SAND: col = sand_color
+		Kind.SAND: col = shore_color
 		Kind.RAMP: col = ramp_color
-		Kind.WATER: col = riverbed_color
+		Kind.WATER, Kind.LAKE: col = lakebed_color
+		Kind.FOREST: col = forest_floor_color
 		_: col = grass_color.lightened(0.06 * get_level(cell))  # higher ground is a touch lighter
-	if show_tile_checker and kind != Kind.WATER and (cell.x + cell.y) % 2 == 0:
+	if show_tile_checker and in_bounds(cell) and kind != Kind.WATER and kind != Kind.LAKE and kind != Kind.FOREST and (cell.x + cell.y) % 2 == 0:
 		col = col.darkened(0.035)
 	return col
 
@@ -469,19 +695,34 @@ func _get_terrain_material() -> Material:
 
 
 func _get_water_material() -> Material:
-	if water_material:
-		return water_material
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.30, 0.60, 0.80)
-	m.roughness = 0.15
-	water_material = m
-	return m
+	if _water_material == null:
+		_water_material = StandardMaterial3D.new()
+		_water_material.vertex_color_use_as_albedo = true
+		_water_material.roughness = 0.12
+	return _water_material
+
+
+func _get_tree_material() -> Material:
+	if _tree_material == null:
+		_tree_material = StandardMaterial3D.new()
+		_tree_material.vertex_color_use_as_albedo = true
+		_tree_material.roughness = 1.0
+		# Fade out (dithered) when standing between the camera and the player
+		_tree_material.set_meta("occlusion_fade", true)
+	return _tree_material
+
+
+func _get_default_tree_mesh() -> Mesh:
+	if _default_tree_mesh == null:
+		_default_tree_mesh = ConiferMesh.build()
+	return _default_tree_mesh
 
 
 func _ensure_nodes() -> void:
 	if _mesh_instance and is_instance_valid(_mesh_instance):
 		return
-	# Generated nodes have no owner, so they're never saved into the scene file.
+	# Generated nodes are "internal" and have no owner, so they're never saved
+	# into the scene file; they're rebuilt from the tile data every time.
 	_mesh_instance = MeshInstance3D.new()
 	_mesh_instance.name = "TerrainMesh"
 	add_child(_mesh_instance, false, Node.INTERNAL_MODE_FRONT)
@@ -490,6 +731,12 @@ func _ensure_nodes() -> void:
 	add_child(_body, false, Node.INTERNAL_MODE_FRONT)
 	_collision = CollisionShape3D.new()
 	_body.add_child(_collision)
+	_trees = MultiMeshInstance3D.new()
+	_trees.name = "Trees"
+	add_child(_trees, false, Node.INTERNAL_MODE_FRONT)
+	_tree_body = StaticBody3D.new()
+	_tree_body.name = "TreeBody"
+	add_child(_tree_body, false, Node.INTERNAL_MODE_FRONT)
 
 
 ## Small helper that collects triangles for one mesh surface.

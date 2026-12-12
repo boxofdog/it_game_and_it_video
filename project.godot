@@ -73,3 +73,15 @@ curve_radius={
 "type": "float",
 "value": 0.0
 }
+player_position={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+camera_back={
+"type": "vec3",
+"value": Vector3(0, 0, 1)
+}
+main_camera_position={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

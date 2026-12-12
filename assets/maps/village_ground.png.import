@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b144nn8qg2uhm"
-path="res://.godot/imported/island_ground.png-c87bef4a985d5646e538a181f7f430fa.ctex"
+path="res://.godot/imported/village_ground.png-f10a627414d1289c75f134ff40de2eb7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/maps/island_ground.png"
-dest_files=["res://.godot/imported/island_ground.png-c87bef4a985d5646e538a181f7f430fa.ctex"]
+source_file="res://assets/maps/village_ground.png"
+dest_files=["res://.godot/imported/village_ground.png-f10a627414d1289c75f134ff40de2eb7.ctex"]
 
 [params]
 
