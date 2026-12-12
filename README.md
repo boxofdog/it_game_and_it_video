@@ -7,7 +7,34 @@ A 3D game made in **Godot 4.8**.
 
 ![The starter greybox village](docs/first_run.png)
 
-See **[docs/DESIGN.md](docs/DESIGN.md)** for the pitch, the systems wishlist and open questions.
+## Project documentation
+
+- [Design](docs/DESIGN.md) — creative vision and unresolved design questions.
+- [Milestones](docs/MILESTONES.md) — complete roadmap and shared task status.
+- [Technical reference](docs/TECHNICAL.md) — architecture and implementation details.
+- [Documentation workflow](docs/WORKFLOW.md) — how to update the shared tracker.
+
+## Next proposed milestone
+
+<!-- milestones:start -->
+**Progress: 0/7 tasks implemented.**
+
+Toggle a checkbox here or in another milestone view; sync propagates the change.
+
+### SLICE — First complete gameplay loop (0/7)
+
+Proposed next milestone: one villager, one patron, one meaningful debt cycle. Placeholder art is fine.
+
+- [ ] `SLICE-01` Interact with a placeholder villager <!-- milestone:SLICE-01 -->
+- [ ] `SLICE-02` Display dialogue and allow a player response <!-- milestone:SLICE-02 -->
+- [ ] `SLICE-03` Recruit a villager and persist membership for the session <!-- milestone:SLICE-03 -->
+- [ ] `SLICE-04` Place the Abyssal One's pond and receive patron dialogue <!-- milestone:SLICE-04 -->
+- [ ] `SLICE-05` A recruited villager produces prayers; player can collect or credit them <!-- milestone:SLICE-05 -->
+- [ ] `SLICE-06` Track a prayer quota, submit payment and show the patron's response <!-- milestone:SLICE-06 -->
+- [ ] `SLICE-07` Playtest the complete talk → recruit → pray → repay loop <!-- milestone:SLICE-07 -->
+<!-- milestones:end -->
+
+Full progress and other modules: [Milestones](docs/MILESTONES.md).
 
 **Reshaping the village:** it's painted as two tiny PNGs in `assets/maps/`; the lake and
 forest around it are generated from a seed. See [assets/maps/README.md](assets/maps/README.md).
@@ -77,7 +104,7 @@ Blockbench tips for *this* game:
 - **3D models:** export from Blender (or whatever you use) as **glTF Binary (`.glb`)**.
   It keeps meshes, materials, textures, skeletons and animations together in one file.
   Drop it in `assets/models/` and Godot imports it automatically.
-- **Scale:** 1 unit = 1 metre. The placeholder character is 1.4 m tall, for reference.
+- **Scale:** 1 unit = 1 metre. The current hooded placeholder character is about 1.1 m tall, for reference.
 - **Pixel look tip:** because the game renders at 1/3 resolution, small details vanish.
   Favour bold shapes and flat-ish colour blocks over fine texture detail.
 - **Facing direction:** characters should face **-Z** (Godot's "forward").
@@ -93,4 +120,5 @@ Blockbench tips for *this* game:
 1. You describe what you want (a mechanic, a vibe, a level, a reference game, a sketch...).
 2. Claude builds it on a branch and pushes it.
 3. You pull it, press F5, play it, and say what feels wrong or right.
-4. Repeat. ✨
+4. Update the shared milestone tracker when acceptance criteria are met; sync it before committing.
+5. Repeat.

@@ -1,0 +1,330 @@
+{
+  "modules": [
+    {
+      "id": "BASE",
+      "title": "Playable world foundation",
+      "goal": "Prototype implementation, not final polish or independently verified playtesting.",
+      "tasks": [
+        {
+          "id": "BASE-01",
+          "label": "Godot project and greybox village",
+          "done": true
+        },
+        {
+          "id": "BASE-02",
+          "label": "Camera-relative movement, sprint and controller bindings; no jumping",
+          "done": true
+        },
+        {
+          "id": "BASE-03",
+          "label": "Rotatable orthographic camera and pixel-snapped follow",
+          "done": true
+        },
+        {
+          "id": "BASE-04",
+          "label": "Low-resolution 3D rendering with separate full-resolution UI",
+          "done": true
+        },
+        {
+          "id": "BASE-05",
+          "label": "Tiny-globe visual curvature with flat physics",
+          "done": true
+        },
+        {
+          "id": "BASE-06",
+          "label": "Painted tile map, heights, ramps, cliffs, water and collision",
+          "done": true
+        },
+        {
+          "id": "BASE-07",
+          "label": "Seeded lake, shoreline and conifer forest with village exclusions",
+          "done": true
+        },
+        {
+          "id": "BASE-08",
+          "label": "Tree occlusion fade",
+          "done": true
+        },
+        {
+          "id": "BASE-09",
+          "label": "Wading, drowning, fade and respawn",
+          "done": true
+        },
+        {
+          "id": "BASE-10",
+          "label": "Runtime tile editing and terrain rebuild API",
+          "done": true
+        },
+        {
+          "id": "BASE-11",
+          "label": "Playtest foundation in Godot and record defects or acceptance",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "SLICE",
+      "title": "First complete gameplay loop",
+      "goal": "Proposed next milestone: one villager, one patron, one meaningful debt cycle. Placeholder art is fine.",
+      "tasks": [
+        {
+          "id": "SLICE-01",
+          "label": "Interact with a placeholder villager",
+          "done": false
+        },
+        {
+          "id": "SLICE-02",
+          "label": "Display dialogue and allow a player response",
+          "done": false
+        },
+        {
+          "id": "SLICE-03",
+          "label": "Recruit a villager and persist membership for the session",
+          "done": false
+        },
+        {
+          "id": "SLICE-04",
+          "label": "Place the Abyssal One's pond and receive patron dialogue",
+          "done": false
+        },
+        {
+          "id": "SLICE-05",
+          "label": "A recruited villager produces prayers; player can collect or credit them",
+          "done": false
+        },
+        {
+          "id": "SLICE-06",
+          "label": "Track a prayer quota, submit payment and show the patron's response",
+          "done": false
+        },
+        {
+          "id": "SLICE-07",
+          "label": "Playtest the complete talk → recruit → pray → repay loop",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "SOC",
+      "title": "Villagers and social simulation",
+      "goal": "Expand the slice into reusable social systems; exact rules remain design decisions.",
+      "tasks": [
+        {
+          "id": "SOC-01",
+          "label": "Stable villager identities and configurable personality data",
+          "done": false
+        },
+        {
+          "id": "SOC-02",
+          "label": "Daily schedules and navigation around village obstacles",
+          "done": false
+        },
+        {
+          "id": "SOC-03",
+          "label": "Persistent relationships, opinions, loyalty and fear",
+          "done": false
+        },
+        {
+          "id": "SOC-04",
+          "label": "Recruitment and indoctrination through distinct optional approaches",
+          "done": false
+        },
+        {
+          "id": "SOC-05",
+          "label": "Benevolent and abusive interactions with meaningful consequences",
+          "done": false
+        },
+        {
+          "id": "SOC-06",
+          "label": "Villager-to-villager relationships, gossip and reactions to events",
+          "done": false
+        },
+        {
+          "id": "SOC-07",
+          "label": "Emergent interaction rules and reproducible simulation tests",
+          "done": false
+        },
+        {
+          "id": "SOC-08",
+          "label": "Cult outfits influence followers and nonmembers differently",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "PATRON",
+      "title": "Patrons, debt and cult progression",
+      "goal": "Extend the prototype debt loop; details such as soul accounting remain open.",
+      "tasks": [
+        {
+          "id": "PATRON-01",
+          "label": "Decide how days, quotas, deadlines and prayer resources work",
+          "done": false
+        },
+        {
+          "id": "PATRON-02",
+          "label": "Debt progression and missed-payment consequences",
+          "done": false
+        },
+        {
+          "id": "PATRON-03",
+          "label": "Define and implement the role of souls in repayment",
+          "done": false
+        },
+        {
+          "id": "PATRON-04",
+          "label": "Patron-specific demands, personalities, homes and perks",
+          "done": false
+        },
+        {
+          "id": "PATRON-05",
+          "label": "Additional selectable patrons; woodland and hearth are ideas",
+          "done": false
+        },
+        {
+          "id": "PATRON-06",
+          "label": "Follower roles, jobs and cult functions",
+          "done": false
+        },
+        {
+          "id": "PATRON-07",
+          "label": "Zombie livestock cultists (mechanics TBD)",
+          "done": false
+        },
+        {
+          "id": "PATRON-08",
+          "label": "Paths to freedom or deeper entrenchment and their endings",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "ECON",
+      "title": "Village economy and businesses",
+      "goal": "Optional economic routes from the pitch; details and balancing TBD.",
+      "tasks": [
+        {
+          "id": "ECON-01",
+          "label": "Business owners, income and a basic economic model",
+          "done": false
+        },
+        {
+          "id": "ECON-02",
+          "label": "Recruitment-based business contributions",
+          "done": false
+        },
+        {
+          "id": "ECON-03",
+          "label": "Racketeering and extortion with economic and social consequences",
+          "done": false
+        },
+        {
+          "id": "ECON-04",
+          "label": "Economic balance and viable alternatives to coercion",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "TEXT",
+      "title": "Dialogue, narrative and content tools",
+      "goal": "Creative text remains authored by the owner; reusable code handles selection and delivery.",
+      "tasks": [
+        {
+          "id": "TEXT-01",
+          "label": "Data-driven editable dialogue and item/patron text",
+          "done": false
+        },
+        {
+          "id": "TEXT-02",
+          "label": "Context conditions and variations keyed to relationships and events",
+          "done": false
+        },
+        {
+          "id": "TEXT-03",
+          "label": "Author villager identities, voices and flavor text",
+          "done": false
+        },
+        {
+          "id": "TEXT-04",
+          "label": "Author patron dialogue, lore and narrative progression",
+          "done": false
+        },
+        {
+          "id": "TEXT-05",
+          "label": "Content validation for missing IDs, conditions and references",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "WORLD",
+      "title": "Art, world and presentation",
+      "goal": "Replace placeholders and settle world decisions without expanding scope by default.",
+      "tasks": [
+        {
+          "id": "WORLD-01",
+          "label": "Define final player appearance and model/animation workflow",
+          "done": false
+        },
+        {
+          "id": "WORLD-02",
+          "label": "Villager models, animation and cultist clothing assets",
+          "done": false
+        },
+        {
+          "id": "WORLD-03",
+          "label": "Village props, buildings, environment art and audio",
+          "done": false
+        },
+        {
+          "id": "WORLD-04",
+          "label": "Decide forest access, traversal options and death consequences",
+          "done": false
+        },
+        {
+          "id": "WORLD-05",
+          "label": "Implement agreed building/terrain interactions beyond the pond",
+          "done": false
+        },
+        {
+          "id": "WORLD-06",
+          "label": "Final UI, readability and feedback for social and debt systems",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "QUAL",
+      "title": "Persistence, testing and release readiness",
+      "goal": "Proposed cross-cutting work; begin testing alongside features rather than only at release.",
+      "tasks": [
+        {
+          "id": "QUAL-01",
+          "label": "Versioned save/load for world, villagers, relationships and debt",
+          "done": false
+        },
+        {
+          "id": "QUAL-02",
+          "label": "Repeatable tests for social rules, economy and progression",
+          "done": false
+        },
+        {
+          "id": "QUAL-03",
+          "label": "Regression playtest across input, camera, terrain and gameplay",
+          "done": false
+        },
+        {
+          "id": "QUAL-04",
+          "label": "Balance, performance and accessibility review",
+          "done": false
+        },
+        {
+          "id": "QUAL-05",
+          "label": "Export and validate a playable distribution build",
+          "done": false
+        }
+      ]
+    }
+  ]
+}
