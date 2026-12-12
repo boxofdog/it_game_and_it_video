@@ -1,0 +1,11 @@
+# Godot 4 cache/imported data (regenerated automatically, never commit)
+.godot/
+# Export output
+/build/
+*.tmp
+# OS junk
+.DS_Store
+Thumbs.db
+# Blender autosave/backup files
+*.blend1
+*.blend2

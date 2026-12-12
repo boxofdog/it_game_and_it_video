@@ -1,0 +1,11 @@
+# Normalize line endings for text files so Windows/Mac/Linux play nicely
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.glb binary
+*.blend binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
