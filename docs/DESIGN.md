@@ -14,6 +14,11 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 
 - **Camera:** isometric, cozy-game framing (refs: *A Short Hike*, *Animal Crossing*, *Lil Gator Game*).
 - **Render:** medium-poly 3D, rendered at low resolution and scaled up for a pixelly look.
+- **World shape:** a "tiny globe" like *Animal Crossing*: the world rolls away over a horizon
+  as you walk up the screen, so heading north feels a little like walking downhill.
+- **Characters:** everyone is stubby. Villagers are animals.
+- **Player (for now):** a little hooded figure.
+- **No combat.** All pressure is social, spiritual and economic.
 - **Tone:** cozy on the surface, sinister underneath. Lots of flavor text (written by you).
 
 ### Tech already in place
@@ -21,6 +26,23 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 - 3D renders at 1/3 resolution (640×360 at 1080p) with crisp nearest-neighbour upscaling.
   UI renders separately at full resolution so text stays sharp.
 - Pixel-snapped camera with sub-pixel image sliding, so camera motion doesn't make the pixels shimmer.
+- Tiny-globe curve: a vertex shader bends the whole world (purely visual; physics stays flat).
+  Strength is the `World Curve Radius` slider on the IsoCamera. It's applied automatically to
+  every normal material at runtime, so the editor stays flat and easy to build in.
+
+## Patrons
+
+You choose a starting patron. Each one has its own demands, home, personality and voice.
+
+### The Abyssal One (first patron, name TBD)
+- Lives in a **pond you must place on the map**. Placing it is your first act of devotion.
+- Bubbles and grumbles from the water; speaks to you through text.
+- **Villagers are afraid of it** unless they're cultists.
+
+### Future patron ideas
+- A **woodland** patron
+- A **hearth** patron
+- ...more to come
 
 ## Systems wishlist (from the pitch)
 
@@ -49,8 +71,8 @@ Big games get finished by building a *small complete loop* first, then widening 
 
 ## Open questions
 
-- Who is the player character? Do they have a name or a species? (Animal villagers like *AC*, or something else?)
-- What does a "day" look like? Real-time clock like *AC*, or in-game days like *Stardew*?
-- Is there combat at all, or is it all social / economic pressure?
-- What does the first patron look like, and what's his name?
+- What does a "day" look like? Real-time clock like *AC*, or in-game days like *Stardew*? *(undecided)*
+- The Abyssal One's name, and how he "looks" (just bubbles? tentacles? an eye?)
+- What do prayers look like as a resource? A number, physical objects, something stranger?
 - Is the village a single hand-built map, or partly generated?
+- Who is the hooded figure, story-wise? Why do they owe a demon?

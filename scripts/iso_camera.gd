@@ -23,9 +23,15 @@ extends Camera3D
 
 @export_group("Framing")
 ## How many metres of world fit vertically on screen. Smaller = more zoomed in.
-@export var zoom: float = 18.0
+@export var zoom: float = 14.0
 @export var distance: float = 40.0
 @export var pixel_snap: bool = true
+
+@export_group("Tiny Globe")
+## Bend the world like a little planet (purely visual, physics stays flat).
+@export var world_curve_enabled: bool = true
+## Radius of the globe in metres. Smaller = stronger curve. Try 20 to 80.
+@export_range(5.0, 200.0, 1.0) var world_curve_radius: float = 35.0
 
 ## Sub-pixel remainder from snapping, in low-res pixels. Read by PixelDisplay.
 var snap_offset: Vector2 = Vector2.ZERO
@@ -38,6 +44,11 @@ var _yaw_goal: float
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
 	size = zoom
+	# Keep the depth range snug around the visible world. A tight range gives
+	# the depth buffer more precision, which avoids speckly "z-fighting" on
+	# the far, strongly-bent parts of the tiny globe.
+	near = maxf(0.05, distance - 25.0)
+	far = distance + 50.0
 	_yaw = deg_to_rad(yaw_degrees)
 	_yaw_goal = _yaw
 	if target:
@@ -73,3 +84,12 @@ func _update_transform() -> void:
 		cam_pos = b * snapped_local
 
 	global_transform = Transform3D(b, cam_pos)
+	_update_world_curve(b)
+
+
+func _update_world_curve(b: Basis) -> void:
+	var forward := -b.z
+	forward.y = 0.0
+	RenderingServer.global_shader_parameter_set("curve_origin", _focus)
+	RenderingServer.global_shader_parameter_set("curve_forward", forward.normalized())
+	RenderingServer.global_shader_parameter_set("curve_radius", world_curve_radius if world_curve_enabled else 0.0)

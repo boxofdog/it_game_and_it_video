@@ -46,9 +46,8 @@ albedo_color = Color(0.28, 0.55, 0.3, 1)
 albedo_color = Color(0.4, 0.62, 0.28, 1)
 
 [sub_resource type="StandardMaterial3D" id="Mat_water"]
-albedo_color = Color(0.35, 0.62, 0.8, 1)
-roughness = 0.1
-metallic_specular = 0.8
+albedo_color = Color(0.2, 0.3, 0.45, 1)
+roughness = 0.15
 
 [sub_resource type="StandardMaterial3D" id="Mat_stone"]
 albedo_color = Color(0.5, 0.48, 0.52, 1)
@@ -62,6 +61,33 @@ emission_enabled = true
 emission = Color(1, 0.2, 0.25, 1)
 emission_energy_multiplier = 2.0
 
+[sub_resource type="PlaneMesh" id="Plane_grass"]
+material = SubResource("Mat_grass")
+size = Vector2(70, 70)
+subdivide_width = 69
+subdivide_depth = 69
+
+[sub_resource type="PlaneMesh" id="Plane_pathNS"]
+material = SubResource("Mat_path")
+size = Vector2(2.5, 40)
+subdivide_width = 1
+subdivide_depth = 39
+
+[sub_resource type="PlaneMesh" id="Plane_pathEW"]
+material = SubResource("Mat_path")
+size = Vector2(40, 2.5)
+subdivide_width = 39
+subdivide_depth = 1
+
+[sub_resource type="PlaneMesh" id="Plane_pond"]
+material = SubResource("Mat_water")
+size = Vector2(7, 5)
+subdivide_width = 6
+subdivide_depth = 4
+
+[sub_resource type="BoxShape3D" id="Shape_ground"]
+size = Vector3(70, 1, 70)
+
 [node name="TestLevel" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
@@ -72,31 +98,32 @@ transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.6
 light_color = Color(1, 0.95, 0.85, 1)
 light_energy = 1.2
 shadow_enabled = true
-directional_shadow_max_distance = 60.0
+directional_shadow_max_distance = 100.0
+shadow_bias = 0.3
+shadow_normal_bias = 3.0
 
-[node name="Ground" type="Node3D" parent="."]
+[node name="Ground" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Grass" type="CSGBox3D" parent="Ground"]
+[node name="Collision" type="CollisionShape3D" parent="Ground"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-use_collision = true
-size = Vector3(70, 1, 70)
-material = SubResource("Mat_grass")
+shape = SubResource("Shape_ground")
 
-[node name="PathNS" type="CSGBox3D" parent="Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
-size = Vector3(2.5, 0.02, 40)
-material = SubResource("Mat_path")
+[node name="Grass" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("Plane_grass")
 
-[node name="PathEW" type="CSGBox3D" parent="Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.012, 0)
-size = Vector3(40, 0.02, 2.5)
-material = SubResource("Mat_path")
+[node name="PathNS" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+mesh = SubResource("Plane_pathNS")
 
-[node name="Pond" type="CSGBox3D" parent="Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.02, 9)
-size = Vector3(7, 0.04, 5)
-material = SubResource("Mat_water")
+[node name="PathEW" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+mesh = SubResource("Plane_pathEW")
+
+[node name="Pond" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.03, 9)
+mesh = SubResource("Plane_pond")
 
 [node name="Houses" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)

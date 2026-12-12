@@ -51,6 +51,24 @@ docs/            Notes, screenshots, design docs
 
 ## Bringing in art
 
+### From Blockbench
+1. Make your model as a **Generic Model** (File → New → Generic Model).
+2. **File → Export → Export glTF Model**, choose **.glb**.
+3. Drop the `.glb` into `assets/models/` (in your file browser or straight into Godot's FileSystem panel).
+4. Tell Claude what it is ("this is a villager, a frog") and it'll get hooked up.
+
+Blockbench tips for *this* game:
+- **Blockbench units:** 16 Blockbench pixels = 1 block. Godot imports 1 block as 1 metre.
+  The hooded player is about 1.1 m tall (~18 Blockbench pixels), and houses are about 4 m wide.
+- **Set texture resolution on purpose.** The game renders chunky, so 16 to 32 texture pixels
+  per metre matches the screen pixels nicely. Paint with a hard brush, no anti-aliasing.
+- **Big flat things need extra cuts.** The tiny-globe curve bends models by moving their
+  corners. One huge 2-triangle floor can't bend, so split large ground pieces into
+  several smaller cubes or faces (about 1 to 2 m each). Small props and characters are fine as they are.
+- Characters face **north (-Z)** in Blockbench, which is Godot's "forward".
+
+### General
+
 - **3D models:** export from Blender (or whatever you use) as **glTF Binary (`.glb`)**.
   It keeps meshes, materials, textures, skeletons and animations together in one file.
   Drop it in `assets/models/` and Godot imports it automatically.
