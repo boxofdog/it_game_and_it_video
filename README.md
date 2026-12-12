@@ -5,7 +5,9 @@ A 3D game made in **Godot 4.8**.
 - **Creative vision & art assets:** you
 - **Code, scenes, systems, wiring things together:** Claude
 
-![The starter greybox level](docs/first_run.png)
+![The starter greybox village](docs/first_run.png)
+
+See **[docs/DESIGN.md](docs/DESIGN.md)** for the pitch, the systems wishlist and open questions.
 
 ---
 
@@ -19,13 +21,12 @@ A 3D game made in **Godot 4.8**.
 
 ### Controls (placeholder)
 
-| Action        | Keyboard / Mouse     | Gamepad       |
-|---------------|----------------------|---------------|
-| Move          | WASD / Arrow keys    | Left stick    |
-| Look          | Mouse                | Right stick   |
-| Jump          | Space                | A / Cross     |
-| Sprint        | Shift                | Start button* |
-| Release mouse | Esc (click to recapture) | Back / Select |
+| Action          | Keyboard / Mouse  | Gamepad              |
+|-----------------|-------------------|----------------------|
+| Move            | WASD / Arrow keys | Left stick           |
+| Jump            | Space             | A / Cross            |
+| Sprint          | Shift             | X / Square*          |
+| Rotate camera   | Q / E             | Left / Right bumper  |
 
 \* Temporary binding, we'll pick real ones once we know what the game needs.
 
@@ -43,6 +44,7 @@ assets/          <- YOUR stuff goes here
   ui/            Menu art, icons, HUD pieces (.png)
   fonts/         .ttf / .otf
 scenes/          Godot scenes (levels, characters, objects)
+  main.tscn      The entry point: low-res pixel renderer + UI layer, wraps the level
 scripts/         GDScript code
 docs/            Notes, screenshots, design docs
 ```
@@ -52,7 +54,9 @@ docs/            Notes, screenshots, design docs
 - **3D models:** export from Blender (or whatever you use) as **glTF Binary (`.glb`)**.
   It keeps meshes, materials, textures, skeletons and animations together in one file.
   Drop it in `assets/models/` and Godot imports it automatically.
-- **Scale:** 1 unit = 1 metre. The placeholder character is 1.8 m tall, for reference.
+- **Scale:** 1 unit = 1 metre. The placeholder character is 1.4 m tall, for reference.
+- **Pixel look tip:** because the game renders at 1/3 resolution, small details vanish.
+  Favour bold shapes and flat-ish colour blocks over fine texture detail.
 - **Facing direction:** characters should face **-Z** (Godot's "forward").
   In Blender that means facing **-Y** before export (or tick "+Y Up" in the exporter,
   which is the default).
