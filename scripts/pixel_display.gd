@@ -18,6 +18,7 @@ func _ready() -> void:
 	process_priority = 100
 	game_view.stretch = true
 	game_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_update_controls_hint()
 
 
 func _process(_delta: float) -> void:
@@ -33,3 +34,23 @@ func _process(_delta: float) -> void:
 		# Camera snapped right of where it should be -> slide image left, etc.
 		offset = Vector2(-cam.snap_offset.x, cam.snap_offset.y) * pixel_scale
 	game_view.position = -border + offset
+
+
+## Read the primary keyboard bindings from the Input Map, not a second list.
+func _key_label(action: StringName) -> String:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			return OS.get_keycode_string(key)
+	return "—"
+
+
+func _update_controls_hint() -> void:
+	var move := PackedStringArray()
+	for action in ["move_forward", "move_left", "move_back", "move_right"]:
+		move.append(_key_label(action))
+	var separator := ""
+	for key in move:
+		if key.length() != 1:
+			separator = "/"
+	$UI/ControlsHint.text = "%s move  ·  %s sprint  ·  %s / %s rotate camera  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), _key_label("camera_rotate_left"), _key_label("camera_rotate_right")]

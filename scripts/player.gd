@@ -1,8 +1,7 @@
 extends CharacterBody3D
 ## Placeholder player character.
 ##
-## Walk with WASD / arrow keys / left stick, Shift to sprint. No jumping, by
-## design: like Animal Crossing, ramps are the only way between levels.
+## Input bindings live in project.godot. No jumping; see docs/DESIGN.md.
 ## Movement is relative to the camera, so "up" on the stick always means "up
 ## the screen", whichever way the camera is rotated.
 ##

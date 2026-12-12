@@ -1,103 +1,83 @@
 # Development milestones
 
-A modular roadmap for It Game. Each task has a stable ID and a shared completion state. The order is proposed; future work is subject to the creative owner's decisions. See [workflow](WORKFLOW.md) for status editing. Initial foundation statuses are code-reviewed, not independently playtested.
+Proposed scope and order. Verify completion per [workflow](WORKFLOW.md).
 
-<!-- milestones:start -->
-**Progress: 10/54 tasks implemented.**
+## BASE — Playable world foundation
 
-Toggle a checkbox here or in another milestone view; sync propagates the change.
+- [x] `BASE-01` Godot project and greybox village
+- [x] `BASE-02` Camera-relative movement, sprint and controller bindings; no jumping
+- [x] `BASE-03` Rotatable orthographic camera and pixel-snapped follow
+- [x] `BASE-04` Low-resolution 3D rendering with separate full-resolution UI
+- [x] `BASE-05` Tiny-globe visual curvature with flat physics
+- [x] `BASE-06` Painted tile map, heights, ramps, cliffs, water and collision
+- [x] `BASE-07` Seeded lake, shoreline and conifer forest with village exclusions
+- [x] `BASE-08` Tree occlusion fade
+- [x] `BASE-09` Wading, drowning, fade and respawn
+- [x] `BASE-10` Runtime tile editing and terrain rebuild API
+- [ ] `BASE-11` Playtest foundation in Godot and record defects or acceptance
 
-### BASE — Playable world foundation (10/11)
+## SLICE — First complete gameplay loop
 
-Prototype implementation, not final polish or independently verified playtesting.
+One villager, one patron, one debt cycle; placeholder art is fine.
 
-- [x] `BASE-01` Godot project and greybox village <!-- milestone:BASE-01 -->
-- [x] `BASE-02` Camera-relative movement, sprint and controller bindings; no jumping <!-- milestone:BASE-02 -->
-- [x] `BASE-03` Rotatable orthographic camera and pixel-snapped follow <!-- milestone:BASE-03 -->
-- [x] `BASE-04` Low-resolution 3D rendering with separate full-resolution UI <!-- milestone:BASE-04 -->
-- [x] `BASE-05` Tiny-globe visual curvature with flat physics <!-- milestone:BASE-05 -->
-- [x] `BASE-06` Painted tile map, heights, ramps, cliffs, water and collision <!-- milestone:BASE-06 -->
-- [x] `BASE-07` Seeded lake, shoreline and conifer forest with village exclusions <!-- milestone:BASE-07 -->
-- [x] `BASE-08` Tree occlusion fade <!-- milestone:BASE-08 -->
-- [x] `BASE-09` Wading, drowning, fade and respawn <!-- milestone:BASE-09 -->
-- [x] `BASE-10` Runtime tile editing and terrain rebuild API <!-- milestone:BASE-10 -->
-- [ ] `BASE-11` Playtest foundation in Godot and record defects or acceptance <!-- milestone:BASE-11 -->
+- [ ] `SLICE-01` Interact with a placeholder villager
+- [ ] `SLICE-02` Display dialogue and allow a player response
+- [ ] `SLICE-03` Recruit a villager and persist membership for the session
+- [ ] `SLICE-04` Place the Abyssal One's pond and receive patron dialogue
+- [ ] `SLICE-05` A recruited villager produces prayers; player can collect or credit them
+- [ ] `SLICE-06` Track a prayer quota, submit payment and show the patron's response
+- [ ] `SLICE-07` Playtest the complete talk → recruit → pray → repay loop
 
-### SLICE — First complete gameplay loop (0/7)
+## SOC — Villagers and social simulation
 
-Proposed next milestone: one villager, one patron, one meaningful debt cycle. Placeholder art is fine.
+- [ ] `SOC-01` Stable villager identities and configurable personality data
+- [ ] `SOC-02` Daily schedules and navigation around village obstacles
+- [ ] `SOC-03` Persistent relationships, opinions, loyalty and fear
+- [ ] `SOC-04` Recruitment and indoctrination through distinct optional approaches
+- [ ] `SOC-05` Benevolent and abusive interactions with meaningful consequences
+- [ ] `SOC-06` Villager-to-villager relationships, gossip and reactions to events
+- [ ] `SOC-07` Emergent interaction rules and reproducible simulation tests
+- [ ] `SOC-08` Cult outfits influence followers and nonmembers differently
 
-- [ ] `SLICE-01` Interact with a placeholder villager <!-- milestone:SLICE-01 -->
-- [ ] `SLICE-02` Display dialogue and allow a player response <!-- milestone:SLICE-02 -->
-- [ ] `SLICE-03` Recruit a villager and persist membership for the session <!-- milestone:SLICE-03 -->
-- [ ] `SLICE-04` Place the Abyssal One's pond and receive patron dialogue <!-- milestone:SLICE-04 -->
-- [ ] `SLICE-05` A recruited villager produces prayers; player can collect or credit them <!-- milestone:SLICE-05 -->
-- [ ] `SLICE-06` Track a prayer quota, submit payment and show the patron's response <!-- milestone:SLICE-06 -->
-- [ ] `SLICE-07` Playtest the complete talk → recruit → pray → repay loop <!-- milestone:SLICE-07 -->
+## PATRON — Patrons, debt and cult progression
 
-### SOC — Villagers and social simulation (0/8)
+- [ ] `PATRON-01` Decide how days, quotas, deadlines and prayer resources work
+- [ ] `PATRON-02` Debt progression and missed-payment consequences
+- [ ] `PATRON-03` Define and implement the role of souls in repayment
+- [ ] `PATRON-04` Patron-specific demands, personalities, homes and perks
+- [ ] `PATRON-05` Additional selectable patrons; woodland and hearth are ideas
+- [ ] `PATRON-06` Follower roles, jobs and cult functions
+- [ ] `PATRON-07` Zombie livestock cultists (mechanics TBD)
+- [ ] `PATRON-08` Paths to freedom or deeper entrenchment and their endings
 
-Expand the slice into reusable social systems; exact rules remain design decisions.
+## ECON — Village economy and businesses
 
-- [ ] `SOC-01` Stable villager identities and configurable personality data <!-- milestone:SOC-01 -->
-- [ ] `SOC-02` Daily schedules and navigation around village obstacles <!-- milestone:SOC-02 -->
-- [ ] `SOC-03` Persistent relationships, opinions, loyalty and fear <!-- milestone:SOC-03 -->
-- [ ] `SOC-04` Recruitment and indoctrination through distinct optional approaches <!-- milestone:SOC-04 -->
-- [ ] `SOC-05` Benevolent and abusive interactions with meaningful consequences <!-- milestone:SOC-05 -->
-- [ ] `SOC-06` Villager-to-villager relationships, gossip and reactions to events <!-- milestone:SOC-06 -->
-- [ ] `SOC-07` Emergent interaction rules and reproducible simulation tests <!-- milestone:SOC-07 -->
-- [ ] `SOC-08` Cult outfits influence followers and nonmembers differently <!-- milestone:SOC-08 -->
+- [ ] `ECON-01` Business owners, income and a basic economic model
+- [ ] `ECON-02` Recruitment-based business contributions
+- [ ] `ECON-03` Racketeering and extortion with economic and social consequences
+- [ ] `ECON-04` Economic balance and viable alternatives to coercion
 
-### PATRON — Patrons, debt and cult progression (0/8)
+## TEXT — Dialogue, narrative and content tools
 
-Extend the prototype debt loop; details such as soul accounting remain open.
+- [ ] `TEXT-01` Data-driven editable dialogue and item/patron text
+- [ ] `TEXT-02` Context conditions and variations keyed to relationships and events
+- [ ] `TEXT-03` Author villager identities, voices and flavor text
+- [ ] `TEXT-04` Author patron dialogue, lore and narrative progression
+- [ ] `TEXT-05` Content validation for missing IDs, conditions and references
 
-- [ ] `PATRON-01` Decide how days, quotas, deadlines and prayer resources work <!-- milestone:PATRON-01 -->
-- [ ] `PATRON-02` Debt progression and missed-payment consequences <!-- milestone:PATRON-02 -->
-- [ ] `PATRON-03` Define and implement the role of souls in repayment <!-- milestone:PATRON-03 -->
-- [ ] `PATRON-04` Patron-specific demands, personalities, homes and perks <!-- milestone:PATRON-04 -->
-- [ ] `PATRON-05` Additional selectable patrons; woodland and hearth are ideas <!-- milestone:PATRON-05 -->
-- [ ] `PATRON-06` Follower roles, jobs and cult functions <!-- milestone:PATRON-06 -->
-- [ ] `PATRON-07` Zombie livestock cultists (mechanics TBD) <!-- milestone:PATRON-07 -->
-- [ ] `PATRON-08` Paths to freedom or deeper entrenchment and their endings <!-- milestone:PATRON-08 -->
+## WORLD — Art, world and presentation
 
-### ECON — Village economy and businesses (0/4)
+- [ ] `WORLD-01` Define final player appearance and model/animation workflow
+- [ ] `WORLD-02` Villager models, animation and cultist clothing assets
+- [ ] `WORLD-03` Village props, buildings, environment art and audio
+- [ ] `WORLD-04` Decide forest access, traversal options and death consequences
+- [ ] `WORLD-05` Implement agreed building/terrain interactions beyond the pond
+- [ ] `WORLD-06` Final UI, readability and feedback for social and debt systems
 
-Optional economic routes from the pitch; details and balancing TBD.
+## QUAL — Persistence, testing and release readiness
 
-- [ ] `ECON-01` Business owners, income and a basic economic model <!-- milestone:ECON-01 -->
-- [ ] `ECON-02` Recruitment-based business contributions <!-- milestone:ECON-02 -->
-- [ ] `ECON-03` Racketeering and extortion with economic and social consequences <!-- milestone:ECON-03 -->
-- [ ] `ECON-04` Economic balance and viable alternatives to coercion <!-- milestone:ECON-04 -->
-
-### TEXT — Dialogue, narrative and content tools (0/5)
-
-Creative text remains authored by the owner; reusable code handles selection and delivery.
-
-- [ ] `TEXT-01` Data-driven editable dialogue and item/patron text <!-- milestone:TEXT-01 -->
-- [ ] `TEXT-02` Context conditions and variations keyed to relationships and events <!-- milestone:TEXT-02 -->
-- [ ] `TEXT-03` Author villager identities, voices and flavor text <!-- milestone:TEXT-03 -->
-- [ ] `TEXT-04` Author patron dialogue, lore and narrative progression <!-- milestone:TEXT-04 -->
-- [ ] `TEXT-05` Content validation for missing IDs, conditions and references <!-- milestone:TEXT-05 -->
-
-### WORLD — Art, world and presentation (0/6)
-
-Replace placeholders and settle world decisions without expanding scope by default.
-
-- [ ] `WORLD-01` Define final player appearance and model/animation workflow <!-- milestone:WORLD-01 -->
-- [ ] `WORLD-02` Villager models, animation and cultist clothing assets <!-- milestone:WORLD-02 -->
-- [ ] `WORLD-03` Village props, buildings, environment art and audio <!-- milestone:WORLD-03 -->
-- [ ] `WORLD-04` Decide forest access, traversal options and death consequences <!-- milestone:WORLD-04 -->
-- [ ] `WORLD-05` Implement agreed building/terrain interactions beyond the pond <!-- milestone:WORLD-05 -->
-- [ ] `WORLD-06` Final UI, readability and feedback for social and debt systems <!-- milestone:WORLD-06 -->
-
-### QUAL — Persistence, testing and release readiness (0/5)
-
-Proposed cross-cutting work; begin testing alongside features rather than only at release.
-
-- [ ] `QUAL-01` Versioned save/load for world, villagers, relationships and debt <!-- milestone:QUAL-01 -->
-- [ ] `QUAL-02` Repeatable tests for social rules, economy and progression <!-- milestone:QUAL-02 -->
-- [ ] `QUAL-03` Regression playtest across input, camera, terrain and gameplay <!-- milestone:QUAL-03 -->
-- [ ] `QUAL-04` Balance, performance and accessibility review <!-- milestone:QUAL-04 -->
-- [ ] `QUAL-05` Export and validate a playable distribution build <!-- milestone:QUAL-05 -->
-<!-- milestones:end -->
+- [ ] `QUAL-01` Versioned save/load for world, villagers, relationships and debt
+- [ ] `QUAL-02` Repeatable tests for social rules, economy and progression
+- [ ] `QUAL-03` Regression playtest across input, camera, terrain and gameplay
+- [ ] `QUAL-04` Balance, performance and accessibility review
+- [ ] `QUAL-05` Export and validate a playable distribution build

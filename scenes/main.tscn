@@ -40,7 +40,7 @@ theme_override_colors/font_color = Color(1, 1, 1, 0.85)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 22
-text = "WASD move  ·  Shift sprint  ·  Q / E rotate camera  ·  mind the deep water"
+text = ""
 
 [node name="DeathScreen" type="ColorRect" parent="UI"]
 anchors_preset = 15

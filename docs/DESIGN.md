@@ -1,8 +1,5 @@
 # Design Doc (living document)
 
-> Owner of the vision: you. This file is the authority for creative decisions; maintain it as decisions get made.
-> Anything marked **(proposal)** is Claude's suggestion and isn't decided until you say so.
-
 ## Elevator pitch
 
 An *Animal Crossing* × *Cult of the Lamb* **debt-em-up**. You owe your soul to a malevolent
@@ -23,7 +20,7 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 - **Player (for now):** a little hooded figure.
 - **No combat.** All pressure is social, spiritual and economic.
 - **No jumping.** Ramps (and later, maybe bridges/ladders) are how you get around.
-- **Tone:** cozy on the surface, sinister underneath. Lots of flavor text (written by you).
+- **Tone:** cozy on the surface, sinister underneath. Lots of flavor text.
 
 Technical implementation details live in [TECHNICAL.md](TECHNICAL.md).
 
@@ -43,7 +40,7 @@ You choose a starting patron. Each one has its own demands, home, personality an
 
 ## Scope
 
-[Milestones](MILESTONES.md) contains the full proposed implementation roadmap. Scope and unresolved decisions require owner approval.
+[Milestones](MILESTONES.md) contains the full proposed implementation roadmap. See [workflow](WORKFLOW.md) for decision ownership.
 
 ## Open questions
 

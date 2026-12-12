@@ -3,7 +3,7 @@ extends Camera3D
 ## Isometric-style follow camera for the pixel-art look.
 ##
 ## Uses an orthographic (no perspective) projection at a fixed angle, follows a
-## target smoothly, and can be rotated in steps with Q / E (or the shoulder buttons).
+## target smoothly, and rotates in steps; bindings live in project.godot.
 ##
 ## Pixel snapping: the camera only ever moves in whole-pixel steps of the
 ## low-res render, which stops the "shimmering" you'd otherwise get on edges

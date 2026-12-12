@@ -1,26 +1,9 @@
-# Documentation workflow
+# Workflow
 
-**Keep docs short.** Record only decisions, interfaces, constraints, next actions and essential instructions. Prefer one-line bullets; link instead of repeating. Edit existing sections rather than appending. Delete obsolete material. Aim for under 100 lines per human-facing document (roadmap and essential reference tables excepted); split by topic only when necessary. Do not create routine session reports or duplicate checklists.
-
-## Update status
-
-Edit a checkbox in [README](../README.md) or [MILESTONES](MILESTONES.md), using the file editor. Keep its ID and hidden marker. Then run from the repo root:
-
-```sh
-python3 docs/tools/sync_milestones.py
-python3 docs/tools/sync_milestones.py --check
-```
-
-Alternatively, set a task by ID: `python3 docs/tools/sync_milestones.py --set SLICE-01 done` (or `open`). Windows: use `py -3` if needed.
-
-- [milestones.json](milestones.json) owns IDs, labels, grouping and synchronized status. Edit existing status via checkboxes or `--set`, not JSON. Add new tasks in JSON; never reuse IDs. Migrate all views before removing IDs.
-- Sync propagates edits and counts across both views, preserving surrounding prose. Deleting a checkbox is not a status update.
-- GitHub Actions syncs after pushes on each branch if allowed to write. Pull bot commits before editing; resolve merge conflicts first. If automation fails, sync locally and commit. Separate unmerged branches do not sync live.
-
-## Definition of done
-
-Verify the criterion in code or a reproducible test; note evidence in the commit/PR. Explicit playtest tasks require a real playtest. Reopen regressions. Initial BASE status is source-reviewed through 7400e17, not independently playtested. Future modules are proposed and can overlap.
-
-## Ownership
-
-[DESIGN](DESIGN.md) owns creative decisions; [TECHNICAL](TECHNICAL.md) owns architecture; [MILESTONES](MILESTONES.md) owns the human-readable roadmap. Update only affected docs alongside code. Preserve open questions, distinguish proposals, and leave authored flavor text to the owner.
+- **One source, links elsewhere.** Design decisions: [DESIGN](DESIGN.md); progress: [MILESTONES](MILESTONES.md); implementation/settings: [source index](TECHNICAL.md). Never duplicate checklists, values or instructions.
+- Keep prose and replies brief; prefer one-line bullets. Update in place, delete stale material, and avoid routine session reports. Aim for under 100 lines per human-facing doc except essential references.
+- Owner approves creative decisions and writes flavor text. Preserve open questions; proposals are not approvals.
+- Before work, read the design, roadmap and relevant sources. After work, update only affected docs in the same commit.
+- Edit status directly in MILESTONES; keep stable IDs. Check only criteria verified in code or reproducible tests; record evidence in commit/PR. Reopen regressions. Explicit playtest tasks require a real playtest.
+- Initial BASE implementation status is source-reviewed through 7400e17, not independently playtested.
+- Describe change → implement → pull and playtest → update milestone. Modules can overlap.

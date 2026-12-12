@@ -8,17 +8,11 @@ Top of the image is north. Both images must be the same size (currently 80 × 80
 Leave a margin of about 12 tiles around the edge for the forest to grow into.
 
 Open them in Photoshop, zoom way in, and paint with the **Pencil tool** (hard edges, no
-anti-aliasing). Save as PNG, switch back to Godot, and the island rebuilds itself.
+anti-aliasing). Save as PNG, switch back to Godot, and the village rebuilds itself.
 
 ## `village_height.png`: how high each tile is
 
-| Colour | RGB | Meaning |
-|---|---|---|
-| ![](https://placehold.co/16x16/3C7830/3C7830.png) dark green | 60, 120, 48 | Level 0 (ground level) |
-| ![](https://placehold.co/16x16/64A046/64A046.png) green | 100, 160, 70 | Level 1 |
-| ![](https://placehold.co/16x16/8CC864/8CC864.png) light green | 140, 200, 100 | Level 2 |
-| ![](https://placehold.co/16x16/B4F082/B4F082.png) pale green | 180, 240, 130 | Level 3 |
-| ![](https://placehold.co/16x16/FF00FF/FF00FF.png) magenta | 255, 0, 255 | Ramp |
+Use the `HEIGHT_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L34-L40). Each entry names its level or ramp.
 
 Cliffs appear automatically wherever two levels meet. Players can't climb or fall off them.
 
@@ -32,11 +26,7 @@ a warning telling you which tile.
 
 Transparent = grass. Paint on top with:
 
-| Colour | RGB | Meaning |
-|---|---|---|
-| ![](https://placehold.co/16x16/C8AA78/C8AA78.png) tan | 200, 170, 120 | Path |
-| ![](https://placehold.co/16x16/F0DC96/F0DC96.png) pale yellow | 240, 220, 150 | Sand |
-| ![](https://placehold.co/16x16/2050A0/2050A0.png) blue | 32, 80, 160 | Water |
+Use the `GROUND_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L41-L45).
 
 Painted water (ponds, streams) is carved *down into* whatever level it's on, and can't be
 walked into. A stream on level 1 that meets water on level 0 makes a waterfall.
@@ -54,10 +44,7 @@ Select the **WorldGrid** node in the level to find these under *Wilds (procedura
 - **Forest Depth Min/Max** (how far it reaches in), **Forest Density**, **Lone Tree Density**.
 - **Tree Mesh**: drop a Blockbench tree's mesh in here to replace the placeholder fir everywhere.
 
-The generator never touches paths, ramps, painted water or cliffs. It also keeps clear of
-any node in the **keep_clear** group (the cabins, the altar and the player's start are in it).
-To protect something new, add it to that group. You can set its radius in tiles with a
-`keep_clear_radius` metadata entry (default 3).
+To protect objects from generation, use the `keep_clear` group and optional `keep_clear_radius` metadata; see [WorldGenerator](../../scripts/world_generator.gd).
 
 ## Tips
 - Houses, trees and other objects aren't in the maps. They're placed in the level scene,

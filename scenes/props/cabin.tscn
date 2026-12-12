@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_logs"]
+albedo_color = Color(0.45, 0.32, 0.22, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_roof"]
+albedo_color = Color(0.22, 0.28, 0.25, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_door"]
+albedo_color = Color(0.22, 0.15, 0.11, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_chimney"]
+albedo_color = Color(0.42, 0.41, 0.4, 1)
+
+[node name="Cabin" type="Node3D" groups=["keep_clear"]]
+metadata/keep_clear_radius = 3
+
+[node name="Walls" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, 0)
+use_collision = true
+size = Vector3(3.2, 2.1, 2.8)
+material = SubResource("Mat_logs")
+
+[node name="RoofL" type="CSGBox3D" parent="."]
+transform = Transform3D(0.7518, -0.6594, 0, 0.6594, 0.7518, 0, 0, 0, 1, -0.95, 2.55, 0)
+use_collision = true
+size = Vector3(2.5, 0.22, 3.4)
+material = SubResource("Mat_roof")
+
+[node name="RoofR" type="CSGBox3D" parent="."]
+transform = Transform3D(0.7518, 0.6594, 0, -0.6594, 0.7518, 0, 0, 0, 1, 0.95, 2.55, 0)
+use_collision = true
+size = Vector3(2.5, 0.22, 3.4)
+material = SubResource("Mat_roof")
+
+[node name="Door" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 1.41)
+size = Vector3(0.8, 1.4, 0.05)
+material = SubResource("Mat_door")
+
+[node name="Chimney" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 2.9, -0.6)
+size = Vector3(0.5, 1.6, 0.5)
+material = SubResource("Mat_chimney")

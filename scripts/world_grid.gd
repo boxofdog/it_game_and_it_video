@@ -6,7 +6,7 @@ extends Node3D
 ##
 ## Two layers make the world:
 ##  1. The village, hand-painted as two small images where 1 pixel = 1 tile
-##     (see assets/maps/README.md for the colour legend):
+##     (see assets/maps/README.md for authoring instructions):
 ##       - height_map: which level each tile is on (0, 1, 2, 3) plus ramps
 ##       - ground_map: what's painted on top (path, sand, water), transparent = grass
 ##  2. The wilds, generated from `world_seed` (see WorldGenerator): a big lake
