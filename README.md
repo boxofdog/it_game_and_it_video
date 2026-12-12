@@ -1,18 +1,10 @@
 # It Game (working title)
 
-A 3D game made in **Godot 4.8**.
+A 3D Godot 4.8 game. Creative vision and art: owner. Implementation: Claude.
 
-- **Creative vision & art assets:** you
-- **Code, scenes, systems, wiring things together:** Claude
+![Starter greybox village](docs/first_run.png)
 
-![The starter greybox village](docs/first_run.png)
-
-## Project documentation
-
-- [Design](docs/DESIGN.md) — creative vision and unresolved design questions.
-- [Milestones](docs/MILESTONES.md) — complete roadmap and shared task status.
-- [Technical reference](docs/TECHNICAL.md) — architecture and implementation details.
-- [Documentation workflow](docs/WORKFLOW.md) — how to update the shared tracker.
+**Docs:** [Design](docs/DESIGN.md) · [Roadmap](docs/MILESTONES.md) · [Technical](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
 
 ## Next proposed milestone
 
@@ -34,91 +26,23 @@ Proposed next milestone: one villager, one patron, one meaningful debt cycle. Pl
 - [ ] `SLICE-07` Playtest the complete talk → recruit → pray → repay loop <!-- milestone:SLICE-07 -->
 <!-- milestones:end -->
 
-Full progress and other modules: [Milestones](docs/MILESTONES.md).
+## Run
 
-**Reshaping the village:** it's painted as two tiny PNGs in `assets/maps/`; the lake and
-forest around it are generated from a seed. See [assets/maps/README.md](assets/maps/README.md).
+Download [Godot 4.8](https://godotengine.org/download) (standard, not .NET), clone the repo, import `project.godot`, press F5.
 
----
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Move | WASD / arrows | Left stick |
+| Sprint | Shift | X / Square (temporary) |
+| Camera rotation | Q / E | Bumpers |
 
-## Getting it running (first time)
+## Create assets
 
-1. Download **Godot 4.8** (the standard version, not .NET) from <https://godotengine.org/download>.
-   It's a single program, no installer needed.
-2. Clone this repo (or download it as a ZIP from GitHub).
-3. Open Godot → **Import** → pick the `project.godot` file in this folder.
-4. Press **F5** (or the ▶ Play button, top right) to run the game.
+- [Paint the village maps](assets/maps/README.md); lake and forest are seeded.
+- Blockbench: Generic Model → export glTF Binary (.glb) → `assets/models/`. Blender: export .glb; face -Y with +Y Up.
+- Scale: 1 block / 16 Blockbench pixels = 1 m in Godot. Player ~1.1 m; houses ~4 m wide. Face -Z in Godot/Blockbench.
+- Use hard-edged textures (~16–32 pixels/m); prioritize bold shapes. Subdivide large flat surfaces every 1–2 m for world curvature.
+- Name animations clearly (`idle`, `walk`, `run`, `pray`). Put PNGs in `assets/textures/`, music (.ogg) and SFX (.wav/.ogg) in `assets/audio/`, UI and fonts in their respective asset folders.
+- Commit asset `.import` settings, not the `.godot/` cache.
 
-### Controls (placeholder)
-
-| Action          | Keyboard / Mouse  | Gamepad              |
-|-----------------|-------------------|----------------------|
-| Move            | WASD / Arrow keys | Left stick           |
-| Sprint          | Shift             | X / Square*          |
-| Rotate camera   | Q / E             | Left / Right bumper  |
-
-Mind the lake: wade in too deep and you won't come back (well, you'll respawn).
-
-\* Temporary binding, we'll pick real ones once we know what the game needs.
-
----
-
-## Folder layout
-
-```
-assets/          <- YOUR stuff goes here
-  maps/          The village, painted as pixel images (1 pixel = 1 tile)
-  models/        3D models (.glb / .gltf preferred, .blend also works)
-  textures/      Images used on models (.png)
-  materials/     Godot material files (.tres) we make from your textures
-  audio/music/   Music (.ogg preferred)
-  audio/sfx/     Sound effects (.wav or .ogg)
-  ui/            Menu art, icons, HUD pieces (.png)
-  fonts/         .ttf / .otf
-scenes/          Godot scenes (levels, characters, objects)
-  main.tscn      The entry point: low-res pixel renderer + UI layer, wraps the level
-scripts/         GDScript code
-docs/            Notes, screenshots, design docs
-```
-
-## Bringing in art
-
-### From Blockbench
-1. Make your model as a **Generic Model** (File → New → Generic Model).
-2. **File → Export → Export glTF Model**, choose **.glb**.
-3. Drop the `.glb` into `assets/models/` (in your file browser or straight into Godot's FileSystem panel).
-4. Tell Claude what it is ("this is a villager, a frog") and it'll get hooked up.
-
-Blockbench tips for *this* game:
-- **Blockbench units:** 16 Blockbench pixels = 1 block. Godot imports 1 block as 1 metre.
-  The hooded player is about 1.1 m tall (~18 Blockbench pixels), and houses are about 4 m wide.
-- **Set texture resolution on purpose.** The game renders chunky, so 16 to 32 texture pixels
-  per metre matches the screen pixels nicely. Paint with a hard brush, no anti-aliasing.
-- **Big flat things need extra cuts.** The tiny-globe curve bends models by moving their
-  corners. One huge 2-triangle floor can't bend, so split large ground pieces into
-  several smaller cubes or faces (about 1 to 2 m each). Small props and characters are fine as they are.
-- Characters face **north (-Z)** in Blockbench, which is Godot's "forward".
-
-### General
-
-- **3D models:** export from Blender (or whatever you use) as **glTF Binary (`.glb`)**.
-  It keeps meshes, materials, textures, skeletons and animations together in one file.
-  Drop it in `assets/models/` and Godot imports it automatically.
-- **Scale:** 1 unit = 1 metre. The current hooded placeholder character is about 1.1 m tall, for reference.
-- **Pixel look tip:** because the game renders at 1/3 resolution, small details vanish.
-  Favour bold shapes and flat-ish colour blocks over fine texture detail.
-- **Facing direction:** characters should face **-Z** (Godot's "forward").
-  In Blender that means facing **-Y** before export (or tick "+Y Up" in the exporter,
-  which is the default).
-- **Animations:** name them clearly (`idle`, `walk`, `run`, `pray`...) and Claude can hook them up.
-- **Textures:** PNG, power-of-two sizes are nice but not required (512, 1024, 2048).
-- **Commit the `.import` files** Godot creates next to your assets; they hold import settings.
-  The `.godot/` folder is a cache and is ignored on purpose.
-
-## Workflow
-
-1. You describe what you want (a mechanic, a vibe, a level, a reference game, a sketch...).
-2. Claude builds it on a branch and pushes it.
-3. You pull it, press F5, play it, and say what feels wrong or right.
-4. Update the shared milestone tracker when acceptance criteria are met; sync it before committing.
-5. Repeat.
+Describe changes → Claude implements → pull and playtest → update [milestones](docs/MILESTONES.md).

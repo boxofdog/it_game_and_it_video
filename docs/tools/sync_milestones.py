@@ -9,8 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = "docs/milestones.json"
 START = "<!-- milestones:start -->"
 END = "<!-- milestones:end -->"
-VIEWS = {"README.md": {"SLICE"}, "docs/DESIGN.md": None,
-         "docs/MILESTONES.md": None}
+VIEWS = {"README.md": {"SLICE"}, "docs/MILESTONES.md": None}
 ROW = re.compile(r"^- \[([ xX])\] .*<!-- milestone:([A-Z0-9-]+) -->$", re.M)
 
 

@@ -1,3 +1,7 @@
 # Project instructions
 
-Read [documentation workflow](docs/WORKFLOW.md), [design](docs/DESIGN.md) and [milestones](docs/MILESTONES.md) before implementing changes. The owner controls creative vision and authored flavor text. Use the shared milestone system rather than independent task lists. After implementation, update verified task IDs, run `python3 docs/tools/sync_milestones.py` and `python3 docs/tools/sync_milestones.py --check`, and commit synchronized files along with the work. Leave unverified tasks open and report tests honestly. Do not treat proposed features as approved decisions.
+- **Be brief.** Use terse replies, one-line documentation bullets and links, not repeated explanations. Update existing docs; remove stale text. No sprawling documents or routine session reports.
+- Read [design](docs/DESIGN.md), [milestones](docs/MILESTONES.md) and relevant [technical notes](docs/TECHNICAL.md) before work.
+- Owner controls creative decisions and flavor text; proposals are not approvals.
+- Verify completed task IDs, reopen regressions, and update only affected docs.
+- Follow [workflow](docs/WORKFLOW.md): run `python3 docs/tools/sync_milestones.py` then `python3 docs/tools/sync_milestones.py --check` before committing. No independent checklists.
