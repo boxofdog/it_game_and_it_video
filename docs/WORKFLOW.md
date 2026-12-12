@@ -1,5 +1,6 @@
 # Workflow
 
+- **Commit and push all project work to `main`.** Pull latest first; do not create separate working branches unless the owner requests one. If the environment requires a separate branch, merge into `main` before considering work complete.
 - **One source, links elsewhere.** Design decisions: [DESIGN](DESIGN.md); progress: [MILESTONES](MILESTONES.md); implementation/settings: [source index](TECHNICAL.md). Never duplicate checklists, values or instructions.
 - Keep prose and replies brief; prefer one-line bullets. Update in place, delete stale material, and avoid routine session reports. Aim for under 100 lines per human-facing doc except essential references.
 - Owner approves creative decisions and writes flavor text. Preserve open questions; proposals are not approvals.
