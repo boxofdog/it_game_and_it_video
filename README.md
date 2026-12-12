@@ -9,6 +9,9 @@ A 3D game made in **Godot 4.8**.
 
 See **[docs/DESIGN.md](docs/DESIGN.md)** for the pitch, the systems wishlist and open questions.
 
+**Reshaping the island:** it's painted as two tiny PNGs in `assets/maps/`.
+See [assets/maps/README.md](assets/maps/README.md) for the colour legend.
+
 ---
 
 ## Getting it running (first time)
@@ -36,6 +39,7 @@ See **[docs/DESIGN.md](docs/DESIGN.md)** for the pitch, the systems wishlist and
 
 ```
 assets/          <- YOUR stuff goes here
+  maps/          The island, painted as pixel images (1 pixel = 1 tile)
   models/        3D models (.glb / .gltf preferred, .blend also works)
   textures/      Images used on models (.png)
   materials/     Godot material files (.tres) we make from your textures

@@ -51,6 +51,7 @@ material = SubResource("Mat_eyes")
 size = Vector3(0.07, 0.07, 0.04)
 
 [node name="Player" type="CharacterBody3D"]
+floor_snap_length = 0.35
 script = ExtResource("1_player")
 
 [node name="Collision" type="CollisionShape3D" parent="."]

@@ -30,6 +30,17 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
   Strength is the `World Curve Radius` slider on the IsoCamera. It's applied automatically to
   every normal material at runtime, so the editor stays flat and easy to build in.
 
+### The tile world
+- The world is a grid of **1 m tiles**, each with a **height level** (0 to 3) and a
+  **ground type** (grass, path, sand, water, ramp). One level is 1.25 m tall.
+- **Cliffs** form wherever levels meet and can't be climbed or walked off.
+  **Ramps** are the only way up and down.
+- **Water sits below ground level**, carved into whatever level it's on. Rivers on high
+  ground spill down waterfalls.
+- The island is painted as two PNGs in `assets/maps/` (see the README there).
+- The grid can be edited live from code and rebuilt in well under a tenth of a second,
+  ready for terraforming, pond placement, etc.
+
 ## Patrons
 
 You choose a starting patron. Each one has its own demands, home, personality and voice.
@@ -76,3 +87,7 @@ Big games get finished by building a *small complete loop* first, then widening 
 - What do prayers look like as a resource? A number, physical objects, something stranger?
 - Is the village a single hand-built map, or partly generated?
 - Who is the hooded figure, story-wise? Why do they owe a demon?
+- **Jumping:** Animal Crossing has none. It's harmless right now (you can't jump up or off
+  cliffs), but do we want it at all?
+- **Crossing water and cliffs:** bridges? ladders? a vaulting pole? (The starter island's
+  north-east corner is cut off by the river until we have bridges!)

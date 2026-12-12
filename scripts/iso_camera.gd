@@ -23,7 +23,7 @@ extends Camera3D
 
 @export_group("Framing")
 ## How many metres of world fit vertically on screen. Smaller = more zoomed in.
-@export var zoom: float = 14.0
+@export var zoom: float = 9.0
 @export var distance: float = 40.0
 @export var pixel_snap: bool = true
 
@@ -31,7 +31,7 @@ extends Camera3D
 ## Bend the world like a little planet (purely visual, physics stays flat).
 @export var world_curve_enabled: bool = true
 ## Radius of the globe in metres. Smaller = stronger curve. Try 20 to 80.
-@export_range(5.0, 200.0, 1.0) var world_curve_radius: float = 35.0
+@export_range(5.0, 200.0, 1.0) var world_curve_radius: float = 22.0
 
 ## Sub-pixel remainder from snapping, in low-res pixels. Read by PixelDisplay.
 var snap_offset: Vector2 = Vector2.ZERO

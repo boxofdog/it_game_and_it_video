@@ -28,6 +28,7 @@ uniform float specular : hint_range(0.0, 1.0) = 0.5;
 uniform vec3 emission : source_color = vec3(0.0);
 uniform float emission_energy = 0.0;
 uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.5;
+uniform bool use_vertex_color = false;
 
 vec3 rotate_about(vec3 v, vec3 axis, float a) {
 	// Rodrigues' rotation formula
@@ -60,6 +61,9 @@ void vertex() {
 void fragment() {
 	vec4 tex = texture(albedo_texture, UV);
 	ALBEDO = albedo.rgb * tex.rgb;
+	if (use_vertex_color) {
+		ALBEDO *= COLOR.rgb;
+	}
 	ALPHA = albedo.a * tex.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
 	ROUGHNESS = roughness;

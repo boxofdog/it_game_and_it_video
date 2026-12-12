@@ -24,6 +24,12 @@ func _enter_tree() -> void:
 
 
 func _on_node_added(node: Node) -> void:
+	apply_to(node)
+
+
+## Curves one node's materials. Called automatically for every node that enters
+## the tree; call it yourself after swapping a mesh on a node that's already in it.
+func apply_to(node: Node) -> void:
 	if not node is GeometryInstance3D or node.get_meta("no_curve", false):
 		return
 	var geo := node as GeometryInstance3D
@@ -59,6 +65,7 @@ func curved(mat: Material) -> Material:
 	out.set_shader_parameter("uv1_offset", src.uv1_offset)
 	out.set_shader_parameter("roughness", src.roughness)
 	out.set_shader_parameter("specular", src.metallic_specular)
+	out.set_shader_parameter("use_vertex_color", src.vertex_color_use_as_albedo)
 	out.set_shader_parameter("alpha_scissor", src.alpha_scissor_threshold if src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.5)
 	if src.emission_enabled:
 		out.set_shader_parameter("emission", src.emission)
