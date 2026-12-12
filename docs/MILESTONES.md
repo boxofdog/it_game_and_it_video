@@ -14,7 +14,7 @@ Proposed scope and order. Verify completion per [workflow](WORKFLOW.md).
 - [x] `BASE-08` Tree occlusion fade
 - [x] `BASE-09` Wading, drowning, fade and respawn
 - [x] `BASE-10` Runtime tile editing and terrain rebuild API
-- [ ] `BASE-11` Playtest foundation in Godot and record defects or acceptance
+- [x] `BASE-11` Playtest foundation in Godot and record defects or acceptance
 
 ## SLICE — First complete gameplay loop
 
