@@ -27,7 +27,6 @@ See [assets/maps/README.md](assets/maps/README.md) for the colour legend.
 | Action          | Keyboard / Mouse  | Gamepad              |
 |-----------------|-------------------|----------------------|
 | Move            | WASD / Arrow keys | Left stick           |
-| Jump            | Space             | A / Cross            |
 | Sprint          | Shift             | X / Square*          |
 | Rotate camera   | Q / E             | Left / Right bumper  |
 
@@ -82,7 +81,7 @@ Blockbench tips for *this* game:
 - **Facing direction:** characters should face **-Z** (Godot's "forward").
   In Blender that means facing **-Y** before export (or tick "+Y Up" in the exporter,
   which is the default).
-- **Animations:** name them clearly (`idle`, `walk`, `run`, `jump`...) and Claude can hook them up.
+- **Animations:** name them clearly (`idle`, `walk`, `run`, `pray`...) and Claude can hook them up.
 - **Textures:** PNG, power-of-two sizes are nice but not required (512, 1024, 2048).
 - **Commit the `.import` files** Godot creates next to your assets; they hold import settings.
   The `.godot/` folder is a cache and is ignored on purpose.

@@ -19,6 +19,7 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 - **Characters:** everyone is stubby. Villagers are animals.
 - **Player (for now):** a little hooded figure.
 - **No combat.** All pressure is social, spiritual and economic.
+- **No jumping.** Ramps (and later, maybe bridges/ladders) are how you get around.
 - **Tone:** cozy on the surface, sinister underneath. Lots of flavor text (written by you).
 
 ### Tech already in place
@@ -87,7 +88,5 @@ Big games get finished by building a *small complete loop* first, then widening 
 - What do prayers look like as a resource? A number, physical objects, something stranger?
 - Is the village a single hand-built map, or partly generated?
 - Who is the hooded figure, story-wise? Why do they owe a demon?
-- **Jumping:** Animal Crossing has none. It's harmless right now (you can't jump up or off
-  cliffs), but do we want it at all?
 - **Crossing water and cliffs:** bridges? ladders? a vaulting pole? (The starter island's
   north-east corner is cut off by the river until we have bridges!)

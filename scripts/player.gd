@@ -1,8 +1,8 @@
 extends CharacterBody3D
 ## Placeholder player character.
 ##
-## Walk with WASD / arrow keys / left stick, Space / A-button to jump, Shift to
-## sprint. Movement is relative to the camera, so "up" on the stick always
+## Walk with WASD / arrow keys / left stick, Shift to sprint. No jumping, by
+## design: like Animal Crossing, ramps are the only way between levels. Movement is relative to the camera, so "up" on the stick always
 ## means "up the screen", whichever way the camera is rotated.
 ## The numbers below show up in the Inspector so you can tweak the "feel"
 ## without touching code.
@@ -12,7 +12,6 @@ extends CharacterBody3D
 @export var sprint_speed: float = 7.0
 @export var acceleration: float = 14.0
 @export var air_control: float = 0.4
-@export var jump_velocity: float = 5.0
 @export var turn_speed: float = 14.0
 
 @onready var model: Node3D = $Model
@@ -21,11 +20,9 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
 func _physics_process(delta: float) -> void:
-	# Gravity and jumping
+	# Gravity (keeps us glued to slopes and ramps)
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
-	elif Input.is_action_just_pressed("jump"):
-		velocity.y = jump_velocity
 
 	# Movement is relative to the way the camera is facing
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
