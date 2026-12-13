@@ -19,9 +19,9 @@ Claude builds and tests systems with placeholders; owner art runs in parallel. N
 
 ### M01 Technical character foundation
 Exit: movement and visual swapping work with disposable art; no final models required.
-- [ ] `TECH-01` Separate movement/NPC logic and collision from replaceable visuals; prove model swapping without gameplay changes.
-- [ ] `CHAR-02` Define provisional body-part/rig conventions, modular head and attachment points using placeholders; validate with final art later.
-- [ ] `CHAR-04` Build repeatable GLB import, visual assembly and animation transitions using a disposable test rig.
+- [x] `TECH-01` Separate movement/NPC logic and collision from replaceable visuals; prove model swapping without gameplay changes.
+- [x] `CHAR-02` Define provisional body-part/rig conventions, modular head and attachment points using placeholders; validate with final art later.
+- [x] `CHAR-04` Build repeatable GLB import, visual assembly and animation transitions using a disposable test rig.
 - [ ] `CHAR-05` Tune movement, turning, collision and camera with placeholders; owner reviews feel when available.
 
 ### M02 Interaction foundation

@@ -1,0 +1,97 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/procedural_visual.gd" id="1_vis"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_robe"]
+albedo_color = Color(0.42, 0.22, 0.45, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_void"]
+albedo_color = Color(0.05, 0.03, 0.07, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_eyes"]
+albedo_color = Color(1, 0.9, 0.5, 1)
+emission_enabled = true
+emission = Color(1, 0.85, 0.4, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="CylinderMesh" id="Mesh_robe"]
+material = SubResource("Mat_robe")
+top_radius = 0.22
+bottom_radius = 0.38
+height = 0.6
+radial_segments = 10
+
+[sub_resource type="SphereMesh" id="Mesh_hood"]
+material = SubResource("Mat_robe")
+radius = 0.3
+height = 0.6
+radial_segments = 12
+rings = 6
+
+[sub_resource type="CylinderMesh" id="Mesh_hood_tip"]
+material = SubResource("Mat_robe")
+top_radius = 0.0
+bottom_radius = 0.2
+height = 0.35
+radial_segments = 8
+
+[sub_resource type="SphereMesh" id="Mesh_face"]
+material = SubResource("Mat_void")
+radius = 0.2
+height = 0.36
+radial_segments = 10
+rings = 5
+
+[sub_resource type="BoxMesh" id="Mesh_eye"]
+material = SubResource("Mat_eyes")
+size = Vector3(0.07, 0.07, 0.04)
+
+[node name="HoodedPlaceholder" type="Node3D"]
+script = ExtResource("1_vis")
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Robe" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+mesh = SubResource("Mesh_robe")
+
+[node name="Hood" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("Mesh_hood")
+
+[node name="HoodTip" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0.8253, 0.5646, 0, -0.5646, 0.8253, 0, 1.08, 0.14)
+mesh = SubResource("Mesh_hood_tip")
+
+[node name="Face" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, -0.15)
+mesh = SubResource("Mesh_face")
+
+[node name="EyeL" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, 0.83, -0.32)
+mesh = SubResource("Mesh_eye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07, 0.83, -0.32)
+mesh = SubResource("Mesh_eye")
+
+[node name="attach_head" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+
+[node name="attach_neck" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+
+[node name="attach_face" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.82, -0.34)
+
+[node name="attach_hand_l" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.32, -0.12)
+
+[node name="attach_hand_r" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.32, -0.12)
+
+[node name="attach_back" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0.3)
+
+[node name="attach_body" type="Marker3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -0.3)

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_hat"]
+albedo_color = Color(0.2, 0.14, 0.24, 1)
+
+[sub_resource type="CylinderMesh" id="Mesh_brim"]
+material = SubResource("Mat_hat")
+top_radius = 0.26
+bottom_radius = 0.26
+height = 0.04
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="Mesh_cone"]
+material = SubResource("Mat_hat")
+top_radius = 0.0
+bottom_radius = 0.16
+height = 0.4
+radial_segments = 10
+
+[node name="PointyHat" type="Node3D"]
+
+[node name="Brim" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
+mesh = SubResource("Mesh_brim")
+
+[node name="Cone" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.97, 0.24, 0, -0.24, 0.97, 0, 0.18, 0.03)
+mesh = SubResource("Mesh_cone")

@@ -1,0 +1,67 @@
+class_name CharacterVisual
+extends Node3D
+## Base class for a character's appearance. The motor only ever talks to a
+## visual through these methods, so any look (placeholder shapes, a Blockbench
+## or Blender .glb) can be swapped in without touching gameplay.
+##
+## Conventions (see assets/models/README.md): origin at the feet, facing -Z,
+## 1 unit = 1 m. Attachment points are Node3D/Marker3D children (anywhere in
+## the visual) whose names match the ATTACH_* constants.
+
+const ATTACH_HEAD := &"attach_head"      # top of the head: hats, hoods, antlers
+const ATTACH_NECK := &"attach_neck"      # base of the head: modular heads mount here
+const ATTACH_FACE := &"attach_face"      # front of the face: masks, glasses
+const ATTACH_HAND_L := &"attach_hand_l"
+const ATTACH_HAND_R := &"attach_hand_r"  # held items
+const ATTACH_BACK := &"attach_back"      # backpacks, capes
+const ATTACH_BODY := &"attach_body"      # chest: badges, cult sigils
+const ATTACH_POINTS: Array[StringName] = [ATTACH_HEAD, ATTACH_NECK, ATTACH_FACE, ATTACH_HAND_L, ATTACH_HAND_R, ATTACH_BACK, ATTACH_BODY]
+
+var _attachments: Dictionary = {}
+
+
+func set_facing(yaw: float) -> void:
+	rotation.y = yaw
+
+
+## Called every physics frame with the character's ground speed (m/s).
+## Override to drive animations.
+func update_locomotion(_speed: float, _walk_speed: float, _sprint_speed: float, _delta: float) -> void:
+	pass
+
+
+## Play a one-off action (e.g. "pray", "talk"). Returns false if unsupported.
+func play_action(_action: StringName) -> bool:
+	return false
+
+
+func get_attachment(point: StringName) -> Node3D:
+	if _attachments.is_empty():
+		_index_attachments(self)
+	return _attachments.get(point)
+
+
+## Put a part (hat, held item, modular head...) on an attachment point,
+## replacing whatever was mounted there. Returns the part, or null if this
+## visual has no such point. Pass null to just remove the current part.
+func mount(point: StringName, scene: PackedScene) -> Node3D:
+	var at := get_attachment(point)
+	if at == null:
+		return null
+	for child in at.get_children():
+		if child.has_meta(&"mounted_part"):
+			child.queue_free()
+			at.remove_child(child)
+	if scene == null:
+		return null
+	var part := scene.instantiate() as Node3D
+	part.set_meta(&"mounted_part", true)
+	at.add_child(part)
+	return part
+
+
+func _index_attachments(node: Node) -> void:
+	for child in node.get_children():
+		if child is Node3D and StringName(child.name.to_lower()) in ATTACH_POINTS:
+			_attachments[StringName(child.name.to_lower())] = child
+		_index_attachments(child)
