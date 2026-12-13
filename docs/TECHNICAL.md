@@ -2,6 +2,8 @@
 
 The implementation is authoritative. Follow the links for settings and details.
 
+Planned developer tool: [dialogue coverage specification](DIALOGUE_COVERAGE.md).
+
 | System | Source |
 | --- | --- |
 | Entry point and UI | [main scene](../scenes/main.tscn) |
