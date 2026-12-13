@@ -16,7 +16,7 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 - **Setting:** Pacific Northwest. A village in a clearing, hemmed in by a **looming conifer
   forest** and a **large, dark lake**. Overcast skies, mist, mossy greens, timber cabins.
   No deciduous trees.
-- **Characters:** everyone is stubby. Villagers are animals.
+- **Characters:** stubby anthropomorphic animals; shared body/rig conventions with species-specific heads, tails, ears and antlers. Add body sizes as needed. PNW species ideas: elk, beavers, raccoons; fishbowl-headed fish villagers (idea).
 - **Player (for now):** a little hooded figure.
 - **No combat.** All pressure is social, spiritual and economic.
 - **No jumping.** Ramps (and later, maybe bridges/ladders) are how you get around.
@@ -39,6 +39,8 @@ You choose a starting patron. Each one has its own demands, home, personality an
 - ...more to come
 
 ## Scope
+
+Build a small cozy village first; cult mechanics extend its ordinary social, clothing, gifting and gathering systems. Uniform painting and rituals are planned; exact rules remain open.
 
 [Milestones](MILESTONES.md) contains the full proposed implementation roadmap. See [workflow](WORKFLOW.md) for decision ownership.
 

@@ -4,7 +4,7 @@ A 3D Godot game. See [design](docs/DESIGN.md) for the pitch.
 
 **Docs:** [Design](docs/DESIGN.md) · [Roadmap](docs/MILESTONES.md) · [Technical](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
 
-**Next:** [First complete gameplay loop](docs/MILESTONES.md#slice--first-complete-gameplay-loop).
+**Next:** [Character foundation](docs/MILESTONES.md#m01-character-foundation).
 
 ## Run
 
