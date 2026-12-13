@@ -4,7 +4,7 @@ A 3D Godot game. See [design](docs/DESIGN.md) for the pitch.
 
 **Docs:** [Design](docs/DESIGN.md) · [Roadmap](docs/MILESTONES.md) · [Technical](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
 
-**Next:** [Character foundation](docs/MILESTONES.md#m01-character-foundation).
+**Next:** [Technical character foundation](docs/MILESTONES.md#m01-technical-character-foundation).
 
 ## Run
 
@@ -15,8 +15,8 @@ Controls: [Godot input settings](project.godot#L23) and the in-game hint.
 ## Create assets
 
 - [Paint the village maps](assets/maps/README.md).
-- Blockbench: Generic Model → export glTF Binary (.glb) → `assets/models/`. Blender: export .glb; face -Y with +Y Up.
-- Scale: 1 block / 16 Blockbench pixels = 1 m in Godot. Player ~1.1 m; houses ~4 m wide. Face -Z in Godot/Blockbench.
+- Blender: export glTF Binary (.glb) → `assets/models/`; face -Y with +Y Up. Blockbench is optional.
+- Scale: 1 Blender unit = 1 m in Godot (optional Blockbench: 16 pixels = 1 m). Player ~1.1 m; houses ~4 m wide. Face -Z in Godot/Blockbench.
 - Use hard-edged textures (~16–32 pixels/m); prioritize bold shapes. Subdivide large flat surfaces every 1–2 m for world curvature.
 - Name animations clearly (`idle`, `walk`, `run`, `pray`). Put PNGs in `assets/textures/`, music (.ogg) and SFX (.wav/.ogg) in `assets/audio/`, UI and fonts in their respective asset folders.
 - Commit asset `.import` settings, not the `.godot/` cache.
