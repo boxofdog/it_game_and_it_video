@@ -1,0 +1,32 @@
+{
+  "entries": [
+    {"id": "sample.greet.generic.1", "speaker": "shared", "context": "greeting", "text": "[sample] Generic hello."},
+    {"id": "sample.greet.generic.2", "speaker": "shared", "context": "greeting", "text": "[sample] Another generic hello.", "repeat": {"cooldown": 1}},
+    {"id": "sample.greet.first_meeting", "speaker": "shared", "context": "greeting", "priority": 10, "when": {"has_met": false},
+     "text": "[sample] Who are you? (first meeting)", "repeat": {"max_uses": 1}},
+    {"id": "sample.greet.hostile", "speaker": "shared", "context": "greeting", "priority": 1, "when": {"relationship": "hostile"},
+     "text": "[sample] Hostile hello."},
+    {"id": "sample.greet.a.friendly", "speaker": "personality:personality_a", "context": "greeting", "priority": 1,
+     "when": {"relationship": ">=30", "cult": "nonmember"}, "text": "[sample] Personality A, friendly nonmember."},
+    {"id": "sample.greet.devoted", "speaker": "shared", "context": "greeting", "priority": 1, "when": {"cult": "devoted"},
+     "lines": ["[sample] Devoted greeting, line one.", "[sample] Line two of the same entry."]},
+    {"id": "sample.greet.recruited.close", "speaker": "shared", "context": "greeting", "priority": 2,
+     "when": {"cult": "recruited", "relationship": ">=50"}, "text": "[sample] Recruited, relationship 50+ (half of 'friendly')."},
+    {"id": "sample.greet.elk.winter", "speaker": "species:elk", "context": "greeting", "priority": 1, "when": {"season": "winter"},
+     "text": "[sample] Elk in winter, hello {player_name}."},
+    {"id": "sample.chat.generic", "speaker": "shared", "context": "chat", "text": "[sample] Generic small talk."},
+    {"id": "sample.chat.upset", "speaker": "shared", "context": "chat", "priority": 1, "when": {"mood": "upset"},
+     "text": "[sample] Upset small talk.",
+     "choices": [
+       {"id": "ask", "text": "[sample] What's wrong?", "next": "sample.chat.upset.reason"},
+       {"id": "leave", "text": "[sample] Leave.", "outcome": "end_conversation", "next": "end"}
+     ]},
+    {"id": "sample.chat.upset.reason", "speaker": "shared", "when": {"relationship": ">=0"}, "text": "[sample] Follow-up: the reason (only if relationship 0+)."},
+    {"id": "sample.gift.loved", "speaker": "shared", "context": "gift_received", "when": {"gift_reaction": "loved"}, "text": "[sample] Loved the gift."},
+    {"id": "sample.gift.generic", "speaker": "shared", "context": "gift_received", "text": "[sample] Thanks for the gift."},
+    {"id": "sample.patron.afraid", "speaker": "shared", "context": "patron_mentioned", "when": {"cult": "nonmember"}, "text": "[sample] Nonmember fears the patron."},
+    {"id": "sample.patron.member", "speaker": "shared", "context": "patron_mentioned", "when": {"cult": ["recruited", "devoted"]},
+     "text": "[sample] Cultist speaks of the patron.",
+     "choices": [{"id": "invite", "text": "[sample] Bring a friend.", "outcome": "invite_to_cult", "next": "end", "when": {"cult": "devoted"}}]}
+  ]
+}

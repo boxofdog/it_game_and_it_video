@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialogue coverage</title>
+<style>
+:root {
+  --bg: #f4f1ea; --panel: #fffdf8; --ink: #2b2a27; --muted: #77736a; --line: #ddd6c8;
+  --zero: #c4553f; --unknown: #8b7fa8; --fallback: #e09a3e; --below: #e6c95a; --notarget: #6f8fa6; --met: #5f9b6e; --na: #cfcac0;
+  --accent: #4b6a5a;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1f1e1c; --panel: #2a2926; --ink: #ece8df; --muted: #a29d92; --line: #45423c; --na: #4a4741; --accent: #8fb8a0; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+header { padding: 18px 24px 8px; }
+h1 { margin: 0 0 4px; font-size: 20px; }
+h2 { font-size: 16px; margin: 18px 0 8px; }
+.sub { color: var(--muted); }
+.cards { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 24px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 120px; }
+.card b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.card span { color: var(--muted); font-size: 12px; }
+nav { display: flex; gap: 4px; padding: 8px 24px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+nav button { border: 0; background: none; padding: 8px 12px; font: inherit; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+nav button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+nav .spacer { flex: 1; }
+main { padding: 16px 24px 40px; }
+.tab { display: none; } .tab.on { display: block; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin-bottom: 12px; }
+.controls label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 2px; }
+select, input[type=search] { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+button.small { font: inherit; font-size: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; background: color-mix(in srgb, var(--panel) 85%, var(--line)); }
+th.sort { cursor: pointer; user-select: none; } th.sort:hover { color: var(--ink); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.click { cursor: pointer; } tr.click:hover td { background: color-mix(in srgb, var(--panel) 80%, var(--accent)); }
+.heat { width: auto; border-collapse: separate; border-spacing: 3px; background: none; border: 0; }
+.heat th { background: none; text-align: center; white-space: nowrap; }
+.heat th.row { text-align: right; }
+.heat td { width: 92px; height: 46px; text-align: center; border-radius: 6px; border: 0; cursor: pointer; font-variant-numeric: tabular-nums; color: #fff; font-weight: 600; vertical-align: middle; }
+.heat td small { display: block; font-weight: 400; font-size: 11px; opacity: .9; }
+.heat td.sel { outline: 3px solid var(--ink); outline-offset: 1px; }
+.s-zero { background: var(--zero); } .s-unknown { background: var(--unknown); } .s-fallback_only { background: var(--fallback); }
+.s-below_target { background: var(--below); color: #2b2a27 !important; } .s-no_target { background: var(--notarget); } .s-met { background: var(--met); }
+.s-excluded { background: repeating-linear-gradient(45deg, var(--na), var(--na) 6px, transparent 6px, transparent 10px); color: var(--muted) !important; }
+.s-empty { background: none; border: 1px dashed var(--line) !important; color: var(--muted) !important; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; color: #fff; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.panel h3 { margin: 0 0 6px; font-size: 15px; }
+.entry { border-top: 1px solid var(--line); padding: 8px 0; }
+.entry .text { font-family: Georgia, serif; font-size: 15px; margin: 2px 0; white-space: pre-wrap; }
+.meta { color: var(--muted); font-size: 12px; }
+.st-selectable { color: var(--met); font-weight: 600; } .st-partial { color: var(--fallback); font-weight: 600; }
+.st-shadowed { color: var(--notarget); font-weight: 600; } .st-rejected { color: var(--muted); font-weight: 600; }
+.why { color: var(--zero); font-size: 12px; }
+.flag { color: var(--zero); }
+code { font-size: 12px; background: color-mix(in srgb, var(--panel) 70%, var(--line)); padding: 0 4px; border-radius: 4px; }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; min-width: 80px; }
+.bar i { display: block; height: 100%; background: var(--zero); }
+.note { background: color-mix(in srgb, var(--panel) 70%, var(--below)); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.err { background: color-mix(in srgb, var(--panel) 70%, var(--zero)); }
+ul.plain { padding-left: 18px; margin: 4px 0; }
+.muted { color: var(--muted); }
+.seq { font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dialogue coverage</h1>
+  <div class="sub" id="subtitle"></div>
+</header>
+<div class="cards" id="cards"></div>
+<nav id="nav">
+  <button data-tab="heat" class="on">Heatmap</button>
+  <button data-tab="cells">Cells</button>
+  <button data-tab="entries">Entries</button>
+  <button data-tab="dims">By dimension</button>
+  <button data-tab="rep">Repetition</button>
+  <button data-tab="problems">Problems</button>
+  <span class="spacer"></span>
+  <button class="small" id="dl-json">Download JSON</button>
+  <button class="small" id="dl-csv">Download CSV</button>
+</nav>
+<main>
+  <section class="tab on" id="tab-heat">
+    <div class="controls" id="heat-controls"></div>
+    <div class="legend" id="legend"></div>
+    <div class="layout">
+      <div><div id="heat"></div><p class="meta" id="heat-note"></p></div>
+      <div id="drill" class="panel"><span class="muted">Click a cell to see what can be said there, and why other lines can't.</span></div>
+    </div>
+  </section>
+  <section class="tab" id="tab-cells">
+    <div class="controls" id="cell-controls"></div>
+    <div class="layout"><div id="cell-table"></div><div id="drill2" class="panel"><span class="muted">Click a row for details.</span></div></div>
+  </section>
+  <section class="tab" id="tab-entries"><div class="controls" id="entry-controls"></div><div id="entry-table"></div></section>
+  <section class="tab" id="tab-dims"><p class="meta">For each state value: how many entries are written specifically for it, and how many cells with that value have nothing specific to it selectable. Personality-specific text doesn't count as relationship-specific, and so on.</p><div id="dims"></div></section>
+  <section class="tab" id="tab-rep"><p class="meta">Simulated conversations using the game's own picker, including repeat limits. Configure in <code>scenarios.json</code>. Eligibility isn't proof of how play feels: playtest too.</p><div id="rep"></div></section>
+  <section class="tab" id="tab-problems"><div id="problems"></div></section>
+</main>
+<script>
+const R = /*__REPORT_DATA__*/null;
+const STATUS = {
+  zero: ["Nothing to say", "zero"], unknown: ["Unknown / not modelled", "unknown"], fallback_only: ["Generic fallback only", "fallback_only"],
+  below_target: ["Below target", "below_target"], no_target: ["No target set (raw counts)", "no_target"], met: ["Target met", "met"], excluded: ["Excluded (N/A)", "excluded"]
+};
+const SEVERITY = ["zero", "unknown", "fallback_only", "below_target", "no_target", "met"];
+const ENTRY = Object.fromEntries(R.entries.map(e => [e.id, e]));
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const pill = st => `<span class="pill s-${st}">${esc(STATUS[st][0])}</span>`;
+const stateText = c => Object.entries(c.state).map(([k, v]) => `${k}=${v}`).join(", ") || "any state";
+const contexts = Object.keys(R.contexts);
+const speakers = R.profiles.map(p => p.id);
+
+// ---------- header ----------
+const C = R.corpus, S = R.summary;
+$("#subtitle").textContent = `${contexts.length} contexts · ${speakers.length} speakers · ${S.cells} state cells` + (S.complete ? "" : " · SAMPLED (incomplete)");
+const cards = [
+  [C.conversation_starters, "entries"], [C.followup_nodes, "follow-up nodes"], [C.unique_variants, "unique variants"], [C.unique_words, "words (unique text)"],
+  [C.choices, "player choices"], [S.by_status.zero, "cells with nothing to say"], [S.by_status.fallback_only, "fallback-only cells"],
+  [S.by_status.below_target, "cells below target"], [S.errors, "data errors"], [S.warnings, "warnings"]];
+$("#cards").innerHTML = cards.map(([n, l]) => `<div class="card"><b>${n}</b><span>${l}</span></div>`).join("");
+$("#legend").innerHTML = Object.keys(STATUS).map(pill).join("");
+
+// ---------- tabs ----------
+document.querySelectorAll("#nav button[data-tab]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#nav button[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab));
+});
+
+// ---------- heatmap ----------
+const H = { context: [...contexts].sort((a, b) => R.contexts[b].entries - R.contexts[a].entries)[0] || "", speaker: speakers[0] || "", x: "", y: "", filters: {} };
+function dimsFor(ctx) { return ctx === "*" ? [...new Set(contexts.flatMap(c => R.contexts[c].dims))].sort() : (R.contexts[ctx]?.dims || []); }
+function labelsFor(axis) {
+  if (axis === "speaker") return speakers;
+  if (axis === "context") return contexts;
+  return R.dimensions[axis]?.labels || [];
+}
+function select(id, label, options, value, onchange) {
+  const opts = options.map(o => Array.isArray(o) ? o : [o, o]).map(([v, t]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(t)}</option>`).join("");
+  return `<label>${esc(label)}<select id="${id}">${opts}</select></label>`;
+}
+function defaultAxes() {
+  const ctx = R.contexts[H.context];
+  const dims = dimsFor(H.context);
+  const axes = (ctx?.axes || []).filter(a => dims.includes(a));
+  for (const d of dims) if (axes.length < 2 && !axes.includes(d)) axes.push(d);
+  H.x = axes[1] || axes[0] || "speaker";
+  H.y = axes[1] ? axes[0] : (axes[0] ? "speaker" : "context");
+}
+function drawHeatControls() {
+  const dims = dimsFor(H.context);
+  const axisOpts = [["speaker", "speaker"], ["context", "context"], ...dims.map(d => [d, d])];
+  let html = select("h-context", "Context", [["*", "all contexts"], ...contexts], H.context) +
+    select("h-speaker", "Speaker", [["*", "all speakers"], ...speakers], H.speaker) +
+    select("h-y", "Rows", axisOpts, H.y) + select("h-x", "Columns", axisOpts, H.x);
+  for (const d of dims) if (d !== H.x && d !== H.y)
+    html += select("h-f-" + d, d, [["*", "any"], ...labelsFor(d)], H.filters[d] || "*");
+  $("#heat-controls").innerHTML = html;
+  $("#h-context").onchange = e => { H.context = e.target.value; H.filters = {}; defaultAxes(); drawHeat(); };
+  $("#h-speaker").onchange = e => { H.speaker = e.target.value; drawHeat(); };
+  $("#h-x").onchange = e => { H.x = e.target.value; drawHeat(); };
+  $("#h-y").onchange = e => { H.y = e.target.value; drawHeat(); };
+  for (const d of dims) { const el = $("#h-f-" + CSS.escape(d)); if (el) el.onchange = e => { H.filters[d] = e.target.value; drawHeat(); }; }
+}
+function cellMatches(c, axisVals) {
+  const want = { context: H.context, speaker: H.speaker, ...H.filters, ...axisVals };
+  for (const [k, v] of Object.entries(want)) {
+    if (v === "*" || v === undefined) continue;
+    if (k === "context" || k === "speaker") { if (c[k] !== v) return false; continue; }
+    if (k in c.state && c.state[k] !== v) return false; // a collapsed dimension applies to every value
+  }
+  return true;
+}
+function specificTo(c, axes) {
+  return c.entries.filter(r => r.status === "selectable").filter(r => {
+    const e = ENTRY[r.id];
+    return axes.every(a => a === "context" || (a === "speaker" ? e.speaker !== "shared" : e.state_dims.includes(a)));
+  }).length;
+}
+function aggregate(cells, axes) {
+  if (!cells.length) return null;
+  const live = cells.filter(c => c.status !== "excluded");
+  if (!live.length) return { status: "excluded", cells };
+  const worst = live.reduce((a, c) => SEVERITY.indexOf(c.status) < SEVERITY.indexOf(a.status) ? c : a);
+  return { status: worst.status, sel: Math.min(...live.map(c => c.variants)), spec: Math.min(...live.map(c => specificTo(c, axes))), cells };
+}
+let selectedKey = null;
+function drawHeat() {
+  drawHeatControls();
+  const xs = labelsFor(H.x), ys = labelsFor(H.y);
+  const axes = [H.x, H.y].filter((a, i, arr) => arr.indexOf(a) === i);
+  const collapsed = axes.filter(a => a !== "speaker" && a !== "context" && H.context !== "*" && !dimsFor(H.context).includes(a));
+  let html = `<table class="heat"><tr><th></th>${xs.map(x => `<th>${esc(x)}</th>`).join("")}</tr>`;
+  for (const y of ys) {
+    html += `<tr><th class="row">${esc(y)}</th>`;
+    for (const x of xs) {
+      const vals = {}; vals[H.y] = y; vals[H.x] = x;
+      const agg = aggregate(R.cells.filter(c => cellMatches(c, vals)), axes);
+      const key = y + "||" + x;
+      if (!agg) { html += `<td class="s-empty">–</td>`; continue; }
+      const body = agg.status === "excluded" ? "N/A" : `${agg.sel} / ${agg.spec}`;
+      const extra = agg.cells.length > 1 ? `<small>${agg.cells.length} cells, min</small>` : "";
+      html += `<td class="s-${agg.status} ${key === selectedKey ? "sel" : ""}" data-key="${esc(key)}" title="${esc(STATUS[agg.status][0])}">${body}${extra}</td>`;
+      agg._key = key; heatCache[key] = agg;
+    }
+    html += "</tr>";
+  }
+  $("#heat").innerHTML = html + "</table>";
+  $("#heat-note").innerHTML = `Each cell: <b>unique selectable lines / lines written specifically for both ${esc(axes.join(" and "))}</b>. ` +
+    `Several underlying cells (other dimensions left at "any") show the worst status and smallest counts.` +
+    (collapsed.length ? `<br><span class="flag">No entry in this context varies by ${esc(collapsed.join(", "))}, so every value looks the same.</span>` : "");
+  document.querySelectorAll(".heat td[data-key]").forEach(td => td.onclick = () => {
+    selectedKey = td.dataset.key; drawHeat(); showGroup(heatCache[selectedKey].cells, "#drill");
+  });
+}
+const heatCache = {};
+function showGroup(cells, target) {
+  if (cells.length === 1) return showCell(cells[0], target);
+  const sorted = [...cells].sort((a, b) => SEVERITY.indexOf(a.status) - SEVERITY.indexOf(b.status));
+  $(target).innerHTML = `<h3>${cells.length} underlying cells</h3><p class="meta">Narrow the filters, or pick one:</p><table>${sorted.map((c, i) =>
+    `<tr class="click" data-i="${i}"><td>${pill(c.status)}</td><td>${esc(c.speaker)} · ${esc(c.context)}<br><span class="meta">${esc(stateText(c))}</span></td><td class="num">${c.variants}</td></tr>`).join("")}</table>`;
+  $(target).querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => showCell(sorted[+tr.dataset.i], target));
+}
+const ORDER = { selectable: 0, partial: 1, shadowed: 2, rejected: 3 };
+function showCell(c, target) {
+  const t = c.target && Object.keys(c.target).length ? `target: ${c.target.min_selectable} unique / ${c.target.min_specific} specific${c.target.gate ? " (gate)" : ""}` : "no target set";
+  let html = `<h3>${esc(c.speaker)} · ${esc(c.context)}</h3><div class="meta">${esc(stateText(c))}</div><p>${pill(c.status)} ${c.note ? esc(c.note) : ""}</p>
+    <p class="meta">${c.variants} unique selectable · ${c.specific} state-specific · ${c.generic} generic · ${c.partial} partial · ${c.choices} choices · ${esc(t)}</p>`;
+  if (c.flags.length) html += `<ul class="plain">${c.flags.map(f => `<li class="flag">${esc(f)}</li>`).join("")}</ul>`;
+  if (c.dead_choices.length) html += `<ul class="plain">${c.dead_choices.map(f => `<li class="flag">dead end: ${esc(f)}</li>`).join("")}</ul>`;
+  const rows = [...c.entries].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.id.localeCompare(b.id));
+  html += rows.map(r => entryBlock(ENTRY[r.id], r)).join("") || `<p class="muted">No entries exist for this speaker and context.</p>`;
+  $(target).innerHTML = html;
+}
+function entryBlock(e, r) {
+  const status = r ? `<span class="st-${r.status}">${r.status}</span> · ` : "";
+  const why = r && r.why ? `<div class="why">${esc(r.why)}</div>` : "";
+  const shadow = r && r.shadowed_by ? `<div class="meta">outranked by ${esc(r.shadowed_by.join(", "))}</div>` : "";
+  const choices = e.choices.length ? `<ul class="plain">${e.choices.map(ch => `<li>“${esc(ch.text)}” → <code>${esc(ch.next)}</code>${ch.outcome ? ` · ${esc(ch.outcome)}` : ""}${ch.condition !== "always" ? ` <span class="meta">if ${esc(ch.condition)}</span>` : ""}</li>`).join("")}</ul>` : "";
+  return `<div class="entry"><div class="meta">${status}<b>${esc(e.id)}</b> · ${esc(e.speaker)} · priority ${e.priority}${e.templated ? " · templated" : ""}</div>
+    <div class="text">${esc(e.lines.join("\n"))}</div><div class="meta">when: ${esc(e.condition)} · ${esc(e.source)}</div>${why}${shadow}${choices}</div>`;
+}
+
+// ---------- sortable tables ----------
+function sortableTable(el, cols, rows, onclick) {
+  let key = null, dir = 1;
+  function draw() {
+    const sorted = key === null ? rows : [...rows].sort((a, b) => { const x = cols[key].v(a), y = cols[key].v(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+    el.innerHTML = `<table><tr>${cols.map((c, i) => `<th class="sort ${c.num ? "num" : ""}" data-i="${i}">${esc(c.t)}${key === i ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr>` +
+      sorted.slice(0, 2000).map((r, i) => `<tr class="${onclick ? "click" : ""}" data-i="${rows.indexOf(r)}">${cols.map(c => `<td class="${c.num ? "num" : ""}">${c.h ? c.h(r) : esc(c.v(r))}</td>`).join("")}</tr>`).join("") +
+      `</table>${sorted.length > 2000 ? `<p class="meta">Showing 2000 of ${sorted.length}; filter to see more.</p>` : ""}`;
+    el.querySelectorAll("th").forEach(th => th.onclick = () => { const i = +th.dataset.i; dir = key === i ? -dir : 1; key = i; draw(); });
+    if (onclick) el.querySelectorAll("tr[data-i]").forEach(tr => tr.onclick = () => onclick(rows[+tr.dataset.i]));
+  }
+  draw();
+}
+const CF = { status: "*", context: "*", speaker: "*", q: "" };
+function drawCells() {
+  $("#cell-controls").innerHTML = select("c-status", "Status", [["*", "all"], ...Object.keys(STATUS).map(s => [s, STATUS[s][0]])], CF.status) +
+    select("c-context", "Context", [["*", "all"], ...contexts], CF.context) + select("c-speaker", "Speaker", [["*", "all"], ...speakers], CF.speaker) +
+    `<label>Search state<input type="search" id="c-q" value="${esc(CF.q)}" placeholder="e.g. hostile"></label>`;
+  ["status", "context", "speaker"].forEach(k => $("#c-" + k).onchange = e => { CF[k] = e.target.value; drawCells(); });
+  $("#c-q").oninput = e => { CF.q = e.target.value; clearTimeout(drawCells.t); drawCells.t = setTimeout(() => { drawCells(); $("#c-q").focus(); }, 250); };
+  const rows = R.cells.filter(c => (CF.status === "*" || c.status === CF.status) && (CF.context === "*" || c.context === CF.context) &&
+    (CF.speaker === "*" || c.speaker === CF.speaker) && (!CF.q || stateText(c).toLowerCase().includes(CF.q.toLowerCase())));
+  sortableTable($("#cell-table"), [
+    { t: "Status", v: c => SEVERITY.indexOf(c.status), h: c => pill(c.status) },
+    { t: "Context", v: c => c.context }, { t: "Speaker", v: c => c.speaker }, { t: "State", v: c => stateText(c) },
+    { t: "Unique", v: c => c.variants, num: 1 }, { t: "Specific", v: c => c.specific, num: 1 }, { t: "Generic", v: c => c.generic, num: 1 },
+    { t: "Partial", v: c => c.partial, num: 1 }, { t: "Choices", v: c => c.choices, num: 1 }, { t: "Flags", v: c => c.flags.length + c.dead_choices.length, num: 1 },
+  ], rows, c => showCell(c, "#drill2"));
+}
+let EQ = "";
+function drawEntries() {
+  $("#entry-controls").innerHTML = `<label>Search<input type="search" id="e-q" value="${esc(EQ)}" placeholder="id, text, speaker…"></label>`;
+  $("#e-q").oninput = e => { EQ = e.target.value; clearTimeout(drawEntries.t); drawEntries.t = setTimeout(() => { drawEntries(); $("#e-q").focus(); }, 250); };
+  const q = EQ.toLowerCase();
+  const rows = R.entries.filter(e => !q || [e.id, e.speaker, e.context, e.condition, e.lines.join(" ")].join(" ").toLowerCase().includes(q));
+  sortableTable($("#entry-table"), [
+    { t: "ID", v: e => e.id, h: e => `<b>${esc(e.id)}</b><div class="meta">${esc(e.source)}</div>` },
+    { t: "Context", v: e => e.context || "(follow-up)" }, { t: "Speaker", v: e => e.speaker },
+    { t: "Text", v: e => e.lines.join(" "), h: e => `<span class="text">${esc(e.lines.join(" / "))}</span>` },
+    { t: "When", v: e => e.condition }, { t: "Priority", v: e => e.priority, num: 1 }, { t: "Words", v: e => e.words, num: 1 },
+    { t: "Choices", v: e => e.choices.length, num: 1 }, { t: "Selectable in", v: e => e.selectable_cells, num: 1 }, { t: "Partial in", v: e => e.partial_cells, num: 1 },
+    { t: "Outranked by", v: e => e.shadowed_by.join(", ") },
+  ], rows);
+}
+
+// ---------- dimension coverage ----------
+function drawDims() {
+  let html = "";
+  for (const ctx of contexts) {
+    const per = R.dimension_coverage[ctx] || {};
+    html += `<h2>${esc(ctx)} <span class="meta">${esc(R.contexts[ctx].description || "")} · ${R.contexts[ctx].entries} entries</span></h2>`;
+    const dims = Object.keys(per);
+    if (!dims.length) { html += `<p class="muted">No entry in this context depends on any state yet.</p>`; continue; }
+    html += `<table><tr><th>Dimension</th><th>Value</th><th class="num">Specific entries</th><th class="num">Cells lacking specific lines</th><th></th></tr>`;
+    for (const d of dims) for (const [label, s] of Object.entries(per[d])) {
+      const pct = s.cells ? s.cells_without / s.cells : 0;
+      html += `<tr><td>${esc(d)}</td><td>${esc(label)}</td><td class="num">${s.entries}</td><td class="num">${s.cells_without} / ${s.cells}</td><td><div class="bar"><i style="width:${(pct * 100).toFixed(0)}%"></i></div></td></tr>`;
+    }
+    html += "</table>";
+    const untouched = Object.keys(R.dimensions).filter(d => !dims.includes(d) && (!R.dimensions[d].contexts.length || R.dimensions[d].contexts.includes(ctx)));
+    if (untouched.length) html += `<p class="meta">Nothing here varies by: ${esc(untouched.join(", "))}.</p>`;
+  }
+  $("#dims").innerHTML = html;
+}
+
+// ---------- repetition ----------
+function drawRep() {
+  if (!R.scenarios.length) { $("#rep").innerHTML = `<p class="muted">No scenarios configured.</p>`; return; }
+  $("#rep").innerHTML = R.scenarios.map(s => {
+    const counts = Object.entries(s.counts).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...counts.map(c => c[1]));
+    return `<div class="panel" style="margin-bottom:12px"><h3>${esc(s.id)}</h3><div class="meta">${esc(s.speaker)} · ${esc(s.context)} · ${esc(JSON.stringify(s.state))}</div>
+      <p><b>${s.unique}</b> different lines over <b>${s.talks}</b> conversations · each heard ~<b>${s.repeats_per_line}</b>× · longest identical streak <b>${s.longest_streak}</b>${s.silent ? ` · <span class="flag">${s.silent} times with nothing to say</span>` : ""}</p>
+      <table>${counts.map(([id, n]) => `<tr><td>${esc(id)}</td><td class="num">${n}</td><td style="width:50%"><div class="bar"><i style="width:${(n / max * 100).toFixed(0)}%;background:var(--notarget)"></i></div></td></tr>`).join("")}</table>
+      <p class="seq">${esc(s.sequence.map(x => x || "∅").join(" → "))}</p></div>`;
+  }).join("");
+}
+
+// ---------- problems ----------
+function drawProblems() {
+  let html = "";
+  if (R.errors.length) html += `<h2>Data errors (${R.errors.length})</h2><div class="note err"><ul class="plain">${R.errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`;
+  if (R.incomplete.length) html += `<h2>Incomplete</h2><div class="note"><ul class="plain">${R.incomplete.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`;
+  html += `<h2>Warnings (${R.warnings.length})</h2>`;
+  html += R.warnings.length ? `<table><tr><th>Kind</th><th>Entry</th><th>Detail</th></tr>${R.warnings.map(w => `<tr><td>${esc(w.code)}</td><td>${esc(w.id)}</td><td>${esc(w.message)}</td></tr>`).join("")}</table>` : `<p class="muted">None.</p>`;
+  const flagged = R.cells.filter(c => c.flags.length || c.dead_choices.length);
+  html += `<h2>Cells with flags (${flagged.length})</h2>`;
+  html += flagged.length ? `<table>${flagged.slice(0, 500).map(c => `<tr><td>${esc(c.context)} · ${esc(c.speaker)}<div class="meta">${esc(stateText(c))}</div></td><td>${[...c.flags, ...c.dead_choices.map(d => "dead end: " + d)].map(esc).join("<br>")}</td></tr>`).join("")}</table>` : `<p class="muted">None.</p>`;
+  if (!R.errors.length && !R.warnings.length && !flagged.length) html = `<p>No problems found.</p>` + html;
+  $("#problems").innerHTML = html;
+}
+
+// ---------- export ----------
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+}
+$("#dl-json").onclick = () => download("dialogue_coverage.json", JSON.stringify(R, null, 1), "application/json");
+$("#dl-csv").onclick = () => {
+  const q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const rows = [["context", "speaker", "state", "status", "unique", "specific", "generic", "partial", "choices", "flags", "note"].join(",")];
+  for (const c of R.cells) rows.push([c.context, c.speaker, stateText(c), c.status, c.variants, c.specific, c.generic, c.partial, c.choices, [...c.flags, ...c.dead_choices].join("; "), c.note].map(q).join(","));
+  download("dialogue_coverage.csv", rows.join("\n"), "text/csv");
+};
+
+defaultAxes(); drawHeat(); drawCells(); drawEntries(); drawDims(); drawRep(); drawProblems();
+</script>
+</body>
+</html>

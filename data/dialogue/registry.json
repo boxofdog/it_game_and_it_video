@@ -1,0 +1,36 @@
+{
+  "provisional": "Test domains only. Real states, contexts and speakers replace these as gameplay systems land.",
+  "dimensions": {
+    "relationship": {
+      "type": "number", "min": -100, "max": 100, "integer": true,
+      "buckets": {"hostile": [-100, -31], "neutral": [-30, 29], "friendly": [30, 69], "close": [70, 100]}
+    },
+    "cult": {"type": "enum", "values": ["nonmember", "recruited", "devoted"]},
+    "mood": {"type": "enum", "values": ["calm", "happy", "upset", "afraid"]},
+    "season": {"type": "enum", "values": ["spring", "summer", "autumn", "winter"]},
+    "time_of_day": {"type": "enum", "values": ["morning", "day", "evening", "night"]},
+    "holiday": {"type": "enum", "values": ["none", "holiday_a"]},
+    "has_met": {"type": "bool"},
+    "gift_reaction": {"type": "enum", "values": ["loved", "liked", "disliked"], "contexts": ["gift_received"]}
+  },
+  "contexts": {
+    "greeting": {"description": "Walking up to a villager", "axes": ["cult", "relationship"]},
+    "chat": {"description": "Small talk after greeting", "axes": ["mood", "relationship"]},
+    "gift_received": {"description": "Player gives a gift", "axes": ["gift_reaction", "relationship"]},
+    "patron_mentioned": {"description": "Player brings up the patron", "axes": ["cult", "mood"]}
+  },
+  "speakers": {
+    "personalities": ["personality_a", "personality_b"],
+    "species": ["elk", "beaver", "raccoon"],
+    "villagers": {
+      "villager_1": {"personality": "personality_a", "species": "elk"},
+      "villager_2": {"personality": "personality_b", "species": "beaver"},
+      "villager_3": {"personality": "personality_a", "species": "raccoon"}
+    }
+  },
+  "actions": ["end_conversation", "invite_to_cult"],
+  "exclusions": [
+    {"when": {"cult": "devoted", "relationship": "hostile"}, "reason": "SAMPLE rule: devoted cultists are never hostile to the player (owner to confirm or delete)"}
+  ],
+  "unknown": []
+}

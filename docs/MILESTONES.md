@@ -25,7 +25,7 @@ Exit: movement and visual swapping work with disposable art; no final models req
 - [ ] `CHAR-05` Tune movement, turning, collision and camera with placeholders; owner reviews feel when available.
 
 ### Independent developer tooling
-- [ ] `TEXT-06` Implement the [dialogue coverage auditor](DIALOGUE_COVERAGE.md); can start now, independent of character art and runtime dialogue.
+- [x] `TEXT-06` Implement the [dialogue coverage auditor](DIALOGUE_COVERAGE.md); can start now, independent of character art and runtime dialogue.
 
 ### M02 Interaction foundation
 - [ ] `INT-01` Reusable interaction targeting, prompts and input lock during interactions.

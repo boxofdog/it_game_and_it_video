@@ -1,0 +1,32 @@
+# Dialogue data
+
+Everything villagers can say. The game and the [coverage report](../../docs/DIALOGUE_COVERAGE.md) read the same files, so the report always matches the game. All current content is `[sample]` placeholder: replace it freely.
+
+## See the coverage report
+```
+godot --headless --path . -s res://tools/dialogue_coverage.gd
+```
+Open `reports/dialogue_coverage/index.html` (not committed; rerun any time). Data errors exit non-zero.
+
+## Files
+- `registry.json`: the states lines can depend on (`dimensions`), conversation `contexts`, `speakers` (personalities, species, villagers), choice `actions`, and `exclusions` (impossible states, each with a reason) / `unknown` (not designed yet). Provisional test values for now.
+- `entries/**/*.json`: the lines. Split files however you like (by villager, context, season...).
+- `targets.json`: optional coverage goals; nothing is assumed without one. `scenarios.json`: repetition simulations.
+
+## An entry
+```json
+{"id": "elk.greet.winter.1", "speaker": "species:elk", "context": "greeting",
+ "when": {"season": "winter", "relationship": ">=30"}, "priority": 1,
+ "text": "Brr. Good to see you, {player_name}."}
+```
+- `id`: unique and stable; never reuse one.
+- `speaker`: `shared`, `personality:<id>`, `species:<id>` or `villager:<id>`.
+- `context`: when it can start. Leave it out for follow-ups reached only through a choice.
+- `text`, or `lines` for several bubbles in a row.
+- `when` (optional): `"cult": "devoted"`, `"cult": ["recruited", "devoted"]` (any of), `"cult": "!devoted"` (not), `"relationship": "friendly"` (bucket), `">=30"`, `"10..40"`, `"has_met": false`. Several keys must all hold; use `{"any": [...]}`, `{"all": [...]}` and `{"not": {...}}` for more.
+- `priority` (default 0): only the highest-priority eligible lines are picked; `weight` (default 1) for odds among them.
+- `repeat` (optional): `{"cooldown": 3}` waits 3 conversations, `{"max_uses": 1}` plays once.
+- `choices` (optional): `[{"id": "ask", "text": "What's wrong?", "next": "<entry id or end>", "when": {...}, "outcome": "<action>"}]`.
+
+## Targets
+`{"targets": [{"context": "greeting", "speaker": "personality:<id>", "min_selectable": 6, "min_specific": 2, "gate": false}]}`: `speaker` defaults to any; `gate: true` makes the command fail when unmet.

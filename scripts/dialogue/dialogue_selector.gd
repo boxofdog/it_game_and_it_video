@@ -1,0 +1,68 @@
+class_name DialogueSelector
+extends RefCounted
+## Picks what a villager says. The single selection policy used by both the
+## game and the coverage auditor:
+##  1. Candidates: entries for this context whose speaker matches the villager
+##     and whose conditions are TRUE for the current state.
+##  2. Drop entries blocked by their repeat limits (cooldown / max_uses).
+##  3. Keep only the highest priority among what is left.
+##  4. Pick one at random, weighted by weight.
+
+
+static func speaker_matches(entry: Dictionary, profile: Dictionary) -> bool:
+	match entry.speaker.scope:
+		"shared": return true
+		"personality": return entry.speaker.id == profile.personality
+		"species": return entry.speaker.id == profile.species
+		"villager": return entry.speaker.id == profile.villager
+	return false
+
+
+static func is_eligible(entry: Dictionary, profile: Dictionary, context: String, state: Dictionary) -> bool:
+	return entry.context == context and speaker_matches(entry, profile) and DialogueConditions.matches(entry.when, state)
+
+
+static func eligible(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary) -> Array:
+	return db.entries.filter(func(e): return is_eligible(e, profile, context, state))
+
+
+## history: entry ids said before, oldest first.
+static func blocked_by_history(entry: Dictionary, history: Array) -> bool:
+	var max_uses := int(entry.repeat.get("max_uses", 0))
+	if max_uses > 0 and history.count(entry.id) >= max_uses:
+		return true
+	var cooldown := int(entry.repeat.get("cooldown", 0))
+	return cooldown > 0 and history.slice(maxi(history.size() - cooldown, 0)).has(entry.id)
+
+
+static func top_tier(candidates: Array) -> Array:
+	if candidates.is_empty():
+		return []
+	var best: float = candidates.map(func(e): return e.priority).max()
+	return candidates.filter(func(e): return e.priority == best)
+
+
+## The entries that could be said right now (before the weighted roll).
+static func candidates(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary, history: Array = []) -> Array:
+	return top_tier(eligible(db, profile, context, state).filter(func(e): return not blocked_by_history(e, history)))
+
+
+## Returns the chosen entry, or {} when nothing can be said.
+static func pick(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary, history: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var pool := candidates(db, profile, context, state, history)
+	if pool.is_empty():
+		return {}
+	var total := 0.0
+	for e in pool:
+		total += e.weight
+	var roll := rng.randf() * total
+	for e in pool:
+		roll -= e.weight
+		if roll <= 0.0:
+			return e
+	return pool[-1]
+
+
+## Choices on an entry the player can pick in this state.
+static func available_choices(entry: Dictionary, state: Dictionary) -> Array:
+	return entry.choices.filter(func(c): return DialogueConditions.matches(c.when, state))

@@ -12,7 +12,7 @@ Download the version specified in [project.godot](project.godot) from [Godot](ht
 
 Controls: [Godot input settings](project.godot#L23) and the in-game hint.
 
-Tests: `godot --headless --path . -s res://tests/test_characters.gd`.
+Tests: `godot --headless --path . -s res://tests/<test>.gd` for each file in [tests](tests). Dialogue coverage: [data/dialogue](data/dialogue/README.md).
 
 ## Create assets
 

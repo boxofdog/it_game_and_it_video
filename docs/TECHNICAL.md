@@ -15,3 +15,4 @@ Planned developer tool: [dialogue coverage specification](DIALOGUE_COVERAGE.md).
 | Terrain and collision | [grid](../scripts/world_grid.gd), [map authoring](../assets/maps/README.md) |
 | Procedural wilds | [generator](../scripts/world_generator.gd), [conifer mesh](../scripts/conifer_mesh.gd) |
 | Village layout and cabins | [level](../scenes/levels/test_level.tscn), [reusable cabin](../scenes/props/cabin.tscn) |
+| Dialogue data and coverage | [data format and command](../data/dialogue/README.md), [conditions](../scripts/dialogue/dialogue_conditions.gd), [database](../scripts/dialogue/dialogue_database.gd), [selector](../scripts/dialogue/dialogue_selector.gd), [analyzer](../scripts/dialogue/dialogue_coverage.gd), [report tool](../tools/dialogue_coverage.gd), [tests](../tests/test_dialogue_coverage.gd) |

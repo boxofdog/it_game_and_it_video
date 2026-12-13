@@ -1,0 +1,6 @@
+{
+  "scenarios": [
+    {"id": "greet_villager_1_daily", "speaker": "villager_1", "context": "greeting", "talks": 30, "seed": 1,
+     "state": {"relationship": 10, "cult": "nonmember", "mood": "calm", "season": "spring", "time_of_day": "morning", "holiday": "none", "has_met": true}}
+  ]
+}
