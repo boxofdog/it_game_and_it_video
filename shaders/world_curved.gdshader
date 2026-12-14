@@ -38,8 +38,8 @@ varying float bend;
 varying vec3 bend_axis;
 // Shadows fade out where the bend gets steep: the sun doesn't bend with the
 // world, so steeply bent ground would shade itself in bands that follow you.
-uniform float shadow_fade_start = 0.2;
-uniform float shadow_fade_end = 0.35;
+uniform float shadow_fade_start = 0.12;
+uniform float shadow_fade_end = 0.3;
 
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
@@ -76,12 +76,19 @@ void fragment() {
 	NORMAL = rotate_about(facet, normalize(mat3(VIEW_MATRIX) * bend_axis), bend);
 }
 
+float toon_band(float d) {
+	return d > 0.55 ? 1.0 : (d > 0.12 ? 0.55 : 0.15);
+}
+
 // ...in three hard bands (shadows included), with a hard-edged glint on
 // shiny things like water.
 void light() {
-	float shadow = mix(ATTENUATION, 1.0, smoothstep(shadow_fade_start, shadow_fade_end, abs(bend)));
-	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * shadow;
-	d = d > 0.55 ? 1.0 : (d > 0.12 ? 0.55 : 0.15);
+	float lambert = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	// Band first, then fade the shadow out: fading before banding would turn
+	// half-faded shadow into hard-edged stripes.
+	float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
+	float d = mix(toon_band(lambert * ATTENUATION), toon_band(lambert), fade);
+	float shadow = mix(ATTENUATION, 1.0, fade);
 	DIFFUSE_LIGHT += d * LIGHT_COLOR / PI;
 	if (ROUGHNESS < 0.4) {
 		float glint = pow(clamp(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0, 1.0), 2.0 / max(ROUGHNESS * ROUGHNESS, 0.002));
