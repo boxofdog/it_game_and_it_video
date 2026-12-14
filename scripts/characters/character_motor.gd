@@ -29,6 +29,15 @@ signal visual_changed(visual: CharacterVisual)
 ## Slopes: speed changes by this fraction per unit of incline (rise over run),
 ## slower uphill and faster down. A starter ramp is about 0.6.
 @export var slope_speed: float = 0.25
+## Stairs are clambered up on all fours: this much of the usual pace.
+@export var stairs_climb_speed: float = 0.6
+## Going downhill faster than this (m/s) for `trip_after` seconds trips him onto
+## his bottom: he slides, slowing by `slide_friction` once off the slope, and
+## takes `get_up_time` to get back up.
+@export var trip_speed: float = 4.2
+@export var trip_after: float = 0.12
+@export var slide_friction: float = 5.0
+@export var get_up_time: float = 0.5
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
@@ -60,6 +69,10 @@ var _was_steering := false
 var incline := 0.0
 var _full_sprint_time := 0.0
 var _pivot_left := 0.0
+## Tripped going downhill: sliding on his bottom (or getting up after it).
+var sliding := false
+var _too_fast := 0.0
+var _get_up_left := 0.0
 var _pivot_sign := 1.0
 
 @onready var _visual_slot: Node3D = $Visual
@@ -142,8 +155,14 @@ func _physics_process(delta: float) -> void:
 		var d := direction.normalized() if steering else Vector3.ZERO
 		incline = -(n.x * d.x + n.z * d.z) / maxf(n.y, 0.1)
 	speed *= clampf(1.0 - slope_speed * incline, 0.6, 1.4)
+	var on_stairs := _grid != null and _grid.get_kind(_grid.world_to_cell(global_position)) == WorldGrid.Kind.STAIRS
+	if on_stairs and incline > 0.2:
+		speed *= stairs_climb_speed
 	var target := direction * speed
 	var ground := Vector2(velocity.x, velocity.z)
+	if _update_slide(ground, delta):
+		_finish_move(on_stairs, delta)
+		return
 	# Moments the visual can react to: setting off, letting go, skidding into
 	# a turnaround, pivoting round on one peg and scrambling off.
 	if steering and not _was_steering:
@@ -201,9 +220,49 @@ func _physics_process(delta: float) -> void:
 	if steering and not skidding and not pivoting:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
 
-	move_and_slide()
+	_finish_move(on_stairs, delta)
 
+
+func _finish_move(on_stairs: bool, delta: float) -> void:
+	move_and_slide()
 	if visual:
 		visual.set_facing(facing_yaw)
-		visual.update_ground(incline, _grid.get_step_offset(global_position) if _grid else 0.0, delta)
+		visual.update_ground(incline, on_stairs, _grid.get_step_offset(global_position) if _grid else 0.0, delta)
 		visual.update_locomotion(Vector2(velocity.x, velocity.z).length(), walk_speed, sprint_speed, delta)
+
+
+## Tripping and sliding on his bottom after going downhill too fast. Returns
+## true while it has control of the body (steering is ignored).
+func _update_slide(ground: Vector2, delta: float) -> bool:
+	if not sliding:
+		var downhill := is_on_floor() and incline < -0.25 and ground.length() > trip_speed
+		_too_fast = _too_fast + delta if downhill else 0.0
+		if _too_fast < trip_after or frozen:
+			return false
+		sliding = true
+		skidding = false
+		pivoting = false
+		_too_fast = 0.0
+		_get_up_left = get_up_time
+		_motion_event(&"trip")
+	var slope := 0.0
+	if is_on_floor():
+		var n := get_floor_normal()
+		slope = Vector2(n.x, n.z).length() / maxf(n.y, 0.1)
+	var speed := ground.length()
+	if slope > 0.2:
+		speed += 2.0 * delta  # still going down: keep sliding
+	else:
+		speed = maxf(speed - slide_friction * delta, 0.0)
+	var dir := ground.normalized() if ground.length() > 0.01 else Vector2.ZERO
+	velocity.x = dir.x * speed
+	velocity.z = dir.y * speed
+	if speed < 0.3:
+		if _get_up_left == get_up_time:
+			_motion_event(&"get_up")
+		_get_up_left -= delta
+		if _get_up_left <= 0.0:
+			sliding = false
+			_was_steering = false  # setting off again counts as a fresh start
+			return false
+	return true

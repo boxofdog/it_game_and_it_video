@@ -351,6 +351,26 @@ gait("walk", 15, duty=0.2, reach=0.65, hop=0.03, lift=0.05, kick=0.7, upper_fn=w
 gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=run_upper,
      twist=10, hike=5, sway=0.008, tilt=7, catch=0.7)
 
+# Clamber: the steps are nearly as tall as his legs, so he bends right over
+# and climbs them on all fours: high knees, hands reaching for the step ahead
+# (right hand with the left foot), head up looking where he's going.
+def clamber_upper(p, w):
+    s = math.sin(p * math.tau)
+    rots = {
+        "chest": [(X, 42 + 4 * (1 - w)), (Z, 4 * cyc(p))],
+        "head": [(X, -38), (Y, 4 * s)],
+    }
+    for side, sx, ph in (("L", 1, 0.5), ("R", -1, 0.0)):
+        reach = cyc(p - ph)  # 1 = reaching up onto the step, -1 = pushing down
+        lift = max(0.0, math.sin((p - ph) * math.tau))
+        rots[f"upper_arm.{side}"] = [(X, -70 - 35 * reach + 10 * lift), (Y, sx * -10)]
+        rots[f"forearm.{side}"] = [(X, -(20 + 30 * lift))]
+        rots[f"hand.{side}"] = [(X, 25 - 20 * lift)]
+    return rots, {"chest": 1 + 0.03 * (w - 0.5)}
+
+gait("clamber", 16, duty=0.45, reach=0.35, hop=0.02, lift=0.1, kick=1.2, upper_fn=clamber_upper,
+     twist=6, hike=6, sway=0.01, tilt=22, toe=10, catch=0.5)
+
 # Braking. `brace` 1 = the skid pose: pelvis low and thrown back behind his
 # feet, body tipped back, arms flung forward, head nodding on; the front peg
 # digs in tip-up. `wob` is the settle after it: a slow, fading rock forward
@@ -421,6 +441,40 @@ for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
             free: (lerp(0.04, -0.03, e), 0.12 * kick + 0.01, 30 * kick, -s * 0.19 * kick),
         })
         pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * crouch})
+
+# Butt slide: he's tripped going downhill too fast. Sat on the ground, legs
+# stuck out in front, leaning back, arms up and waggling, head wobbling.
+L_SIT = THIGH_LEN + SHIN_LEN
+def sit_pose(f, sit, wag):
+    pelvis = Quaternion(X, math.radians(-40 * sit + 3 * wag))
+    shift = Vector((0, 0.04 * sit, -(HIP.z - 0.05) * sit))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, 6 * sit + 3 * wag)],
+        "head": [(X, 6 * sit - 6 * wag), (Y, 5 * wag)],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        # Flung out to the sides and waggling (kept within what the skinning
+        # takes cleanly: swinging them overhead tears the shoulders).
+        rots[f"upper_arm.{side}"] = [(X, -25 * sit + sx * 12 * wag), (Y, -sx * (4 + 52 * sit + 6 * sx * wag))]
+        rots[f"forearm.{side}"] = [(X, -(10 + 30 * sit + 10 * sx * wag))]
+        rots[f"hand.{side}"] = [(X, -10 * sit)]
+    legs(rots, pelvis, shift, {
+        "L": (-L_SIT * 0.95 * sit, 0.02 * sit, -25 * sit),
+        "R": (-L_SIT * 0.95 * sit, 0.02 * sit, -25 * sit),
+    })
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.04 * sit})
+
+new_action("sit_slide", 12)
+for f in range(13):
+    sit_pose(f, 1.0, math.sin(f / 12 * math.tau))
+
+# Get up: from the sit, rock forward onto the feet with a little hop, then settle.
+GETUP_FRAMES = 15
+new_action("get_up", GETUP_FRAMES)
+for f in range(GETUP_FRAMES + 1):
+    t = f / GETUP_FRAMES
+    sit_pose(f, 1 - smooth01(t / 0.6), 0.0) if t < 1 else sit_pose(f, 0.0, 0.0)
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)

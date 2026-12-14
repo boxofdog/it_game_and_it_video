@@ -15,6 +15,8 @@ extends CharacterVisual
 ## - Attachment points: empties named attach_head etc. parented to bones, or
 ##   else they are made from bones named head (neck end) / hand.L / hand.R /
 ##   chest. Without an attach_head empty, hats go on top of the mesh.
+## - Optional `clamber` (looped, climbing stairs on all fours), `sit_slide`
+##   (looped, sliding on his bottom after tripping) and `get_up`.
 ## - Optional transition clips: `stop` (a hard stop from a run, ending at rest),
 ##   `skid` (looped while braking into a turnaround) and `pivot_l` / `pivot_r`
 ##   (turning round on one peg after the skid; then the run plays fast for a
@@ -32,7 +34,7 @@ const BONE_ATTACHMENTS := {
 	"chest": ATTACH_BODY,
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
-const LOOPED := [&"idle", &"walk", &"run", &"skid"]
+const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -67,10 +69,10 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 ## Uphill steps quicken by this much per unit of incline (shorter, harder steps).
 @export var uphill_cadence: float = 0.5
 ## Spring that lifts the model onto each stair step: fast and a little bouncy.
-@export var step_hz: float = 9.0
-@export_range(0.1, 1.0) var step_damping: float = 0.45
+@export var step_hz: float = 4.0
+@export_range(0.1, 1.0) var step_damping: float = 0.85
 ## Squash on landing each step, per metre of step.
-@export var step_squash: float = 2.0
+@export var step_squash: float = 0.8
 @export_group("Banking")
 ## Degrees of lean per m/s² of sideways (turning) acceleration.
 @export var bank_per_ms2: float = 1.2
@@ -106,6 +108,7 @@ var _step_y := 0.0
 var _step_vel := 0.0
 var _step_target := 0.0
 var _model: Node3D
+var _on_stairs := false
 
 
 ## Wrap an instantiated .glb scene.
@@ -194,7 +197,7 @@ func _measure_strides() -> void:
 	if foot < 0:
 		return
 	var to_world := skeleton.global_transform.basis
-	for clip in [&"walk", &"run"]:
+	for clip in [&"walk", &"run", &"clamber"]:
 		if not has_clip(clip):
 			continue
 		var length := animation_player.get_animation(clips[clip]).length
@@ -237,7 +240,9 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	var want: StringName = &"idle"
 	var jog_at := (walk_speed + sprint_speed) * 0.5
 	var hysteresis := 0.15 if current == &"run" else -0.15
-	if (speed > jog_at - hysteresis or (_scramble > 0.0 and speed > 0.3)) and has_clip(&"run"):
+	if _on_stairs and _incline > 0.2 and speed > 0.3 and has_clip(&"clamber"):
+		want = &"clamber"
+	elif (speed > jog_at - hysteresis or (_scramble > 0.0 and speed > 0.3)) and has_clip(&"run"):
 		want = &"run"
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
@@ -252,14 +257,16 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		current = want
 	match current:
 		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2) * _climb_cadence()
+		&"clamber": animation_player.speed_scale = maxf(speed / natural_speed.get(&"clamber", walk_anim_speed), 0.3)
 		&"run":
 			var rate := maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
 			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))
 		_: animation_player.speed_scale = 1.0
 
 
-func update_ground(incline: float, step_offset: float, delta: float) -> void:
+func update_ground(incline: float, on_stairs: bool, step_offset: float, delta: float) -> void:
 	_incline = lerpf(_incline, incline, clampf(8.0 * delta, 0.0, 1.0))
+	_on_stairs = on_stairs
 	if absf(step_offset - _step_target) > 0.05:
 		_stretch_vel -= absf(step_offset - _step_target) * step_squash
 	_step_target = step_offset
@@ -290,7 +297,7 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 ## springs so they ease in and wobble back. Volume is kept: taller is thinner.
 func _update_springs(delta: float) -> void:
 	var w := TAU * spring_hz
-	var slope := clampf(rad_to_deg(atan(_incline)) * slope_lean, -max_slope_lean, max_slope_lean)
+	var slope := 0.0 if transition != &"" else clampf(rad_to_deg(atan(_incline)) * slope_lean, -max_slope_lean, max_slope_lean)
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
@@ -324,6 +331,14 @@ func motion_event(event: StringName) -> void:
 			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.05) \
 					and transition != &"":
 				_end_transition()
+		&"trip":
+			# Over onto his bottom: a bump of squash, then sliding along sat down.
+			_stretch_vel -= 1.2
+			if not _play_transition(&"sit_slide", 0.12) and transition != &"":
+				_end_transition()
+		&"get_up":
+			if not _play_transition(&"get_up", 0.1) and transition != &"":
+				_end_transition()
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time
@@ -348,7 +363,7 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
-	if transition == &"stop":
+	if transition in [&"stop", &"get_up"]:
 		_end_transition()
 
 

@@ -150,9 +150,12 @@ func _initialize() -> void:
 			var speeds: Array[float] = []
 			var cadence := 1.0
 			var hops := 0
+			var clambered := false
+			var max_jump := 0.0
+			var last_model: float = own._model.position.y
 			var last_step: float = own._step_target
 			player.move_direction = leg[1]
-			for i in 150:
+			for i in 210:
 				await physics_frame
 				if absf(player.incline) > 0.3:
 					lean = own._lean if absf(own._lean) > absf(lean) else lean
@@ -161,6 +164,9 @@ func _initialize() -> void:
 				if absf(own._step_target - last_step) > 0.1:
 					hops += 1
 				last_step = own._step_target
+				clambered = clambered or own.current == &"clamber"
+				max_jump = maxf(max_jump, absf(own._model.position.y - last_model))
+				last_model = own._model.position.y
 			player.move_direction = Vector3.ZERO
 			for i in 20: await physics_frame
 			var y := player.global_position.y - grid.global_position.y
@@ -175,9 +181,46 @@ func _initialize() -> void:
 					"%s down: leans back %.1f deg, speeds up to %.2f m/s" % [course[0], lean, pace])
 				check(absf(y) < 0.1, "%s down: back at the bottom (%.2f m)" % [course[0], y])
 			if course[0] == "stairs":
-				check(hops >= grid.stair_count() - 1, "stairs %s: hops onto each step (%d of %d)" % [leg[0], hops, grid.stair_count()])
+				check(hops >= grid.stair_count() - 1, "stairs %s: climbs onto each step (%d of %d)" % [leg[0], hops, grid.stair_count()])
+				check(max_jump < 0.06, "stairs %s: rises onto steps smoothly (at most %.1f cm a frame)" % [leg[0], max_jump * 100])
+				if leg[0] == "up":
+					check(clambered, "stairs up: clambers on all fours")
 			else:
 				check(hops == 0 and own._model.position.y == 0.0, "ramp %s: no step hops" % leg[0])
+	print("Tripping down a slope too fast")
+	player.teleport(grid.cell_to_world(Vector2i(38, 26)) + Vector3(0.5, 0.05, 0.0))
+	for i in 20: await physics_frame
+	player.sprinting = true
+	player.move_direction = Vector3(0, 0, 1)
+	var tripped := false
+	for i in 200:
+		await physics_frame
+		if player.sliding and own.current == &"sit_slide":
+			tripped = true
+			break
+	check(tripped, "sprinting down the ramp trips him onto his bottom")
+	var slid_from := player.global_position
+	var got_up := false
+	for i in 150:
+		await physics_frame
+		got_up = got_up or own.current == &"get_up"
+		if not player.sliding:
+			break
+	var slid := Vector2(player.global_position.x - slid_from.x, player.global_position.z - slid_from.z).length()
+	check(slid > 1.0 and got_up and not player.sliding, "slides %.1f m, then gets back up" % slid)
+	for i in 30: await physics_frame
+	check(own.current == &"run", "and runs on once he's up (%s)" % own.current)
+	player.sprinting = false
+	player.move_direction = Vector3(0, 0, -1)
+	for i in 20: await physics_frame
+	player.teleport(grid.cell_to_world(Vector2i(38, 26)) + Vector3(0.5, 0.05, 0.0))
+	player.move_direction = Vector3(0, 0, 1)
+	var walk_tripped := false
+	for i in 120:
+		await physics_frame
+		walk_tripped = walk_tripped or player.sliding
+	check(not walk_tripped, "walking down never trips")
+	player.move_direction = Vector3.ZERO
 	controller.process_mode = Node.PROCESS_MODE_INHERIT
 	player.teleport(spawn)
 	for i in 10: await physics_frame

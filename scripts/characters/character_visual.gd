@@ -31,17 +31,18 @@ func update_locomotion(_speed: float, _walk_speed: float, _sprint_speed: float, 
 
 
 ## Called every physics frame before update_locomotion with the incline of the
-## ground along the direction of travel (rise over run, + uphill) and, on
-## stairs, how far the step underfoot sits above the collision slope.
-func update_ground(_incline: float, _step_offset: float, _delta: float) -> void:
+## ground along the direction of travel (rise over run, + uphill), whether he
+## is on stairs and how far the step underfoot sits above the collision slope.
+func update_ground(_incline: float, _on_stairs: bool, _step_offset: float, _delta: float) -> void:
 	pass
 
 
 ## Called by the motor at moments of motion: &"start" / &"start_sprint"
 ## (steering begins), &"stop" / &"hard_stop" (steering ends; hard after a long
 ## sprint), &"skid" (braking hard before a turnaround), &"pivot_left" /
-## &"pivot_right" (turning round on one peg out of a skid) and &"scramble"
-## (pushing off the other way once turned).
+## &"pivot_right" (turning round on one peg out of a skid), &"scramble"
+## (pushing off the other way once turned), &"trip" (onto his bottom from
+## going downhill too fast; he slides) and &"get_up" (once the slide stops).
 func motion_event(_event: StringName) -> void:
 	pass
 
