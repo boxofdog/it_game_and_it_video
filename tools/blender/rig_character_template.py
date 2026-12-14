@@ -610,6 +610,211 @@ for f in range(0, 91, 3):
     }
     pose(f, rots, {}, {"chest": 1 + 0.015 * math.sin(p * math.tau * 2)})
 
+# --- idle fidgets (owner's list) ---------------------------------------------------
+# Hand-keyed: each clip is a set of tracks (frame, value) eased between keys,
+# laid over a rest pose matching idle. The game adds head/arm follow-through on
+# top, so the wobbles come for free. Arms: `fwd` raises forward, `out` raises
+# sideways, `swing` brings a raised arm round to the front, `bend` bends the
+# elbow forward, `fold` turns the forearm in toward his middle, `up` bends the
+# forearm up/out in the arm's own sideways plane (for waving), `hand` tips the
+# fist, `twist` turns it. Feet stay planted by IK unless a clip lifts them.
+def track(keys, f):
+    if not isinstance(keys, list):
+        return keys
+    if f <= keys[0][0]:
+        return keys[0][1]
+    for (f0, a), (f1, b) in zip(keys, keys[1:]):
+        if f <= f1:
+            return lerp(a, b, smooth01((f - f0) / (f1 - f0)))
+    return keys[-1][1]
+
+def env(f, a, b, c, d):
+    return smooth01((f - a) / (b - a)) * (1 - smooth01((f - c) / (d - c)))
+
+REST = dict(pelvis_x=0.0, pelvis_y=0.0, pelvis_z=0.0, drop=0.0, shift_x=0.0, shift_y=0.0,
+            chest_x=0.0, chest_y=0.0, chest_z=0.0, head_x=0.0, head_y=0.0, head_z=0.0, stretch=1.0,
+            sit=0.0, feet_in=1.0, hop=0.0)
+ARM_REST = dict(fwd=0.0, out=-2.0, swing=0.0, bend=6.0, fold=0.0, up=0.0, hand=0.0, twist=0.0)
+
+def fidget_pose(f, p, arms):
+    p = {**REST, **p}
+    pelvis = (Quaternion(Z, math.radians(p["pelvis_z"])) @ Quaternion(Y, math.radians(p["pelvis_y"]))
+              @ Quaternion(X, math.radians(p["pelvis_x"])))
+    # Sitting: hips down near the floor, legs out in front (as sit_pose).
+    sit = p["sit"]
+    shift = Vector((p["shift_x"], p["shift_y"] + 0.04 * sit, -p["drop"] - (HIP.z - 0.05) * sit + p["hop"]))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, p["chest_x"]), (Y, p["chest_y"]), (Z, p["chest_z"])],
+        "head": [(X, p["head_x"]), (Y, p["head_y"]), (Z, p["head_z"])],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        a = {**ARM_REST, **arms.get(side, {})}
+        rots[f"upper_arm.{side}"] = [(Z, -sx * a["swing"]), (X, -a["fwd"]), (Y, -sx * a["out"])]
+        rots[f"forearm.{side}"] = [(Z, -sx * a["fold"]), (X, -a["bend"]), (Y, -sx * a["up"])]
+        rots[f"hand.{side}"] = [(X, -a["hand"]), (Z, sx * a["twist"])]
+    out = -L_SIT * 0.95 * sit * (1 - (p["feet_in"] if sit < 1 else 0.0)) if sit > 0 else 0.0
+    legs(rots, pelvis, shift, {"L": (out, p["hop"] + 0.02 * sit, -25 * sit),
+                               "R": (out, p["hop"] + 0.02 * sit, -25 * sit)})
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": p["stretch"]})
+
+def fidget(name, frames, body, arms):
+    """`body` and each `arms[side]` map a parameter to a value or to keys
+    [(frame, value)]; callables take the frame and return extra offsets."""
+    new_action(name, frames)
+    for f in range(frames + 1):
+        def sample(spec):
+            out = {}
+            for k, v in spec.items():
+                if k == "extra":
+                    continue
+                out[k] = track(v, f)
+            for k, v in (spec.get("extra", lambda f: {})(f)).items():
+                out[k] = out.get(k, (REST | ARM_REST).get(k, 0.0)) + v
+            return out
+        fidget_pose(f, sample(body), {side: sample(spec) for side, spec in arms.items()})
+
+# Scratches his head: right hand up to the side of the head ball, head tilting
+# into it, a quick scratch, then down. (The game off-gasses void meanwhile.)
+scratch = lambda f: math.sin(math.tau * f / 5) * env(f, 12, 15, 40, 44)
+fidget("fidget_scratch", 58,
+       {"head_y": [(0, 0), (12, -14), (44, -14), (56, 0)], "head_x": [(0, 0), (12, 8), (44, 8), (56, 0)],
+        "chest_y": [(0, 0), (12, 5), (44, 5), (56, 0)],
+        "extra": lambda f: {"head_y": -3 * scratch(f)}},
+       {"R": {"out": [(0, -2), (12, 80), (44, 80), (56, -2)], "swing": [(0, 0), (12, 30), (44, 30), (56, 0)],
+              "up": [(0, 0), (12, 68), (44, 68), (56, 0)], "bend": [(0, 6), (12, 6), (44, 6), (56, 6)],
+              "hand": [(0, 0), (12, 25), (44, 25), (56, 0)],
+              "extra": lambda f: {"up": 10 * scratch(f), "hand": 18 * scratch(f)}}})
+
+# Sneezes: "ah... ah..." (head tipping back, chest filling, arms lifting a
+# little), "CHOO!" (snapping forward and down, squashing), then a little
+# head shake. The game blasts void out of his face on the choo (frame 26).
+sneeze_shake = lambda f: 8 * math.sin(math.tau * (f - 38) / 7) * env(f, 38, 40, 48, 54)
+fidget("fidget_sneeze", 58,
+       {"head_x": [(0, 0), (9, -12), (13, -7), (23, -22), (26, 18), (31, 15), (40, 3), (56, 0)],
+        "chest_x": [(0, 0), (9, -5), (13, -3), (23, -10), (26, 10), (31, 8), (42, 1), (56, 0)],
+        "pelvis_x": [(0, 0), (23, -3), (26, 4), (32, 3), (44, 0)],
+        "stretch": [(0, 1.0), (9, 1.03), (13, 1.01), (23, 1.06), (26, 0.9), (30, 0.94), (40, 1.0)],
+        "drop": [(0, 0), (23, 0), (26, 0.02), (32, 0.015), (42, 0)],
+        "extra": lambda f: {"head_z": sneeze_shake(f)}},
+       {side: {"fwd": [(0, 0), (23, -8), (26, 30), (31, 26), (44, 0)],
+               "out": [(0, -2), (23, 12), (26, -8), (34, -2)],
+               "bend": [(0, 6), (23, 10), (26, 45), (31, 40), (46, 6)]} for side in ("L", "R")})
+
+# Looks at his hand: brings the left fist up in front of his face and turns it
+# this way and that, then holds it out at arm's length, tipped up, to admire
+# his nails.
+turn = lambda f: math.sin(math.tau * (f - 14) / 16) * env(f, 12, 16, 36, 40)
+fidget("fidget_hand", 84,
+       {"head_x": [(0, 0), (12, 18), (40, 16), (50, 2), (70, 2), (82, 0)],
+        "head_z": [(0, 0), (12, 14), (40, 14), (50, 18), (70, 18), (82, 0)],
+        "head_y": [(0, 0), (40, 0), (50, 9), (70, 9), (82, 0)],
+        "extra": lambda f: {"head_y": 7 * turn(f)}},
+       {"L": {"fwd": [(0, 0), (12, 55), (40, 55), (50, 72), (70, 72), (82, 0)],
+              "out": [(0, -2), (12, 6), (40, 6), (50, 22), (70, 22), (82, -2)],
+              "bend": [(0, 6), (12, 80), (40, 80), (50, 12), (70, 12), (82, 6)],
+              "hand": [(0, 0), (12, 0), (40, 0), (50, -35), (70, -35), (82, 0)],
+              "extra": lambda f: {"twist": 45 * turn(f)}}})
+
+# Wipes his hands on his belly: both fists in to his tummy, rubbing up and
+# down out of step, looking down at them, then a little flick out.
+rub = lambda f, ph: math.sin(math.tau * (f - 10) / 9 + ph) * env(f, 8, 12, 42, 46)
+fidget("fidget_wipe", 62,
+       {"head_x": [(0, 0), (10, 14), (44, 14), (54, 0)], "chest_x": [(0, 0), (10, 6), (44, 6), (54, 0)]},
+       {side: {"fwd": [(0, 0), (10, 22), (44, 22), (50, 10), (60, 0)],
+               "out": [(0, -2), (10, -6), (44, -6), (50, 18), (54, 18), (60, -2)],
+               "bend": [(0, 6), (10, 58), (44, 58), (50, 12), (60, 6)],
+               "fold": [(0, 0), (10, 40), (44, 40), (50, 0)],
+               "extra": (lambda ph: lambda f: {"fwd": 9 * rub(f, ph), "bend": 6 * rub(f, ph)})(0.0 if side == "L" else math.pi)}
+        for side in ("L", "R")})
+
+# Shifts his weight left and right twice, the planted knee taking it, arms
+# swinging along a beat behind and the head tipping against it.
+shift_w = lambda f, lag=0.0: math.sin(math.tau * 2 * (f - lag) / 80) * env(f, 0, 10, 70, 80)
+fidget("fidget_sway", 80,
+       {"extra": lambda f: {"shift_x": 0.025 * shift_w(f), "pelvis_y": 6 * shift_w(f),
+                            "chest_y": -4 * shift_w(f, 3), "head_y": -5 * shift_w(f, 6), "head_z": 3 * shift_w(f, 8)}},
+       {side: {"extra": (lambda sx: lambda f: {"out": sx * 12 * shift_w(f, 7) + 4 * abs(shift_w(f, 7)),
+                                               "fwd": 6 * shift_w(f, 7) * sx})(1 if side == "L" else -1)}
+        for side in ("L", "R")})
+
+# Crouches and stands up, stretching his legs: down into a squat, arms out
+# front for balance, a little bounce, then up into a big stretch.
+fidget("fidget_crouch", 66,
+       {"drop": [(0, 0), (16, 0.07), (21, 0.06), (26, 0.07), (40, 0), (46, -0.005), (56, 0)],
+        "pelvis_x": [(0, 0), (16, 15), (26, 15), (40, 0)],
+        "chest_x": [(0, 0), (16, 14), (26, 14), (40, -6), (48, -6), (58, 0)],
+        "head_x": [(0, 0), (16, -14), (26, -14), (40, -12), (48, -12), (58, 0)],
+        "stretch": [(0, 1.0), (16, 0.95), (26, 0.95), (40, 1.03), (44, 1.06), (50, 1.04), (58, 1.0)]},
+       {side: {"fwd": [(0, 0), (16, 45), (26, 45), (40, -12), (48, -12), (58, 0)],
+               "out": [(0, -2), (16, 10), (26, 10), (40, 30), (48, 30), (58, -2)],
+               "bend": [(0, 6), (16, 20), (26, 20), (40, 4), (58, 6)]} for side in ("L", "R")})
+
+# Sits down on his bottom: knees go, feet slide out, arms back to catch himself,
+# plop (a squash). Then sits: hands on the ground beside his hips, looking
+# about, feet waggling. Getting up: he curls forward, tucks his feet in under
+# him, plants a hand on the ground and pushes himself up.
+SIT_ARMS = {"fwd": -24.0, "out": 26.0, "bend": 8.0, "hand": -20.0}
+fidget("sit_down", 24,
+       {"sit": [(0, 0), (16, 1.0)], "feet_in": 0.0, "pelvis_x": [(0, 0), (12, -12), (16, -26), (20, -22)],
+        "chest_x": [(0, 0), (10, 10), (16, 4), (19, 8), (24, 6)], "head_x": [(0, 0), (16, 4), (19, 10), (24, 4)],
+        "stretch": [(0, 1.0), (15, 1.0), (17, 0.9), (21, 1.0)]},
+       {side: {k: [(0, ARM_REST.get(k, 0.0)), (10, v * 1.3), (16, v), (24, v)] for k, v in SIT_ARMS.items()}
+        for side in ("L", "R")})
+look = lambda f: math.sin(math.tau * f / 90)
+fidget("sit_idle", 90,
+       {"sit": 1.0, "feet_in": 0.0, "pelvis_x": -22.0, "chest_x": 6.0,
+        "extra": lambda f: {"head_z": 22 * look(f), "head_x": 4 + 4 * math.sin(math.tau * f / 45),
+                            "head_y": 4 * math.sin(math.tau * f / 90 - 0.7),
+                            "stretch": 0.015 * math.sin(math.tau * f / 45)}},
+       {side: dict(SIT_ARMS) for side in ("L", "R")})
+fidget("sit_up", 36,
+       {"sit": [(0, 1.0), (10, 1.0), (24, 0.25), (32, 0.0)], "feet_in": [(0, 0.0), (10, 1.0)],
+        "pelvis_x": [(0, -22), (10, 18), (18, 18), (26, 10), (32, 2), (36, 0)],
+        "chest_x": [(0, 6), (10, 16), (20, 12), (30, 0), (36, 0)],
+        "head_x": [(0, 4), (10, 8), (22, 2), (30, -6), (36, 0)],
+        "head_y": [(0, 0), (10, -8), (24, -8), (34, 0)],
+        "chest_y": [(0, 0), (10, -6), (24, -6), (34, 0)],
+        "stretch": [(0, 1.0), (10, 0.94), (26, 1.04), (32, 1.0)]},
+       {"R": {"fwd": [(0, -24), (8, 20), (12, 40), (20, 30), (28, 8), (36, 0)],
+              "out": [(0, 26), (8, 34), (12, 30), (22, 24), (30, 4), (36, -2)],
+              "bend": [(0, 8), (12, 2), (22, 2), (36, 6)], "hand": [(0, -20), (12, -40), (22, -40), (36, 0)]},
+        "L": {"fwd": [(0, -24), (10, 18), (24, 10), (36, 0)], "out": [(0, 26), (10, 14), (36, -2)],
+              "bend": [(0, 8), (10, 30), (36, 6)], "hand": [(0, -20), (12, 0)]}})
+
+# Waving at the camera after a long wait (the game turns him to face it):
+# he looks up and waves; then waves emphatically, bouncing; then both arms,
+# hopping, trying to get your attention.
+def waving(f, a, b, period):
+    return math.sin(math.tau * (f - a) / period) * env(f, a, a + 4, b - 4, b)
+fidget("wave", 54,
+       {"head_x": [(0, 0), (8, -14), (46, -14), (54, 0)], "head_y": [(0, 0), (10, 5), (44, 5), (54, 0)],
+        "chest_y": [(0, 0), (10, 3), (44, 3), (54, 0)],
+        "extra": lambda f: {"head_y": 2 * waving(f, 10, 44, 12)}},
+       {"R": {"out": [(0, -2), (10, 75), (44, 75), (54, -2)], "swing": [(0, 0), (10, 20), (44, 20), (54, 0)],
+              "up": [(0, 0), (10, 55), (44, 55), (54, 0)], "bend": [(0, 6), (10, 6), (44, 6), (54, 6)],
+              "extra": lambda f: {"up": 22 * waving(f, 10, 44, 12), "hand": 12 * waving(f, 10, 44, 12)}}})
+bounce = lambda f, a, b, period: abs(math.sin(math.pi * (f - a) / period)) * env(f, a, a + 4, b - 4, b)
+fidget("wave_big", 60,
+       {"head_x": [(0, -8), (6, -16), (52, -16), (60, 0)],
+        "extra": lambda f: {"drop": 0.014 * bounce(f, 6, 52, 9), "chest_y": 6 * waving(f, 6, 52, 18),
+                            "head_y": 7 * waving(f, 6, 52, 18), "head_z": 4 * waving(f, 6, 52, 9),
+                            "stretch": -0.04 * bounce(f, 6, 52, 9)}},
+       {"R": {"out": [(0, -2), (6, 85), (52, 85), (60, -2)], "swing": [(0, 0), (6, 20), (52, 20), (60, 0)],
+              "up": [(0, 0), (6, 50), (52, 50), (60, 0)],
+              "extra": lambda f: {"up": 30 * waving(f, 6, 52, 9), "hand": 16 * waving(f, 6, 52, 9)}},
+        "L": {"out": [(0, -2), (6, 16), (52, 16), (60, -2)],
+              "extra": lambda f: {"out": 8 * waving(f, 6, 52, 18), "fwd": 6 * waving(f, 6, 52, 9)}}})
+fidget("wave_both", 72,
+       {"head_x": [(0, -8), (6, -18), (64, -18), (72, 0)],
+        "extra": lambda f: {"hop": 0.03 * bounce(f, 6, 64, 12), "stretch": 0.04 * bounce(f, 6, 64, 12) - 0.02,
+                            "head_y": 6 * waving(f, 6, 64, 24), "chest_y": -4 * waving(f, 6, 64, 24)}},
+       {side: {"out": [(0, -2), (6, 82), (64, 82), (72, -2)], "swing": [(0, 0), (6, 18), (64, 18), (72, 0)],
+               "up": [(0, 0), (6, 48), (64, 48), (72, 0)],
+               "extra": (lambda ph: lambda f: {"up": 28 * math.sin(math.tau * (f - 6) / 10 + ph) * env(f, 6, 10, 60, 64)})(
+                   0.0 if side == "L" else math.pi)}
+        for side in ("L", "R")})
+
 rig.animation_data.action = None
 new_action("_rest", 0)
 bpy.data.actions.remove(bpy.data.actions["_rest"])

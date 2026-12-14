@@ -49,9 +49,21 @@ func motion_event(_event: StringName) -> void:
 	pass
 
 
-## Play a one-off action (e.g. "pray", "talk"). Returns false if unsupported.
-func play_action(_action: StringName) -> bool:
+## Play a one-off action (e.g. "pray", "talk", an idle fidget), or a looped
+## one (e.g. "sit_idle") until stopped, at `speed` x its natural rate.
+## Returns false if unsupported.
+func play_action(_action: StringName, _speed := 1.0) -> bool:
 	return false
+
+
+## True while an action started by play_action is still playing.
+func is_playing_action() -> bool:
+	return false
+
+
+## Cut the current action short; locomotion takes over again.
+func stop_action() -> void:
+	pass
 
 
 func get_attachment(point: StringName) -> Node3D:

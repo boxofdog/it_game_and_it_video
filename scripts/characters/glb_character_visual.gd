@@ -37,7 +37,7 @@ const BONE_ATTACHMENTS := {
 	"chest": ATTACH_BODY,
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
-const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide"]
+const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit_idle"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -321,7 +321,7 @@ func _update_follow() -> void:
 	_follow.arm_push = arm_push
 	if current == &"get_up":
 		_follow.clip_weight = 0.0  # baked into the clip already
-	elif current in [&"idle", &"walk", &"run", &"clamber"]:
+	elif current in [&"idle", &"walk", &"run", &"clamber", &"sit_idle"]:
 		_follow.clip_weight = cycle_follow
 	else:
 		_follow.clip_weight = 1.0
@@ -433,12 +433,22 @@ func _climb_cadence() -> float:
 	return 1.0 + uphill_cadence * maxf(_incline, 0.0)
 
 
-func play_action(action: StringName) -> bool:
+func play_action(action: StringName, speed := 1.0) -> bool:
 	if animation_player == null or not has_clip(action):
 		return false
-	animation_player.speed_scale = 1.0
+	animation_player.speed_scale = speed
 	animation_player.play(clips[action], blend_time)
 	current = action
 	transition = &""
 	_action_playing = true
 	return true
+
+
+func is_playing_action() -> bool:
+	return _action_playing
+
+
+func stop_action() -> void:
+	if _action_playing:
+		_action_playing = false
+		current = &""  # locomotion picks the clip again

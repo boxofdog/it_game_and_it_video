@@ -7,14 +7,16 @@ extends Node
 ## chain of world-space points that floats up, blooms out from the head and is
 ## held back by the air, so it drifts up when he stands, sweeps back as he
 ## walks and streams out behind at a sprint. Shaking himself
-## off whips the strands about and flings smoke off his swinging head.
+## off whips the strands about and flings smoke off his swinging head;
+## scratching his head lets a little void off-gas where he scratches, and a
+## sneeze blasts a puff of it out of his face (see IdleFidgets).
 
 const HEAD_SHADER := preload("res://shaders/void_head.gdshader")
 const SMOKE_SHADER := preload("res://shaders/void_smoke.gdshader")
 const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
 
 ## Smoke hair roots: degrees down from the crown, degrees round from the back
-## of the head (+ = his left), strand length (metres).
+## of the head (+ = toward his right), strand length (metres).
 const STRANDS := [
 	[8.0, 0.0, 0.68], [30.0, 180.0, 0.5], [32.0, 140.0, 0.52], [32.0, -140.0, 0.52],
 	[26.0, 90.0, 0.6], [26.0, -90.0, 0.6], [38.0, 45.0, 0.68], [38.0, -45.0, 0.68],
@@ -49,6 +51,11 @@ const SHED_POOL := 240
 @export var root_follow := 18.0
 @export var tip_follow := 5.0
 @export var sway := 0.5
+## Strands are this fraction of their length while he stands still, growing
+## to full length at `full_length_speed` (m/s) and while he shakes.
+@export var rest_length := 0.45
+@export var full_length_speed := 4.0
+@export var length_rate := 3.0
 @export var root_width := 0.18
 @export var tip_width := 0.07
 
@@ -64,6 +71,12 @@ const SHED_POOL := 240
 @export var puff_rise := 0.5
 @export var puff_size := 1.0
 
+@export_group("Fidgets")
+## Puffs a second off-gassing while he scratches, and puffs in a sneeze.
+@export var scratch_puffs_per_second := 16.0
+@export var sneeze_puffs := 36
+@export var sneeze_speed := 2.6
+
 ## Smoke puffs flung off by shakes so far (for tests).
 var puffs_flung := 0
 ## The smoke hair mesh, and each strand's points in world space (for tests).
@@ -77,6 +90,7 @@ var _centre: Node3D
 var _roots: Array[Vector3] = []  # in the head attachment's space
 var _wind := Vector3.ZERO
 var _seg: Array[float] = []
+var _length := 1.0  # current fraction of full strand length
 var _mesh: ImmediateMesh
 var _smoke_mat: ShaderMaterial
 var _puffs: MultiMeshInstance3D
@@ -88,6 +102,12 @@ var _next_puff := 0
 var _last_xform := Transform3D()
 var _has_last := false
 var _shake_left := 0.0
+var _scratching := false
+var _scratch_debt := 0.0
+var _jolt := 0.0
+var _to_bone := Basis()  # character frame -> head bone frame
+## Puffs let off by fidgets (scratching, sneezing) so far (for tests).
+var fidget_puffs := 0
 var _puff_debt := 0.0
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -148,9 +168,10 @@ func _apply(visual: CharacterVisual) -> void:
 	_attach.add_child(_centre)
 
 	# Root directions are laid out in the character's own frame (up, back =
-	# +Z, his left = +X... as the visual faces -Z), then moved into the head
+	# +Z, his right = +X, as the visual faces -Z), then moved into the head
 	# bone's rest frame so they turn with his head.
 	var to_bone := skel.get_bone_global_rest(head_bone).basis.inverse() * (skel.global_basis.inverse() * visual.global_basis).orthonormalized()
+	_to_bone = to_bone
 	_roots.clear()
 	_seg.clear()
 	for s in STRANDS:
@@ -202,8 +223,33 @@ func _apply(visual: CharacterVisual) -> void:
 
 
 func _on_motion(event: StringName) -> void:
-	if event == &"shake_off":
-		_shake_left = shake_time
+	match event:
+		&"shake_off":
+			_shake_left = shake_time
+		&"scratch_start":
+			_scratching = true
+		&"scratch_end":
+			_scratching = false
+		&"sneeze":
+			_sneeze()
+
+
+## A direction in the character's own frame (+X his right, +Y up, -Z ahead),
+## as the head is turned right now, in world space.
+func _head_dir(dir: Vector3) -> Vector3:
+	return (_attach.global_basis * (_to_bone * dir)).normalized()
+
+
+func _sneeze() -> void:
+	if not is_instance_valid(_attach):
+		return
+	_jolt = 0.5
+	var centre := _centre.global_position
+	var ahead := _head_dir(Vector3(0, 0.1, -1))
+	for i in sneeze_puffs:
+		var spray := (ahead + Vector3(_rng.randf_range(-0.45, 0.45), _rng.randf_range(-0.3, 0.45), _rng.randf_range(-0.45, 0.45))).normalized()
+		_add_puff(centre + ahead * head_radius * 0.9, spray * sneeze_speed * _rng.randf_range(0.5, 1.0), _rng.randf_range(0.6, 1.0))
+		fidget_puffs += 1
 
 
 ## How far the hair is swept toward `dir`, from upright: the mean angle of
@@ -228,6 +274,16 @@ func _process(delta: float) -> void:
 	var shaking := _shake_left > 0.0
 	_shake_left = maxf(0.0, _shake_left - delta)
 	var agitation := sin(PI * clampf(_shake_left / shake_time, 0.0, 1.0)) if shaking else 0.0
+	_jolt = maxf(0.0, _jolt - delta)
+	agitation = maxf(agitation, _jolt * 1.6)
+	if _scratching:
+		# Off-gassing where his right hand is scratching (his right, up a bit).
+		_scratch_debt += scratch_puffs_per_second * delta
+		while _scratch_debt >= 1.0:
+			_scratch_debt -= 1.0
+			var at := _head_dir(Vector3(0.75, 0.55, _rng.randf_range(-0.3, 0.3)))
+			_add_puff(xform.origin + at * head_radius * 1.05, (at * 0.9 + Vector3.UP * 0.45) * _rng.randf_range(0.6, 1.2), _rng.randf_range(0.6, 0.9))
+			fidget_puffs += 1
 	_simulate(xform, delta, agitation)
 	_smoke_mat.set_shader_parameter("agitation", agitation)
 	_draw_strands()
@@ -250,12 +306,13 @@ func _root(xform: Transform3D, k: int) -> Vector3:
 func _reset_strands(xform: Transform3D) -> void:
 	strands.clear()
 	_wind = Vector3.ZERO
+	_length = rest_length
 	for k in _roots.size():
 		var root := _root(xform, k)
 		var out := (root - xform.origin).normalized()
 		var pts := PackedVector3Array()
 		for i in POINTS:
-			pts.append(root + (out + Vector3.UP).normalized() * _seg[k] * i)
+			pts.append(root + (out + Vector3.UP).normalized() * _seg[k] * _length * i)
 		strands.append(pts)
 
 
@@ -272,6 +329,9 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	var back := (_visual.global_basis.z * Vector3(1, 0, 1)).normalized()
 	# Drag grows with the square of speed (scaled to match `air_drag` at walking pace).
 	var wind := _wind * air_drag * maxf(1.0, _wind.length() / drag_ref_speed)
+	var t := clampf(_wind.length() / full_length_speed, 0.0, 1.0)
+	var grow := maxf(1.0 - (1.0 - t) * (1.0 - t), clampf(agitation, 0.0, 1.0))
+	_length = lerpf(_length, lerpf(rest_length, 1.0, grow), 1.0 - exp(-length_rate * delta))
 	var centre := xform.origin
 	var min_r := head_radius * 1.02
 	for k in strands.size():
@@ -289,10 +349,10 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 			pull += out.normalized() * bloom / maxf(1.0, out.length() / head_radius)
 			var w := (sway + 3.0 * agitation) * s
 			pull += Vector3(sin(_time * 2.1 + phase + s * 3.0), 0.0, cos(_time * 1.7 + phase * 1.3 + s * 2.0)) * w
-			var target := pts[i - 1] + pull.normalized() * _seg[k]
+			var target := pts[i - 1] + pull.normalized() * _seg[k] * _length
 			var follow := lerpf(root_follow, tip_follow, s) * (1.0 + agitation)
 			pts[i] = pts[i].lerp(target, 1.0 - exp(-follow * delta))
-			pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * _seg[k]
+			pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * _seg[k] * _length
 			var from_centre := pts[i] - centre
 			if from_centre.length() < min_r:
 				pts[i] = centre + from_centre.normalized() * min_r

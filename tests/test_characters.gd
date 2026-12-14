@@ -185,6 +185,7 @@ func _initialize() -> void:
 	check(void_head.hair != null and void_head.hair.is_visible_in_tree() and void_head.strands.size() > 6, "smoke hair grows from it (%d strands)" % void_head.strands.size())
 	check(player.visual.find_child("Collar", true, false) is MeshInstance3D, "he wears his collar")
 	var swept := {}
+	var lengths := {}
 	for gait in [["walk", false], ["sprint", true]]:
 		if gait[1]: Input.action_press("sprint")
 		Input.action_press("move_left")
@@ -192,12 +193,88 @@ func _initialize() -> void:
 		await process_frame
 		var run_dir := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
 		swept[gait[0]] = void_head.sweep_degrees(-run_dir)
+		lengths[gait[0]] = void_head._length
 		Input.action_release("move_left")
 		Input.action_release("sprint")
 		for i in 90: await physics_frame
 		await process_frame
 		swept["rest"] = void_head.sweep_degrees(-run_dir)
+		lengths["rest"] = void_head._length
 	check(swept["walk"] > swept["rest"] + 10.0 and swept["sprint"] > swept["walk"] + 8.0, "it sweeps back as he moves, more at a sprint (rest %.0f, walk %.0f, sprint %.0f deg)" % [swept["rest"], swept["walk"], swept["sprint"]])
+	check(lengths["rest"] < 0.6 and lengths["walk"] > lengths["rest"] + 0.2 and lengths["sprint"] > lengths["walk"], "it's short standing still and streams out with speed (rest %.2f, walk %.2f, sprint %.2f)" % [lengths["rest"], lengths["walk"], lengths["sprint"]])
+
+	print("Idle fidgets")
+	var fid: IdleFidgets = player.get_node("IdleFidgets")
+	var fctrl: Node = player.get_node("Controller")
+	fctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	player.move_direction = Vector3.ZERO
+	fid.first_fidget = 0.5
+	fid.fidget_gap_min = 0.5
+	fid.fidget_gap_max = 0.6
+	fid.sit_after = 1000.0
+	fid.wave_after = 2000.0
+	fid._reset()
+	var fidgeted := &""
+	for i in 120:
+		await physics_frame
+		if own.current in IdleFidgets.FIDGETS:
+			fidgeted = own.current
+			break
+	check(fidgeted != &"", "standing still, he fidgets (%s)" % fidgeted)
+	player.move_direction = Vector3(1, 0, 0)
+	for i in 3: await physics_frame
+	check(not own.is_playing_action(), "moving cuts a fidget short")
+	for i in 30: await physics_frame
+	check(Vector2(player.velocity.x, player.velocity.z).length() > 1.0, "and off he goes")
+	player.move_direction = Vector3.ZERO
+	for i in 60: await physics_frame
+	fid.first_fidget = 1000.0
+	fid._reset()
+	for clip in [&"fidget_sneeze", &"fidget_scratch"]:
+		var before := void_head.fidget_puffs
+		fid._play(own, clip)
+		for i in 110: await physics_frame
+		check(void_head.fidget_puffs - before > 10, "%s lets off void (%d puffs)" % [clip, void_head.fidget_puffs - before])
+		for i in 30: await physics_frame
+	fid.sit_after = 0.5
+	fid._reset()
+	for i in 90: await physics_frame
+	check(fid.state == IdleFidgets.State.SITTING and own.current == &"sit_idle", "after a while he sits down (%s)" % own.current)
+	player.move_direction = Vector3(1, 0, 0)
+	var held_speed := 0.0
+	for i in 20:
+		await physics_frame
+		held_speed = maxf(held_speed, Vector2(player.velocity.x, player.velocity.z).length())
+	check(own.current == &"sit_up" and held_speed < 0.2, "moving makes him get up first, staying put (%.2f m/s)" % held_speed)
+	for i in 50: await physics_frame
+	check(Vector2(player.velocity.x, player.velocity.z).length() > 1.0 and not player.held, "then he walks off")
+	player.move_direction = Vector3.ZERO
+	for i in 60: await physics_frame
+	fid.sit_after = 0.3
+	fid.wave_after = 1.5
+	fid._reset()
+	var waves: Array[StringName] = []
+	var facing_err := 180.0
+	for i in 900:
+		await physics_frame
+		if own.current in IdleFidgets.WAVES and (waves.is_empty() or waves[-1] != own.current):
+			waves.append(own.current)
+			var cam_back := player.get_viewport().get_camera_3d().global_basis.z
+			facing_err = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-cam_back.x, -cam_back.z))))
+		if waves.size() == 3:
+			break
+	check(waves == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "after a long wait he gets up, faces you and waves, harder, then both arms (%s, %.0f deg off)" % [waves, facing_err])
+	player.move_direction = Vector3(1, 0, 0)
+	for i in 10: await physics_frame
+	player.move_direction = Vector3.ZERO
+	fid.first_fidget = 6.0
+	fid.fidget_gap_min = 7.0
+	fid.fidget_gap_max = 13.0
+	fid.sit_after = 45.0
+	fid.wave_after = 100.0
+	fid._reset()
+	fctrl.process_mode = Node.PROCESS_MODE_INHERIT
+	for i in 30: await physics_frame
 
 	print("Banking into curves")
 	var banks := {}

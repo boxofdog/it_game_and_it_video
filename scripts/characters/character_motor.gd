@@ -63,6 +63,9 @@ var move_direction := Vector3.ZERO
 var sprinting := false
 ## While frozen the body ignores steering (cutscenes, dialogue, dying...).
 var frozen := false
+## Held still for a moment by something else (standing up from sitting):
+## steering is ignored, but move_direction still shows what the player wants.
+var held := false
 ## Which way the character faces, in radians around Y (0 = facing -Z).
 var facing_yaw := 0.0
 ## True while skidding to a halt before a turnaround (facing is held).
@@ -161,7 +164,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		drowned.emit()
 
-	var direction := Vector3.ZERO if frozen else Vector3(move_direction.x, 0, move_direction.z).limit_length(1.0)
+	var direction := Vector3.ZERO if frozen or held else Vector3(move_direction.x, 0, move_direction.z).limit_length(1.0)
 	var speed := sprint_speed if sprinting else walk_speed
 	speed *= lerpf(1.0, deep_water_speed, clampf(water_depth / deadly, 0.0, 1.0))
 	var steering := direction.length() > 0.1

@@ -10,12 +10,11 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 - Character emotes and expressive animations for social interactions.
 - Praise as a distinct positive interaction; details TBD under the broader social systems.
 
-## Movement transitions (proposed list; hard stops, turnarounds, start-offs, banking, slopes and stairs are built, see [DESIGN](DESIGN.md))
+## Movement transitions (proposed list; hard stops, turnarounds, start-offs, banking, slopes, stairs and idle fidgets are built, see [DESIGN](DESIGN.md))
 Suggestions:
 - **Wading:** high knees and arms up as the water deepens; flailing near drowning.
 - **Bump:** soft bonk and wobble when running into a wall or the forest edge.
 - **Cliff edge teeter:** windmilling arms when stopped at a drop.
-- **Idle fidgets:** looking around, scratching his head; sitting down after a long idle.
 
 ## Open design questions
 
