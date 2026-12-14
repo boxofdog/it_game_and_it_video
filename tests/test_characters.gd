@@ -136,7 +136,7 @@ func _initialize() -> void:
 
 
 ## Hold the inputs until speed settles, then track the left foot in the world
-## for two seconds. While planted (within 1 cm of its lowest point) its
+## for two seconds, as drawn. While planted (within 1 cm of its lowest point) its
 ## horizontal position should barely move.
 func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array) -> Dictionary:
 	var skeleton: Skeleton3D = v.find_children("*", "Skeleton3D", true, false)[0]
@@ -147,7 +147,11 @@ func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array) 
 	var speed := 0.0
 	for i in 120:
 		await physics_frame
-		samples.append(skeleton.global_transform * skeleton.get_bone_global_pose(foot).origin)
+		await process_frame
+		# Where the foot is drawn: the body at its interpolated (drawn) place,
+		# posed by the animation as of this frame.
+		var drawn := player.get_global_transform_interpolated() * player.global_transform.affine_inverse()
+		samples.append(drawn * skeleton.global_transform * skeleton.get_bone_global_pose(foot).origin)
 		speed = Vector2(player.velocity.x, player.velocity.z).length()
 	var clip := String(v.current)
 	for a in actions: Input.action_release(a)

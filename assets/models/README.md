@@ -20,7 +20,7 @@ Proposal from `CHAR-02`; confirm or change once the first Blender character exis
 ## Animations
 - Actions named `idle`, `walk`, `run` (looped, speed-matched to movement), plus one-offs like `pray`, `talk`, `wave`. Prefixes like `Armature|` are ignored.
 - 30 fps (Godot samples imports at 30). Feet make cadence automatic: the game measures how far `foot.L` travels while planted and plays walk/run so it matches the character's speed.
-- While a foot is planted, move the hips only up/down and keep it at floor height; put sway and twist in the chest, or the planted foot slides.
+- While a foot is planted, move the hips only up/down and keep it at floor height; put sway and twist in the chest, or the planted foot slides. Keep the hip bob a smooth wave of a few cm; a big or kinked bob reads as vibrating at walking cadence.
 - After the first import, open the .glb in Godot's Import dock and turn off each animation's Optimizer (it is lossy), as `character_template` does.
 
 ## Export and use

@@ -49,10 +49,13 @@ func _ready() -> void:
 	# the far, strongly-bent parts of the tiny globe.
 	near = maxf(0.05, distance - 25.0)
 	far = distance + 50.0
+	# The camera moves every rendered frame itself; it follows the player's
+	# smoothed (interpolated) position rather than being interpolated.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_yaw = deg_to_rad(yaw_degrees)
 	_yaw_goal = _yaw
 	if target:
-		_focus = target.global_position
+		_focus = _target_position()
 	_update_transform()
 
 
@@ -64,7 +67,7 @@ func _process(delta: float) -> void:
 	_yaw = lerp_angle(_yaw, _yaw_goal, 1.0 - exp(-rotate_speed * delta))
 
 	if target:
-		_focus = _focus.lerp(target.global_position, 1.0 - exp(-follow_speed * delta))
+		_focus = _focus.lerp(_target_position(), 1.0 - exp(-follow_speed * delta))
 	size = zoom
 	_update_transform()
 
@@ -96,7 +99,13 @@ func _update_world_curve(b: Basis) -> void:
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)
 	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)
 	if target:
-		RenderingServer.global_shader_parameter_set("player_position", target.global_position)
+		RenderingServer.global_shader_parameter_set("player_position", _target_position())
+
+
+## Where the target is drawn this frame: physics moves it in 60 Hz ticks, and
+## physics interpolation smooths the drawn position between them.
+func _target_position() -> Vector3:
+	return target.get_global_transform_interpolated().origin
 
 
 ## Jump straight to the target with no smoothing (e.g. after respawning).

@@ -62,8 +62,9 @@ func _ready() -> void:
 	rotation_order = EULER_ORDER_YXZ  # lean is applied after facing
 	animation_player = players.front() if not players.is_empty() else null
 	if animation_player:
-		# Step with physics, like the body, so planted feet stay planted.
-		animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+		# Animate every rendered frame: with physics interpolation the body is
+		# also drawn moving every frame, so planted feet stay planted.
+		animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		_index_clips()
 		animation_player.animation_finished.connect(func(_n): _action_playing = false)
 	_add_bone_attachments()

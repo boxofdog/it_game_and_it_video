@@ -82,6 +82,7 @@ func get_attachment(point: StringName) -> Node3D:
 func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
+	reset_physics_interpolation()  # jump there, don't glide
 
 
 ## Water depth at the character's feet (0 when dry).
