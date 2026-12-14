@@ -8,8 +8,10 @@ extends CharacterVisual
 ## - Model facing you in Blender's Front view; that arrives facing +Z, so it is
 ##   turned around to face the motor's -Z.
 ## - Animations named idle / walk / run (any prefix like "Armature|" is fine).
-##   They are looped and cross-faded; walk/run playback speed follows
-##   the character's real speed so feet don't slide.
+##   They are looped and cross-faded at matching phase. If the rig has foot
+##   bones (foot.L), each cycle's planted stride is measured on load and the
+##   playback rate set so a planted foot moves exactly with the ground: cadence
+##   follows speed and feet don't slide. Without feet, walk/run_anim_speed apply.
 ## - Attachment points: empties named attach_head etc. parented to bones, or
 ##   else they are made from bones named head (neck end) / hand.L / hand.R /
 ##   chest. Without an attach_head empty, hats go on top of the mesh.
@@ -25,15 +27,23 @@ const LOCOMOTION := [&"idle", &"walk", &"run"]
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
 @export var blend_time: float = 0.2
-## Ground speed (m/s) at which the walk/run animations look right at 1x.
+## Fallback ground speed (m/s) at which walk/run look right at 1x, used only
+## when the rig has no foot bones to measure.
 @export var walk_anim_speed: float = 4.0
 @export var run_anim_speed: float = 7.0
+## Lean forward when speeding up and back when stopping (degrees at most).
+@export var max_accel_lean: float = 7.0
+@export var accel_lean_per_ms2: float = 0.35
 
 var animation_player: AnimationPlayer
 ## Maps our names (idle, walk, run, or any action) to the clip's real name.
 var clips: Dictionary = {}
 var current: StringName = &""
+## Measured ground speed (m/s) of each locomotion clip at 1x playback.
+var natural_speed: Dictionary = {}
 var _action_playing := false
+var _last_speed := 0.0
+var _accel := 0.0
 
 
 ## Wrap an instantiated .glb scene.
@@ -49,11 +59,16 @@ func _ready() -> void:
 		if child is Node3D:
 			child.rotation.y += deg_to_rad(facing_offset_degrees)
 	var players := find_children("*", "AnimationPlayer", true, false)
+	rotation_order = EULER_ORDER_YXZ  # lean is applied after facing
 	animation_player = players.front() if not players.is_empty() else null
 	if animation_player:
+		# Step with physics, like the body, so planted feet stay planted.
+		animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 		_index_clips()
 		animation_player.animation_finished.connect(func(_n): _action_playing = false)
 	_add_bone_attachments()
+	if animation_player:
+		_measure_strides()
 
 
 func _index_clips() -> void:
@@ -101,24 +116,77 @@ static func _normalize(bone: String) -> String:
 	return out
 
 
+## For each walk/run clip, sample the left foot through one cycle. The foot is
+## planted while it is at its lowest; the distance it travels then, over the
+## time it stays planted, is the ground speed that clip matches at 1x.
+func _measure_strides() -> void:
+	var skeleton: Skeleton3D = find_children("*", "Skeleton3D", true, false).front() if not find_children("*", "Skeleton3D", true, false).is_empty() else null
+	var foot := -1
+	if skeleton:
+		for i in skeleton.get_bone_count():
+			if _normalize(skeleton.get_bone_name(i)) in ["footl", "leftfoot"]:
+				foot = i
+	if foot < 0:
+		return
+	var to_world := skeleton.global_transform.basis
+	for clip in [&"walk", &"run"]:
+		if not has_clip(clip):
+			continue
+		var length := animation_player.get_animation(clips[clip]).length
+		animation_player.play(clips[clip])
+		var samples := []
+		for i in 64:
+			animation_player.seek(length * i / 64.0, true)
+			var pos := to_world * skeleton.get_bone_global_pose(foot).origin
+			samples.append(pos)
+		# Planted = near the lowest point; take the median foot speed there so a
+		# few landing/lift-off samples (or import jitter) don't skew it.
+		var lowest: float = samples.map(func(v): return v.y).min()
+		var highest: float = samples.map(func(v): return v.y).max()
+		var limit := lowest + maxf(0.01, (highest - lowest) * 0.15)
+		var speeds := []
+		for i in 64:
+			var a: Vector3 = samples[i]
+			var b: Vector3 = samples[(i + 1) % 64]
+			if a.y < limit and b.y < limit:
+				speeds.append(absf(b.z - a.z) / (length / 64.0))
+		if speeds.size() >= 4:
+			speeds.sort()
+			natural_speed[clip] = speeds[speeds.size() / 2]
+	animation_player.stop()
+	animation_player.seek(0.0, true)
+
+
 func has_clip(clip: StringName) -> bool:
 	return clips.has(clip)
 
 
-func update_locomotion(speed: float, walk_speed: float, _sprint_speed: float, _delta: float) -> void:
+func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
+	# Lean into acceleration, pivoting at the feet.
+	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
+	_last_speed = speed
+	rotation.x = deg_to_rad(-clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean))
 	if animation_player == null or _action_playing:
 		return
 	var want: StringName = &"idle"
-	if speed > walk_speed * 1.15 and has_clip(&"run"):
+	var jog_at := (walk_speed + sprint_speed) * 0.5
+	var hysteresis := 0.15 if current == &"run" else -0.15
+	if speed > jog_at - hysteresis and has_clip(&"run"):
 		want = &"run"
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
 	if want != current and has_clip(want):
+		# Keep the step phase when switching between walk and run.
+		var phase := 0.0
+		if current in [&"walk", &"run"] and want in [&"walk", &"run"]:
+			phase = animation_player.current_animation_position / maxf(animation_player.current_animation_length, 0.001)
 		animation_player.play(clips[want], blend_time)
+		if phase > 0.0:
+			animation_player.seek(phase * animation_player.current_animation_length)
 		current = want
 	match current:
-		&"walk": animation_player.speed_scale = maxf(speed / walk_anim_speed, 0.4)
-		&"run": animation_player.speed_scale = maxf(speed / run_anim_speed, 0.6)
+		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2)
+		&"run": animation_player.speed_scale = maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
 		_: animation_player.speed_scale = 1.0
 
 

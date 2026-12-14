@@ -9,7 +9,7 @@ Proposal from `CHAR-02`; confirm or change once the first Blender character exis
 - Painting in Blockbench is fine; keep the UVs and re-export the .glb from Blender.
 
 ## Rig
-- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`; `upper_arm.L/R` → `hand.L/R`; `thigh.L/R` → `shin.L/R`.
+- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`; `upper_arm.L/R` → `forearm.L/R` → `hand.L/R`; `thigh.L/R` → `shin.L/R` → `foot.L/R` (starting at the ankle).
 - The `head` bone starts at the neck. One rig shared by all bodies lets animations be reused (`CHAR-03`).
 - Modular heads: keep the head a separate object weighted 100% to `head`. Heads exported alone use an origin at the neck and mount on `attach_neck`.
 
@@ -19,7 +19,9 @@ Proposal from `CHAR-02`; confirm or change once the first Blender character exis
 
 ## Animations
 - Actions named `idle`, `walk`, `run` (looped, speed-matched to movement), plus one-offs like `pray`, `talk`, `wave`. Prefixes like `Armature|` are ignored.
-- Walk should look right at 4 m/s and run at 7 m/s (adjustable per visual).
+- 30 fps (Godot samples imports at 30). Feet make cadence automatic: the game measures how far `foot.L` travels while planted and plays walk/run so it matches the character's speed.
+- While a foot is planted, move the hips only up/down and keep it at floor height; put sway and twist in the chest, or the planted foot slides.
+- After the first import, open the .glb in Godot's Import dock and turn off each animation's Optimizer (it is lossy), as `character_template` does.
 
 ## Export and use
 - File → Export → glTF 2.0, format glTF Binary (.glb), +Y Up on, Apply Modifiers on, animations on. Save as `assets/models/<name>/<name>.glb`.

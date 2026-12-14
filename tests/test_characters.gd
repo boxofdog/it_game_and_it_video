@@ -33,6 +33,17 @@ func _initialize() -> void:
 	var top := own.get_attachment(CharacterVisual.ATTACH_HEAD).global_position.y - player.global_position.y
 	check(top > 1.0 and top < 1.4, "template is about 1.2 m tall (head top %.2f m)" % top)
 
+	var spawn := player.global_position
+	print("Planted feet stay planted (cadence follows speed)")
+	for gait in [["walk", ["move_left"]], ["run", ["move_right", "sprint"]]]:
+		player.teleport(player.global_position)
+		var result: Dictionary = await _foot_slide(player, own, gait[1])
+		check(own.natural_speed.has(StringName(gait[0])), "%s stride measured: %.2f m/s at 1x" % [gait[0], own.natural_speed.get(StringName(gait[0]), 0.0)])
+		check(result.clip == gait[0], "%s plays at full %s speed (%.2f m/s)" % [result.clip, gait[0], result.speed])
+		check(result.segments >= 4 and result.max_slide < 0.02, "%s: planted foot slides at most %.1f cm over %d steps (%.1f steps/s)" % [gait[0], result.max_slide * 100, result.segments, result.steps_per_s])
+	player.teleport(spawn)
+	for i in 10: await physics_frame
+
 	print("TECH-01: swapping visuals leaves gameplay unchanged")
 	var start := player.global_position
 	var paths := {}
@@ -48,7 +59,7 @@ func _initialize() -> void:
 		for i in paths[HOOD].size():
 			same = same and paths[HOOD][i].distance_to(paths[scene_path][i]) < 0.001
 	check(same, "identical walk/sprint path with hooded, critter, test rig and template visuals")
-	check(paths[HOOD][-1].distance_to(start) > 3.0, "the walk actually moved (%.2f m)" % paths[HOOD][-1].distance_to(start))
+	check(paths[HOOD][-1].distance_to(start) > 2.5, "the walk actually moved (%.2f m)" % paths[HOOD][-1].distance_to(start))
 
 	player.teleport(start)
 	player.set_visual(load(HOOD))
@@ -122,6 +133,50 @@ func _initialize() -> void:
 
 	print("FAILED: %d" % failures if failures else "ALL PASSED")
 	quit(1 if failures else 0)
+
+
+## Hold the inputs until speed settles, then track the left foot in the world
+## for two seconds. While planted (within 1 cm of its lowest point) its
+## horizontal position should barely move.
+func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array) -> Dictionary:
+	var skeleton: Skeleton3D = v.find_children("*", "Skeleton3D", true, false)[0]
+	var foot := skeleton.find_bone("foot.L")
+	for a in actions: Input.action_press(a)
+	for i in 30: await physics_frame
+	var samples := []
+	var speed := 0.0
+	for i in 120:
+		await physics_frame
+		samples.append(skeleton.global_transform * skeleton.get_bone_global_pose(foot).origin)
+		speed = Vector2(player.velocity.x, player.velocity.z).length()
+	var clip := String(v.current)
+	for a in actions: Input.action_release(a)
+	for i in 30: await physics_frame
+	# Planted: low (within 6 mm of ground height, the 20th-percentile foot
+	# height, robust to a landing skim) and not swinging (moving under half
+	# the body's speed) for at least 3 frames in a row. Any slide slower than
+	# that is measured.
+	var heights: Array = samples.map(func(p): return p.y)
+	heights.sort()
+	var lowest: float = heights[heights.size() / 5] - 0.002
+	var swing_speed := speed * 0.5 / Engine.physics_ticks_per_second
+	var max_slide := 0.0
+	var segments := 0
+	var run := []
+	samples.append(Vector3(0, INF, 0))
+	for i in samples.size():
+		var p: Vector3 = samples[i]
+		var moved := Vector2(p.x - samples[i - 1].x, p.z - samples[i - 1].z).length() if i > 0 else 0.0
+		if p.y < lowest + 0.008 and moved < swing_speed:
+			run.append(p)
+			continue
+		if run.size() >= 3:
+			segments += 1
+			for q in run:
+				max_slide = maxf(max_slide, Vector2(q.x - run[0].x, q.z - run[0].z).length())
+		run = []
+	# Each planted left foot is one cycle = two steps, over two seconds.
+	return {"clip": clip, "speed": speed, "max_slide": max_slide, "segments": segments, "steps_per_s": segments}
 
 
 ## Walk forward, then sprint right; return sampled positions.

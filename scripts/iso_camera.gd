@@ -23,7 +23,7 @@ extends Camera3D
 
 @export_group("Framing")
 ## How many metres of world fit vertically on screen. Smaller = more zoomed in.
-@export var zoom: float = 9.0
+@export var zoom: float = 6.0
 @export var distance: float = 40.0
 @export var pixel_snap: bool = true
 

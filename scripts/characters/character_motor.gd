@@ -11,8 +11,8 @@ signal drowned
 signal visual_changed(visual: CharacterVisual)
 
 @export_group("Movement")
-@export var walk_speed: float = 4.0
-@export var sprint_speed: float = 7.0
+@export var walk_speed: float = 2.0
+@export var sprint_speed: float = 4.0
 @export var acceleration: float = 14.0
 @export var air_control: float = 0.4
 @export var turn_speed: float = 14.0
