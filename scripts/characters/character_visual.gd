@@ -17,6 +17,8 @@ const ATTACH_BACK := &"attach_back"      # backpacks, capes
 const ATTACH_BODY := &"attach_body"      # chest: badges, cult sigils
 const ATTACH_POINTS: Array[StringName] = [ATTACH_HEAD, ATTACH_NECK, ATTACH_FACE, ATTACH_HAND_L, ATTACH_HAND_R, ATTACH_BACK, ATTACH_BODY]
 
+## Blinks the eyes of any mesh with a "blink" shape, if the visual made one.
+var blinker: Blinker
 var _attachments: Dictionary = {}
 
 
@@ -62,6 +64,18 @@ func look_at_point(_world: Vector3) -> void:
 	pass
 
 
+## Blink now (if this visual has eyes that blink; see Blinker).
+func blink() -> void:
+	if blinker:
+		blinker.blink()
+
+
+## Screw the eyes shut for `seconds` (a sneeze), then open them.
+func close_eyes(seconds: float) -> void:
+	if blinker:
+		blinker.close_eyes(seconds)
+
+
 ## Play a one-off action (e.g. "pray", "talk", an idle fidget), or a looped
 ## one until stopped, at `speed` x its natural rate.
 ## Returns false if unsupported.
@@ -101,6 +115,8 @@ func mount(point: StringName, scene: PackedScene) -> Node3D:
 	var part := scene.instantiate() as Node3D
 	part.set_meta(&"mounted_part", true)
 	at.add_child(part)
+	if blinker:
+		blinker.refresh()  # an animal head with its own "blink" shape blinks too
 	return part
 
 

@@ -1,0 +1,107 @@
+class_name Blinker
+extends Node
+## Blinks a character's eyes. Any mesh under the character (the parent node)
+## with a blend shape named "blink" (eyes shut; see assets/models/README.md)
+## is blinked, all together: the player's eyes, a villager's orb head, or an
+## animal head mounted later (call refresh() after mounting; mount() does).
+## Every few seconds a blink, now and then a double one; blink() blinks now
+## (the visual does on sudden head whips) and close_eyes() screws them shut
+## for a while (a sneeze).
+
+const SHAPE := &"blink"
+
+## Seconds between blinks (picked at random in this range), and the chance a
+## blink comes as a quick double.
+@export var every := Vector2(2.5, 6.0)
+@export_range(0.0, 1.0) var double_chance := 0.2
+## Seconds to shut, stay shut and open again (opening is the slower part).
+@export var close_time := 0.06
+@export var hold_time := 0.05
+@export var open_time := 0.12
+
+## How shut the eyes are now (0 open .. 1 shut).
+var amount := 0.0
+## Blinks so far (for tests).
+var count := 0
+
+var _meshes: Array = []  # [MeshInstance3D, blend shape index]
+var _wait := 0.0
+var _t := -1.0  # time into the current blink, or < 0 between blinks
+var _hold := 0.0  # extra time to stay shut (close_eyes)
+var _again := false
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_wait = _rng.randf_range(every.x, every.y)
+	refresh.call_deferred()
+
+
+## Find the blinkable meshes again (after a head or part is mounted).
+func refresh() -> void:
+	_meshes.clear()
+	var root := get_parent()
+	if root == null:
+		return
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null:
+			continue
+		var idx := mesh.find_blend_shape_by_name(SHAPE)
+		if idx >= 0:
+			_meshes.append([mesh, idx])
+
+
+## True if the character has anything to blink.
+func can_blink() -> bool:
+	return not _meshes.is_empty()
+
+
+## Blink now (unless already mid-blink).
+func blink() -> void:
+	if _t < 0.0:
+		_t = 0.0
+		count += 1
+
+
+## Shut the eyes now and keep them shut for `seconds`, then open.
+func close_eyes(seconds: float) -> void:
+	if _t < 0.0 or _t > close_time:
+		_t = 0.0 if _t < 0.0 else minf(_t, close_time)
+		if _t == 0.0:
+			count += 1
+	_hold = maxf(_hold, seconds)
+
+
+func _process(delta: float) -> void:
+	if _t < 0.0:
+		_wait -= delta
+		if _wait <= 0.0:
+			blink()
+			_again = _rng.randf() < double_chance
+			_wait = _rng.randf_range(every.x, every.y)
+	if _t >= 0.0:
+		_t += delta
+		var shut_until := close_time + hold_time + _hold
+		if _t < close_time:
+			amount = smoothstep(0.0, 1.0, _t / close_time)
+		elif _t < shut_until:
+			amount = 1.0
+		elif _t < shut_until + open_time:
+			amount = 1.0 - smoothstep(0.0, 1.0, (_t - shut_until) / open_time)
+		else:
+			amount = 0.0
+			_t = -1.0
+			_hold = 0.0
+			if _again:  # a quick second blink
+				_again = false
+				_t = 0.0
+				count += 1
+	_apply()
+
+
+func _apply() -> void:
+	for entry in _meshes:
+		var mesh: MeshInstance3D = entry[0]
+		if is_instance_valid(mesh):
+			mesh.set_blend_shape_value(entry[1], amount)

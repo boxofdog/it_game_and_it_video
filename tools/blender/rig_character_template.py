@@ -11,7 +11,7 @@ Re-running overwrites hand edits made to the rigged file. Needs Blender 5.x
   python rig_character_template.py -- <source.blend> <out.blend> <out.glb>
 The rigged model is decimated to a low-poly copy (LOW_POLY) for the game's
 faceted toon look; the source keeps full detail."""
-import bpy, sys, math
+import bpy, bmesh, sys, math
 from mathutils import Vector, Quaternion, Matrix
 
 SRC, OUT_BLEND, OUT_GLB = sys.argv[sys.argv.index("--") + 1:]
@@ -74,14 +74,6 @@ for v in me.vertices:
     c.x += sx * BUM * 0.2 * bum * back
 me.update()
 
-# Low-poly: the game's toon look lights each triangle flat (owner's choice),
-# so keep few, big facets. Normals stay smooth for the outline pass.
-LOW_POLY = 0.08
-lowpoly = body.modifiers.new("Low poly", 'DECIMATE')
-lowpoly.ratio = LOW_POLY
-bpy.ops.object.modifier_apply(modifier="Low poly")
-print("scale %.4f, verts %d, faces %d" % (S, len(me.vertices), len(me.polygons)))
-
 # --- joints (metres; the character faces -Y) ---------------------------------------
 # Measured on the source mesh: the head is a ball on a body with no neck; the
 # legs part below the crotch; short arms curve out and down to ball fists.
@@ -105,6 +97,20 @@ SHIN_LEN = KNEE.z - ANKLE
 # about the same middle (0.37 m) the old single hinge used.
 SPINE = (("lower_back", 0.27), ("midsection", 0.37), ("chest", 0.47))
 SPINE_SPLIT = {"lower_back": 0.3, "midsection": 0.4, "chest": 0.3}
+ARM_BLEND = 0.08  # how far (as a fraction of the arm) each arm joint blends either side
+# The arms are limbs, not props: rubber-hose noodles that keep their thickness
+# however they bend. The elbow bend ("forearm" in clips) is shared down a short
+# chain so it curves along the arm instead of kinking in one place.
+FOREARM = ("forearm", "forearm_mid", "forearm_end")
+FOREARM_SPLIT = {"forearm": 0.34, "forearm_mid": 0.33, "forearm_end": 0.33}
+ELBOW_MAX = 110.0  # the most a clip may bend an elbow (degrees, over the whole chain)
+ELBOW_SEEN = [0.0, 0]  # largest bend asked for, and how many keys were capped
+def arm_points(m):
+    """Shoulder, elbow, the forearm chain's joints and the wrist (one side)."""
+    pts = [SHOULDER * m, ELBOW * m]
+    for k in (1, 2):
+        pts.append((ELBOW + (WRIST - ELBOW) * (k / 3)) * m)
+    return pts + [WRIST * m]
 
 def smooth01(t):
     t = max(0.0, min(1.0, t))
@@ -115,6 +121,46 @@ def seg_dist(p, a, b):
     ab = b - a
     s = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
     return (p - (a + ab * s)).length, s
+
+def arm_dist(co):
+    """Distance to the nearer arm's bone line, and how far along it (0 at the
+    shoulder, 1 at the wrist)."""
+    sx = 1 if co.x >= 0 else -1
+    pts = arm_points(Vector((sx, 1, 1)))
+    lens = [(pts[k + 1] - pts[k]).length for k in range(len(pts) - 1)]
+    best, along, run = 9.0, 0.0, 0.0
+    for k, ln in enumerate(lens):
+        d, t = seg_dist(co, pts[k], pts[k + 1])
+        if d < best:
+            best, along = d, (run + t * ln) / sum(lens)
+        run += ln
+    return best, along
+
+# Keep a full-detail copy of the head ball and eyes (before decimating) for
+# the villager skull: a file to sculpt animal heads on (saved at the end).
+skull_me = me.copy()
+skull_me.name = "Head"
+skull_me.use_fake_user = True
+
+# Low-poly: the game's toon look lights each triangle flat (owner's choice),
+# so keep few, big facets. Normals stay smooth for the outline pass. The arms
+# are decimated on their own, more gently (ARM_POLY), so they keep enough
+# rings to bend with; everything else is decimated exactly as before.
+LOW_POLY = 0.1  # (with the arms done separately this lands on the same head, eyes and body facets as 0.08 overall did)
+ARM_POLY = 0.3
+def on_arm(co):
+    d, _ = arm_dist(co)
+    return d < 0.07 and abs(co.x) > 0.15 and co.z > 0.25
+bpy.ops.object.mode_set(mode='EDIT')
+for ratio, want in ((LOW_POLY, False), (ARM_POLY, True)):
+    bm = bmesh.from_edit_mesh(me)
+    for f in bm.faces:
+        f.select = all(on_arm(v.co) for v in f.verts) == want
+    bmesh.update_edit_mesh(me)
+    bpy.ops.mesh.decimate(ratio=ratio)
+bpy.ops.mesh.select_all(action='DESELECT')
+bpy.ops.object.mode_set(mode='OBJECT')
+print("scale %.4f, verts %d, faces %d" % (S, len(me.vertices), len(me.polygons)))
 
 # --- skin weights by position ------------------------------------------------------
 head_mat = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Head")]
@@ -156,17 +202,27 @@ def weights(i, co):
     # One piece each: the bum rides its bone whole, not the thighs.
     mix({"belly": 1.0}, 0.85 * dome(co.x, co.z, BELLY_C, BELLY_W * 1.1, BELLY_H * 1.1) * smooth01((-co.y - 0.01) / 0.05))
     mix({"bum": 1.0}, 0.95 * dome(co.x, co.z, BUM_C, BUM_W * 1.1, BUM_H * 1.15) * smooth01((co.y - 0.0) / 0.04))
-    # Arms: near the curve shoulder -> elbow -> wrist, outside the body; the
-    # elbow bend is spread along the arm.
-    d1, s1 = seg_dist(co, SHOULDER * m, ELBOW * m)
-    d2, s2 = seg_dist(co, ELBOW * m, WRIST * m)
-    len1, len2 = (ELBOW - SHOULDER).length, (WRIST - ELBOW).length
-    along = (s1 * len1 if d1 < d2 else len1 + s2 * len2) / (len1 + len2)
+    # Arms: near the bone line shoulder -> elbow -> forearm chain -> wrist,
+    # outside the body. Each joint blends over a short stretch either side, so
+    # every segment keeps its thickness and the arm curves through the chain.
+    d, along = arm_dist(co)
     out = smooth01((abs(co.x) - 0.12) / 0.07)
-    arm_f = (1 - smooth01((min(d1, d2) - 0.05) / 0.04)) * out
+    arm_f = (1 - smooth01((d - 0.05) / 0.04)) * out
     if arm_f > 0:
-        k = smooth01((along - 0.25) / 0.5)
-        mix({f"upper_arm.{side}": 1 - k, f"forearm.{side}": k}, arm_f)
+        pts = arm_points(m)
+        lens = [(pts[k + 1] - pts[k]).length for k in range(len(pts) - 1)]
+        names = [f"upper_arm.{side}"] + [f"{b}.{side}" for b in FOREARM]
+        joints, run = [], 0.0
+        for ln in lens[:-1]:
+            run += ln
+            joints.append(run / sum(lens))  # elbow, mid, end (fractions along)
+        aw = {names[0]: 1.0}
+        for k, j in enumerate(joints):
+            f = smooth01((along - j + ARM_BLEND) / (2 * ARM_BLEND))
+            for key in aw:
+                aw[key] *= 1 - f
+            aw[names[k + 1]] = f
+        mix(aw, arm_f)
     hand_f = 1 - smooth01(((co - FIST * m).length - FIST_R) / 0.03)
     if hand_f > 0:
         mix({f"hand.{side}": 1.0}, hand_f)
@@ -204,8 +260,10 @@ bone("bum", (0, 0.04, 0.16), (0, 0.04, 0.24), "hips")
 for side, sx in (("L", 1), ("R", -1)):
     m = Vector((sx, 1, 1))
     bone(f"upper_arm.{side}", SHOULDER * m, ELBOW * m, "chest")
-    bone(f"forearm.{side}", ELBOW * m, WRIST * m, f"upper_arm.{side}", True)
-    bone(f"hand.{side}", WRIST * m, (FIST + (FIST - WRIST)) * m, f"forearm.{side}", True)
+    pts = arm_points(m)
+    for k, b in enumerate(FOREARM):
+        bone(f"{b}.{side}", pts[k + 1], pts[k + 2], f"{FOREARM[k - 1] if k else 'upper_arm'}.{side}", True)
+    bone(f"hand.{side}", WRIST * m, (FIST + (FIST - WRIST)) * m, f"{FOREARM[-1]}.{side}", True)
     bone(f"thigh.{side}", HIP * m, KNEE * m, "hips")
     bone(f"shin.{side}", KNEE * m, (sx * HIP.x, HIP.y, ANKLE), f"thigh.{side}", True)
     bone(f"foot.{side}", (sx * HIP.x, HIP.y, ANKLE), (sx * HIP.x, HIP.y - 0.03, 0.0), f"shin.{side}", True)
@@ -233,11 +291,47 @@ for _ in range(6):
         nxt.append(acc)
     w = nxt
 for i, wi in enumerate(w):
+    top = sorted(wi.items(), key=lambda kv: -kv[1])[:4]  # glTF (and the game) skin with 4 bones a vertex
+    total = sum(v for _, v in top) or 1.0
+    wi = {k: v / total for k, v in top}
     for bname, value in wi.items():
         if value > 1e-4:
             body.vertex_groups[bname].add([i], value, 'REPLACE')
 body.parent = rig
 body.modifiers.new("Armature", 'ARMATURE').object = rig
+
+# --- blinking -----------------------------------------------------------------------
+# A shape key named "blink" (eyes shut) on any mesh is blinked by the game
+# (GlbCharacterVisual), so animal heads only need their own "blink" key. Here
+# each eye pill squashes down to a slit a little below its middle, staying on
+# the head ball (each vertex keeps its distance from the ball's centre).
+BLINK_SLIT = 0.08  # how much of the pill's height is left when shut
+BLINK_DROP = 0.2   # where the slit sits, as a fraction of the half-height below the middle
+body.shape_key_add(name="Basis", from_mix=False)
+blink = body.shape_key_add(name="blink", from_mix=False)
+islands, todo = [], set(eye_verts)
+while todo:  # each pill is its own island of the eye mesh
+    stack, isl = [todo.pop()], set()
+    while stack:
+        i = stack.pop()
+        isl.add(i)
+        for j in nbrs[i]:
+            if j in todo:
+                todo.discard(j)
+                stack.append(j)
+    islands.append(isl)
+ball = Vector((0, 0, EYES_C))
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    n = (c - ball).normalized()
+    up = (Vector((0, 0, 1)) - n * n.z).normalized()  # the pill's own up, along the ball
+    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
+    for i in isl:
+        v = me.vertices[i].co
+        u = (v - c).dot(up)
+        shut = v - up * u + up * (u * BLINK_SLIT - BLINK_DROP * half)
+        blink.data[i].co = ball + (shut - ball).normalized() * (v - ball).length
+print("blink: %d eye pills" % len(islands))
 
 # --- priest's collar (owner request) -------------------------------------------------
 # He has no neck, so the collar is a small stiff ring tucked up under the head
@@ -317,6 +411,13 @@ def pose(frame, rots, offsets, stretch=None):
         # "chest" means the whole back: shared down the spine (same rest
         # direction, so the shares add back up to the whole turn).
         shares = SPINE_SPLIT.items() if name == "chest" else ((name, 1.0),)
+        if name.startswith("forearm."):  # the elbow bend, shared down the forearm chain
+            shares = [(b + name[7:], f) for b, f in FOREARM_SPLIT.items()]
+            bend = math.degrees(q.angle)
+            ELBOW_SEEN[0] = max(ELBOW_SEEN[0], bend)
+            if bend > ELBOW_MAX:  # a noodle curls; it never kinks back on itself
+                q = Quaternion(q.axis, math.radians(ELBOW_MAX))
+                ELBOW_SEEN[1] += 1
         for bname, f in shares:
             pb = rig.pose.bones[bname]
             rest = pb.bone.matrix_local.to_3x3()
@@ -1003,3 +1104,83 @@ bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format='GLB', use_selection=T
                           export_apply=True, export_animations=True, export_animation_mode='ACTIONS',
                           export_skins=True, export_def_bones=False, export_force_sampling=True)
 print("exported", OUT_GLB, [a.name for a in bpy.data.actions])
+
+# --- villager template (owner request) -------------------------------------------------
+# The same body, rig and clips with a plain orb head: blank and uncoloured,
+# keeping the eyes (and their blink), no collar. The head ball and eyes are
+# their own "Head" object (skinned to the head and eyes bones), ready to swap
+# for an animal head. Saved beside this model: ../villager_template/.
+import os
+VILLAGER_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(OUT_GLB))), "villager_template")
+VILLAGER_SKIN = (0.82, 0.8, 0.77, 1)   # plain, uncoloured clay
+VILLAGER_EYES = (0.04, 0.035, 0.04, 1)  # dark eyes, to read on the plain head
+os.makedirs(VILLAGER_DIR, exist_ok=True)
+bpy.data.objects.remove(collar)
+def plain(mat, color):
+    mat.diffuse_color = color
+    if mat.use_nodes and "Principled BSDF" in mat.node_tree.nodes:
+        bsdf = mat.node_tree.nodes["Principled BSDF"]
+        for link in list(bsdf.inputs["Base Color"].links):
+            mat.node_tree.links.remove(link)
+        bsdf.inputs["Base Color"].default_value = color
+for mat in me.materials:
+    plain(mat, VILLAGER_EYES if mat.name.startswith("Char_Eyes") else VILLAGER_SKIN)
+bpy.ops.object.select_all(action='DESELECT')
+bpy.context.view_layer.objects.active = body
+body.select_set(True)
+bpy.ops.object.mode_set(mode='EDIT')
+bm = bmesh.from_edit_mesh(me)
+for f in bm.faces:
+    f.select = f.material_index in head_mat + eye_mat
+bmesh.update_edit_mesh(me)
+bpy.ops.mesh.separate(type='SELECTED')
+bpy.ops.object.mode_set(mode='OBJECT')
+head_obj = [o for o in bpy.context.selected_objects if o is not body][0]
+head_obj.name = head_obj.data.name = "Head"
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(VILLAGER_DIR, "villager_template.blend"))
+bpy.ops.object.select_all(action='DESELECT')
+for o in (body, head_obj, rig, face, back):
+    o.select_set(True)
+bpy.context.view_layer.objects.active = rig
+VILLAGER_GLB = os.path.join(VILLAGER_DIR, "villager_template.glb")
+bpy.ops.export_scene.gltf(filepath=VILLAGER_GLB, export_format='GLB', use_selection=True, export_yup=True,
+                          export_apply=True, export_animations=True, export_animation_mode='ACTIONS',
+                          export_skins=True, export_def_bones=False, export_force_sampling=True)
+print("exported", VILLAGER_GLB)
+
+# --- villager skull (owner request) ------------------------------------------------------
+# villager_skull.blend: the full-detail orb head and eye pills alone, to sculpt
+# an animal head on, with the plain villager body beside it as a locked
+# reference. Its origin is the neck (where heads mount); it sits where it
+# sits on the body. Hand it back and the rig script's head step does the rest.
+SKULL_BLEND = os.path.join(VILLAGER_DIR, "villager_skull.blend")
+ref_me = body.data.copy()
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
+for c in list(bpy.data.collections):
+    bpy.data.collections.remove(c)
+for a in list(bpy.data.actions):
+    bpy.data.actions.remove(a)
+bm = bmesh.new()
+bm.from_mesh(skull_me)
+keep_mats = set(head_mat + eye_mat)
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in keep_mats], context='FACES')
+bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, -HEAD_BOTTOM))
+bm.to_mesh(skull_me)
+bm.free()
+skull_me.use_fake_user = False
+skull_me.materials[eye_mat[0]].name = "Char_Eyes"
+skull = bpy.data.objects.new("Head", skull_me)
+skull.location = (0, 0, HEAD_BOTTOM)
+scene.collection.objects.link(skull)
+ref_coll = bpy.data.collections.new("Reference (locked)")
+scene.collection.children.link(ref_coll)
+ref = bpy.data.objects.new("Body_reference", ref_me)
+ref_coll.objects.link(ref)
+ref.hide_select = True
+ref_coll.hide_select = True
+bpy.context.view_layer.objects.active = skull
+skull.select_set(True)
+bpy.ops.wm.save_as_mainfile(filepath=SKULL_BLEND)
+print("skull: %d verts, %d faces -> %s" % (len(skull_me.vertices), len(skull_me.polygons), SKULL_BLEND))
+print("elbow: largest bend %.0f deg, %d keys capped at %.0f" % (ELBOW_SEEN[0], ELBOW_SEEN[1], ELBOW_MAX))

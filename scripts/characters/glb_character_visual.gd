@@ -30,6 +30,8 @@ extends CharacterVisual
 ## lag behind the body's moves, overshoot and settle. On slopes it
 ## leans into the climb with quicker, shorter steps and leans back going down;
 ## on stairs the model hops up (or drops down) onto each step.
+## Eyes with a "blink" shape blink every few seconds (see Blinker), and as the
+## head whips round (pivots, hairpins, a trip).
 
 const BONE_ATTACHMENTS := {
 	"head": ATTACH_NECK,
@@ -38,6 +40,8 @@ const BONE_ATTACHMENTS := {
 	"chest": ATTACH_BODY,
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
+## Motion events he blinks at.
+const BLINK_ON := [&"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip", &"shake_off"]
 const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
@@ -182,6 +186,9 @@ func _ready() -> void:
 	_add_bone_attachments()
 	if animation_player:
 		_measure_strides()
+	blinker = Blinker.new()
+	blinker.name = "Blinker"
+	add_child(blinker)
 	var skeletons := find_children("*", "Skeleton3D", true, false)
 	if follow_through and not skeletons.is_empty():
 		_follow = FollowThrough.new()
@@ -416,6 +423,8 @@ func look_at_point(world: Vector3) -> void:
 
 
 func motion_event(event: StringName, amount := 1.0) -> void:
+	if event in BLINK_ON:
+		blink()  # people blink as their head whips round
 	match event:
 		&"surge":
 			# The usual little recoil (a dip, rocking back), then tuck and drive.

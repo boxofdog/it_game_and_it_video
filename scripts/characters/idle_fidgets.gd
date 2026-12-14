@@ -18,6 +18,10 @@ const EVENTS := {
 	&"fidget_scratch": [[0.75, &"scratch_start"], [3.5, &"scratch_end"]],
 	&"fidget_sneeze": [[1.73, &"sneeze"]],
 }
+## Seconds into a clip at which his eyes screw shut, and for how long.
+const EYES_SHUT := {
+	&"fidget_sneeze": [1.6, 0.4],  # through the "choo"
+}
 
 enum State { STANDING, TURNING, WAVING }
 
@@ -125,6 +129,9 @@ func _tick_events(delta: float) -> void:
 	if visual == null or not visual.is_playing_action():
 		_end_events()
 		return
+	var shut: Array = EYES_SHUT.get(_clip, [])
+	if not shut.is_empty() and _clip_time < shut[0] and _clip_time + delta >= shut[0]:
+		visual.close_eyes(shut[1])
 	_clip_time += delta
 	var events: Array = EVENTS.get(_clip, [])
 	while _sent < events.size() and _clip_time >= events[_sent][0]:

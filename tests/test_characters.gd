@@ -8,6 +8,7 @@ const CRITTER := "res://scenes/characters/visuals/critter_placeholder.tscn"
 const RIG := "res://assets/models/test_rig/test_rig.glb"
 const TEMPLATE := "res://assets/models/character_template/character_template.glb"
 const HAT := "res://scenes/characters/parts/pointy_hat.tscn"
+const VILLAGER := "res://assets/models/villager_template/villager_template.glb"
 
 var failures := 0
 
@@ -697,6 +698,68 @@ func _initialize() -> void:
 		if not player.frozen:
 			break
 	check(not player.frozen and player.global_position.distance_to(start) < 1.0, "respawns at spawn and regains control")
+
+	print("Blinking (any mesh with a \"blink\" shape)")
+	own = player.set_visual(load(TEMPLATE)) as GlbCharacterVisual  # earlier checks swapped it out
+	for i in 5: await process_frame
+	var bl := own.blinker
+	check(bl != null and bl.can_blink(), "the template's eyes can blink")
+	var eye_mesh: MeshInstance3D = bl._meshes[0][0] if bl.can_blink() else null
+	var shut := [false, false]  # fully shut, and the mesh followed
+	var blinks0 := bl.count
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 7000:
+		await process_frame
+		shut[0] = shut[0] or bl.amount > 0.99
+		shut[1] = shut[1] or (eye_mesh != null and eye_mesh.get_blend_shape_value(bl._meshes[0][1]) > 0.99)
+	check(bl.count > blinks0 and shut[0] and shut[1], "he blinks on his own every few seconds (%d in 7 s, eyes fully shut)" % (bl.count - blinks0))
+	bl.close_eyes(0.4)
+	var held := [0, 0]  # frames shut within the hold, and after it
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 900:
+		await process_frame
+		var at := Time.get_ticks_msec() - t0
+		if at > 100 and at < 400: held[0] += 1 if bl.amount > 0.99 else -1000
+		if at > 750: held[1] += 1 if bl.amount < 0.01 else -1000
+	check(held[0] > 0 and held[1] > 0, "close_eyes holds them shut (a sneeze), then they open")
+
+	print("Villager template: the same body and clips, a plain orb head")
+	var vil := GlbCharacterVisual.wrap(load(VILLAGER).instantiate())
+	main.add_child(vil)
+	vil.global_position = spawn + Vector3(0, 0, 3)
+	for i in 5: await process_frame
+	var vclips := vil.clips.keys()
+	var pclips := own.clips.keys()
+	vclips.sort()
+	pclips.sort()
+	check(vclips == pclips, "every one of the player's %d clips" % pclips.size())
+	var vskel: Skeleton3D = vil.find_children("*", "Skeleton3D", true, false)[0]
+	var pskel: Skeleton3D = own.find_children("*", "Skeleton3D", true, false)[0]
+	var same_bones := vskel.get_bone_count() == pskel.get_bone_count()
+	for b in pskel.get_bone_count():
+		same_bones = same_bones and vskel.find_bone(pskel.get_bone_name(b)) == b
+	check(same_bones, "the same rig (%d bones, eyes and forearm chain included)" % vskel.get_bone_count())
+	var vmeshes := vil.find_children("*", "MeshInstance3D", true, false).map(func(m): return String(m.name))
+	check("Head" in vmeshes and "Body" in vmeshes and not "Collar" in vmeshes, "a separate Head (to swap for an animal head) and no collar: %s" % [vmeshes])
+	var head_mesh: MeshInstance3D = vil.find_child("Head", true, false)
+	check(head_mesh != null and head_mesh.find_blend_shape_by_name(&"blink") >= 0 and vil.blinker.can_blink(), "its eyes blink")
+	check(vil.natural_speed.has(&"walk") and absf(vil.natural_speed[&"walk"] - own.natural_speed[&"walk"]) < 0.01, "walks with the same stride (%.2f m/s)" % vil.natural_speed.get(&"walk", 0.0))
+	# An animal head with its own "blink" shape blinks once mounted.
+	var animal := Node3D.new()
+	var animal_eyes := MeshInstance3D.new()
+	animal_eyes.mesh = head_mesh.mesh
+	animal.add_child(animal_eyes)
+	animal_eyes.owner = animal
+	var packed := PackedScene.new()
+	packed.pack(animal)
+	var before := vil.blinker._meshes.size()
+	var mounted := vil.mount(CharacterVisual.ATTACH_NECK, packed)
+	check(mounted != null and vil.blinker._meshes.size() == before + 1, "a mounted head with a blink shape blinks along")
+	var vb0 := vil.blinker.count
+	vil.motion_event(&"pivot_left")
+	check(vil.blinker.count == vb0 + 1, "blinks as his head whips round (a pivot)")
+	vil.queue_free()
+	animal.free()
 
 	print("FAILED: %d" % failures if failures else "ALL PASSED")
 	quit(1 if failures else 0)
