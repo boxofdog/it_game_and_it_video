@@ -391,10 +391,10 @@ for f in range(STOP_FRAMES + 1):
 
 # Pivot: turning round out of a skid on one peg. The inside foot steps under
 # his middle (the turning axis) so it stays planted while the game spins him;
-# the body hangs off it, crouched and tipped into the turn, the free leg tucks
-# up and swings round, arms fling out and the head whips round first.
+# the body hangs off it, crouched and leaning away from it, the free leg kicks
+# out to the side as a counterweight, arms fling out and the head whips round first.
 # pivot_l turns left (planted on the left peg); pivot_r mirrors it.
-PIVOT_FRAMES = 7
+PIVOT_FRAMES = 9  # 0.3 s, matching the motor's pivot_time
 for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
     new_action(clip, PIVOT_FRAMES)
     plant, free = ("L", "R") if s > 0 else ("R", "L")
@@ -402,9 +402,10 @@ for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
         t = f / PIVOT_FRAMES
         e = smooth01(t)
         crouch = math.sin(math.pi * min(1.0, t * 1.4))
-        roll = s * (10 - 4 * e)  # free side hiked up, body leaning in
+        kick = math.sin(math.pi * min(1.0, t * 1.25))
+        roll = -s * 20 * kick  # tipped away from the planted peg
         pelvis = Quaternion(Z, math.radians(s * 12 * (1 - e))) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(8 * crouch))
-        shift = Vector((-s * 0.5 * HIP.x, 0.0, -0.035 * crouch - 0.01))
+        shift = Vector((-s * (0.5 + 0.8 * kick) * HIP.x, 0.0, -0.035 * crouch - 0.01))
         rots = {
             "hips": pelvis,
             "chest": [(X, 4 * crouch), (Y, -0.6 * roll), (Z, s * 14 * (1 - e))],
@@ -417,7 +418,7 @@ for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
             rots[f"hand.{side}"] = [(X, -8 * fling)]
         legs(rots, pelvis, shift, {
             plant: (0.0, 0.0, 0.0, -s * HIP.x),
-            free: (lerp(0.07, -0.06, e), 0.07 * math.sin(math.pi * t) + 0.01, 15 * math.sin(math.pi * t), -s * 0.02),
+            free: (lerp(0.04, -0.03, e), 0.12 * kick + 0.01, 30 * kick, -s * 0.19 * kick),
         })
         pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * crouch})
 

@@ -25,7 +25,7 @@ signal visual_changed(visual: CharacterVisual)
 ## How hard a skid brakes (like acceleration; lower slides further).
 @export var skid_friction: float = 10.0
 ## How long (seconds) turning round on one peg takes after a skid.
-@export var pivot_time: float = 0.24
+@export var pivot_time: float = 0.3
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
