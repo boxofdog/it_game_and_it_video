@@ -32,12 +32,22 @@ uniform bool occlusion_fade = false;
 uniform float occlusion_radius = 1.8;
 
 varying vec3 world_pos;
+// How far round the globe this point was bent, and about which axis: used to
+// light it as if the world were flat (the bend is a look, not a lighting change).
+varying float bend;
+varying vec3 bend_axis;
+// Shadows fade out where the bend gets steep: the sun doesn't bend with the
+// world, so steeply bent ground would shade itself in bands that follow you.
+uniform float shadow_fade_start = 0.2;
+uniform float shadow_fade_end = 0.35;
 
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 	float theta;
 	vec3 right;
 	VERTEX = curve_point(VERTEX, theta, right);
+	bend = theta;
+	bend_axis = right;
 	NORMAL = rotate_about(NORMAL, right, -theta);
 	TANGENT = rotate_about(TANGENT, right, -theta);
 	BINORMAL = rotate_about(BINORMAL, right, -theta);
@@ -61,17 +71,20 @@ void fragment() {
 	EMISSION = emission * emission_energy;
 	// Low-poly toon look: each triangle lit flat...
 	vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	NORMAL = dot(facet, VIEW) < 0.0 ? -facet : facet;
+	facet = dot(facet, VIEW) < 0.0 ? -facet : facet;
+	// ...as if the world were flat: undo the bend's tilt (view space).
+	NORMAL = rotate_about(facet, normalize(mat3(VIEW_MATRIX) * bend_axis), bend);
 }
 
 // ...in three hard bands (shadows included), with a hard-edged glint on
 // shiny things like water.
 void light() {
-	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION;
+	float shadow = mix(ATTENUATION, 1.0, smoothstep(shadow_fade_start, shadow_fade_end, abs(bend)));
+	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * shadow;
 	d = d > 0.55 ? 1.0 : (d > 0.12 ? 0.55 : 0.15);
 	DIFFUSE_LIGHT += d * LIGHT_COLOR / PI;
 	if (ROUGHNESS < 0.4) {
 		float glint = pow(clamp(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0, 1.0), 2.0 / max(ROUGHNESS * ROUGHNESS, 0.002));
-		SPECULAR_LIGHT += step(0.5, glint * ATTENUATION) * LIGHT_COLOR * SPECULAR_AMOUNT * 0.5;
+		SPECULAR_LIGHT += step(0.5, glint * shadow) * LIGHT_COLOR * SPECULAR_AMOUNT * 0.5;
 	}
 }

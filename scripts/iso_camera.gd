@@ -87,13 +87,15 @@ func _update_transform() -> void:
 		cam_pos = b * snapped_local
 
 	global_transform = Transform3D(b, cam_pos)
-	_update_world_curve(b)
+	# Bend the world about the snapped focus, so it only changes when the
+	# camera steps a whole pixel (a smoothly moving bend makes edges crawl).
+	_update_world_curve(b, cam_pos - b.z * distance)
 
 
-func _update_world_curve(b: Basis) -> void:
+func _update_world_curve(b: Basis, origin: Vector3) -> void:
 	var forward := -b.z
 	forward.y = 0.0
-	RenderingServer.global_shader_parameter_set("curve_origin", _focus)
+	RenderingServer.global_shader_parameter_set("curve_origin", origin)
 	RenderingServer.global_shader_parameter_set("curve_forward", forward.normalized())
 	RenderingServer.global_shader_parameter_set("curve_radius", world_curve_radius if world_curve_enabled else 0.0)
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)

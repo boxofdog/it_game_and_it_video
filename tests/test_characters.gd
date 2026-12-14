@@ -26,6 +26,7 @@ func _initialize() -> void:
 
 	print("Player uses the owner's character template")
 	var own := player.visual as GlbCharacterVisual
+	own.pixel_snap = false  # measure the animation itself, not its pixel-grid drawing
 	check(own != null and own.get_child(0).scene_file_path == TEMPLATE, "player.tscn loads character_template.glb")
 	check(own.has_clip(&"idle") and own.has_clip(&"walk") and own.has_clip(&"run"), "template has idle/walk/run: %s" % [own.clips.keys()])
 	var missing_points := CharacterVisual.ATTACH_POINTS.filter(func(p): return own.get_attachment(p) == null)
@@ -186,10 +187,9 @@ func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array, 
 	for i in 120:
 		await physics_frame
 		await process_frame
-		# Where the foot is drawn: the body at its interpolated (drawn) place,
-		# posed by the animation as of this frame.
-		var drawn := player.get_global_transform_interpolated() * player.global_transform.affine_inverse()
-		samples.append(drawn * skeleton.global_transform * skeleton.get_bone_global_pose(foot).origin)
+		# Where the foot is drawn: the visual places the model at the body's
+		# interpolated (drawn) place each frame, posed as of this frame.
+		samples.append(skeleton.global_transform * skeleton.get_bone_global_pose(foot).origin)
 		speed = Vector2(player.velocity.x, player.velocity.z).length()
 	var clip := String(v.current)
 	for a in actions: Input.action_release(a)

@@ -55,6 +55,9 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 @export_group("")
 ## Letting go above this speed (m/s) is a hard stop: plays `stop`.
 @export var hard_stop_speed: float = 2.5
+## Draw the model on the low-res pixel grid (orthographic cameras), so it
+## moves in whole pixels like the camera does instead of shimmering.
+@export var pixel_snap: bool = true
 
 var animation_player: AnimationPlayer
 ## Maps our names (idle, walk, run, or any action) to the clip's real name.
@@ -71,6 +74,8 @@ var _stretch := 0.0
 var _stretch_vel := 0.0
 var _lean := 0.0
 var _lean_vel := 0.0
+var _model: Node3D
+var _model_local: Transform3D
 
 
 ## Wrap an instantiated .glb scene.
@@ -85,6 +90,11 @@ func _ready() -> void:
 	for child in get_children():
 		if child is Node3D:
 			child.rotation.y += deg_to_rad(facing_offset_degrees)
+			if _model == null:
+				_model = child
+				_model_local = child.transform
+				# Placed by _process every frame (see pixel_snap).
+				child.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var players := find_children("*", "AnimationPlayer", true, false)
 	rotation_order = EULER_ORDER_YXZ  # lean is applied after facing
 	animation_player = players.front() if not players.is_empty() else null
@@ -97,6 +107,20 @@ func _ready() -> void:
 	_add_bone_attachments()
 	if animation_player:
 		_measure_strides()
+
+
+func _process(_delta: float) -> void:
+	if _model == null:
+		return
+	var drawn := get_global_transform_interpolated() * _model_local
+	var cam := get_viewport().get_camera_3d()
+	var view_height := get_viewport().get_visible_rect().size.y
+	if pixel_snap and cam and cam.projection == Camera3D.PROJECTION_ORTHOGONAL and view_height > 0.0:
+		var texel := cam.size / view_height
+		var b := cam.global_basis
+		var local := b.inverse() * drawn.origin
+		drawn.origin = b * Vector3(snappedf(local.x, texel), snappedf(local.y, texel), local.z)
+	_model.global_transform = drawn
 
 
 func _index_clips() -> void:
