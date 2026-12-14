@@ -401,16 +401,22 @@ func _initialize() -> void:
 	check(body_mat != null and body_mat.shader == VoidHead.HEAD_SHADER, "his body is the void too")
 	var coat: MeshInstance3D = player.visual.find_child("Coat", true, false)
 	check(coat != null, "he wears his coat (placeholder)")
-	var purple := 0
-	var outlined := 0
-	for mi: MeshInstance3D in [body_mesh, coat, player.visual.find_child("Collar", true, false)]:
+	var outline_of := func(mi: MeshInstance3D, i: int):
+		var m := mi.get_surface_override_material(i)
+		if m == null or not m.next_pass is ShaderMaterial:
+			return null
+		var c = (m.next_pass as ShaderMaterial).get_shader_parameter("color")
+		return c if c != null else &"default"  # the shader's own dark outline
+	var is_purple := func(c) -> bool: return typeof(c) == TYPE_COLOR and c == void_head.outline_color
+	var void_purple: bool = is_purple.call(outline_of.call(body_mesh, void_head.head_surface)) \
+			and is_purple.call(outline_of.call(body_mesh, void_head.body_surface))
+	check(void_purple, "the void (head and body) is outlined in purple")
+	var clothes_dark := true
+	for mi: MeshInstance3D in [coat, player.visual.find_child("Collar", true, false)]:
 		for i in mi.mesh.get_surface_count():
-			var m := mi.get_surface_override_material(i)
-			if m and m.next_pass is ShaderMaterial:
-				outlined += 1
-				if (m.next_pass as ShaderMaterial).get_shader_parameter("color") == void_head.outline_color:
-					purple += 1
-	check(outlined >= 5 and purple == outlined, "every outline on him is purple (%d of %d)" % [purple, outlined])
+			var c = outline_of.call(mi, i)
+			clothes_dark = clothes_dark and c != null and (typeof(c) != TYPE_COLOR or c != void_head.outline_color)
+	check(clothes_dark, "his clothes (coat, collar) keep the dark outline")
 	var coat_skin := coat.get_parent() is Skeleton3D and coat.skin != null if coat else false
 	check(coat_skin, "the coat is skinned to his rig, so it moves with every clip")
 	var swept := {}
