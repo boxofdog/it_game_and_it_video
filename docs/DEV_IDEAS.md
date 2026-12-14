@@ -7,11 +7,33 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 - PNW villagers: elk, beavers, raccoons.
 - Anthropomorphic fish with fishbowl heads; horrified if shown a fish the player caught.
 - Fishing and showing caught fish to villagers (specifics TBD).
-- Character emotes and expressive animations for social interactions.
 - Praise as a distinct positive interaction; details TBD under the broader social systems.
 
+## Villager depth and agency
+- Extensive authored reactions to player actions, environmental changes, personal preferences and significant events.
+- Villagers can become angry, hold grudges, confront the player and voluntarily leave the village.
+- Preserve both deliberately authored humor and accidental comedy arising from interacting systems.
 - Villager-initiated grievances and requests: a villager dislikes a newly placed bridge's appearance or distance from home, leads the player to a preferred site, and specifies a bridge type. Refuse and disappoint them, or agree to a remembered commitment with a possible deadline and anger if broken.
 - Player-written letters/notes: recipients recognize insults (e.g. "fuck you") as insults rather than thanking the sender; reactions reflect the message and villager state. Detection method TBD.
+
+## Interpersonal conflict and mediation
+- Authored character compatibility alongside dynamically evolving relationships.
+- Disputes arise from incompatible personalities, personal preferences, religious devotion and village conditions.
+- Players can intervene in disputes through mediation, favoritism, coercion, separation or deliberate inaction.
+- Resolutions have consequences for both participants and other villagers who care about them.
+- Example: a zealous elk resents an insufficiently devoted otter. Zombifying the otter satisfies the elk, who thanks the player for resolving the dispute.
+
+## Villager collectibility
+- Multiple distinct villagers per species, with individual appearances, personalities, preferences, schedules and dialogue.
+- Players can pursue specific villagers or curate their village around species, personalities, aesthetics or social compatibility.
+- Finding and attracting desired villagers should be meaningful.
+- Sufficient individual specificity to encourage community-made character guides, compatibility charts and preference databases.
+
+## Character expressiveness
+- Character emotes and expressive animations for social interactions.
+- Discoverable, nonessential character behaviors that reward experimentation.
+- Reusable animations with personality-dependent variations.
+- Prioritize small authored interactions and reactions that make characters feel alive, even when they serve no progression-related purpose.
 
 ## Patron interference
 - Patrons actively obstruct benevolent play: demand that a follower be zombified; if the player refuses, the patron may drag a villager into its lair at night in a cutscene and forcibly zombify them.
