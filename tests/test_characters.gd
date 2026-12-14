@@ -44,6 +44,42 @@ func _initialize() -> void:
 		check(result.clip == gait[0], "%s plays at full %s speed (%.2f m/s)" % [result.clip, gait[0], result.speed])
 		check(result.segments >= 3 and result.max_slide < 0.02, "%s: planted foot slides at most %.1f cm over %d steps (%.1f steps/s)" % [gait[0], result.max_slide * 100, result.segments, result.steps_per_s])
 	player.teleport(spawn)
+	for i in 30: await physics_frame
+
+	print("Transitions: start-off, hard stop, skid and turnaround")
+	var dips := [false, false]  # squashed, then stretched
+	Input.action_press("sprint")
+	Input.action_press("move_left")
+	for i in 40:
+		await physics_frame
+		dips[0] = dips[0] or own.scale.y < 0.985
+		dips[1] = dips[1] or (dips[0] and own.scale.y > 1.015)
+	check(dips[0] and dips[1], "setting off dips, then stretches")
+	Input.action_release("move_left")
+	await physics_frame
+	await physics_frame
+	check(own.transition == &"stop" and own.current == &"stop", "letting go of a sprint plays the hard stop")
+	for i in 60: await physics_frame
+	check(own.current == &"idle" and absf(own.scale.y - 1.0) < 0.01, "the hard stop settles to idle, back to shape (%.3f)" % own.scale.y)
+	Input.action_press("move_left")
+	for i in 40: await physics_frame
+	var yaw_before := player.facing_yaw
+	Input.action_release("move_left")
+	Input.action_press("move_right")
+	await physics_frame
+	await physics_frame
+	check(player.skidding and own.current == &"skid", "reversing a sprint skids")
+	check(is_equal_approx(player.facing_yaw, yaw_before), "facing is held through the skid")
+	var pivoted := false
+	for i in 30:
+		await physics_frame
+		pivoted = pivoted or not player.skidding
+	for i in 20: await physics_frame
+	check(pivoted and absf(angle_difference(player.facing_yaw, yaw_before)) > 3.0 and own.current == &"run", "then pivots and runs the other way")
+	Input.action_release("move_right")
+	Input.action_release("sprint")
+	for i in 60: await physics_frame
+	player.teleport(spawn)
 	for i in 10: await physics_frame
 
 	print("TECH-01: swapping visuals leaves gameplay unchanged")

@@ -16,6 +16,10 @@ signal visual_changed(visual: CharacterVisual)
 @export var acceleration: float = 14.0
 @export var air_control: float = 0.4
 @export var turn_speed: float = 14.0
+## Reversing faster than this (m/s) skids to a halt before turning around.
+@export var skid_speed: float = 3.0
+## How hard a skid brakes (like acceleration; lower slides further).
+@export var skid_friction: float = 10.0
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
@@ -34,10 +38,13 @@ var sprinting := false
 var frozen := false
 ## Which way the character faces, in radians around Y (0 = facing -Z).
 var facing_yaw := 0.0
+## True while skidding to a halt before a turnaround (facing is held).
+var skidding := false
 var visual: CharacterVisual
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _grid: WorldGrid
+var _was_steering := false
 
 @onready var _visual_slot: Node3D = $Visual
 
@@ -85,6 +92,11 @@ func teleport(pos: Vector3) -> void:
 	reset_physics_interpolation()  # jump there, don't glide
 
 
+func _motion_event(event: StringName) -> void:
+	if visual:
+		visual.motion_event(event)
+
+
 ## Water depth at the character's feet (0 when dry).
 func get_water_depth() -> float:
 	return _grid.get_water_depth_at(global_position) if _grid else 0.0
@@ -108,11 +120,31 @@ func _physics_process(delta: float) -> void:
 	var speed := sprint_speed if sprinting else walk_speed
 	speed *= lerpf(1.0, deep_water_speed, clampf(water_depth / deadly, 0.0, 1.0))
 	var target := direction * speed
-	var weight := clampf((acceleration if is_on_floor() else acceleration * air_control) * delta, 0.0, 1.0)
+	var steering := direction.length() > 0.1
+	var ground := Vector2(velocity.x, velocity.z)
+	# Moments the visual can react to: setting off, letting go, skidding into
+	# a turnaround and pivoting out of it.
+	if steering and not _was_steering:
+		_motion_event(&"start_sprint" if sprinting else &"start")
+	elif _was_steering and not steering:
+		_motion_event(&"stop")
+	_was_steering = steering
+	if not skidding and steering and ground.length() > skid_speed \
+			and Vector2(direction.x, direction.z).normalized().dot(ground.normalized()) < -0.5:
+		skidding = true
+		_motion_event(&"skid")
+	elif skidding and (not steering or ground.length() < 0.6):
+		skidding = false
+		if steering:
+			_motion_event(&"pivot")
+	var rate := skid_friction if skidding else acceleration
+	if skidding:
+		target = Vector3.ZERO  # brake to a halt first, still facing the old way
+	var weight := clampf((rate if is_on_floor() else rate * air_control) * delta, 0.0, 1.0)
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
 
-	if direction.length() > 0.1:
+	if steering and not skidding:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
 
 	move_and_slide()

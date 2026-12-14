@@ -10,16 +10,12 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 - Character emotes and expressive animations for social interactions.
 - Praise as a distinct positive interaction; details TBD under the broader social systems.
 
-## Movement transitions (proposed list, none approved yet)
+## Movement transitions (proposed list; hard stops, turnarounds and start-offs are built, see [DESIGN](DESIGN.md))
 Owner's picks:
 - **Uphill / downhill** (ramps): lean into the climb with shorter, harder steps; lean back downhill, little skips running away with him.
 - **Up / down stairs:** a hop per step. The world has ramps only for now; stairs would be a new tile.
-- **Hard stop:** skid on his pegs, arms flung forward, head wobbling on.
-- **Hard stop and turnaround:** skid, pivot on one peg, scramble off the other way.
 
 Suggestions:
-- **Start-off:** a little wind-up, then scurrying off.
-- **Walk ↔ sprint shift:** a quick lean and burst rather than an instant swap.
 - **Banking:** lean into curves, more so when sprinting.
 - **Wading:** high knees and arms up as the water deepens; flailing near drowning.
 - **Bump:** soft bonk and wobble when running into a wall or the forest edge.

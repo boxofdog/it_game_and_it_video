@@ -15,6 +15,11 @@ extends CharacterVisual
 ## - Attachment points: empties named attach_head etc. parented to bones, or
 ##   else they are made from bones named head (neck end) / hand.L / hand.R /
 ##   chest. Without an attach_head empty, hats go on top of the mesh.
+## - Optional transition clips: `stop` (a hard stop from a run, ending at rest)
+##   and `skid` (looped while braking into a turnaround).
+## The whole body also leans and squashes/stretches on springs: a dip before
+## setting off, stretching as it speeds up, squashing as it brakes, with a slow
+## wobble back to rest.
 
 const BONE_ATTACHMENTS := {
 	"head": ATTACH_NECK,
@@ -23,6 +28,7 @@ const BONE_ATTACHMENTS := {
 	"chest": ATTACH_BODY,
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
+const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -34,6 +40,21 @@ const LOCOMOTION := [&"idle", &"walk", &"run"]
 ## Lean forward when speeding up and back when stopping (degrees at most).
 @export var max_accel_lean: float = 7.0
 @export var accel_lean_per_ms2: float = 0.35
+@export_group("Squash and stretch")
+## Height change per m/s² of acceleration (+ stretches, braking squashes).
+@export var stretch_per_ms2: float = 0.0012
+@export var max_stretch: float = 0.06
+## Spring for lean and squash: wobble frequency (Hz) and damping (1 = none).
+@export var spring_hz: float = 2.5
+@export_range(0.1, 1.0) var spring_damping: float = 0.45
+## Dip before setting off (squash speed, per second), bigger into a sprint.
+@export var start_dip: float = 0.5
+@export var sprint_start_dip: float = 0.8
+## Stretch when pushing off out of a turnaround (per second).
+@export var pivot_push: float = 0.7
+@export_group("")
+## Letting go above this speed (m/s) is a hard stop: plays `stop`.
+@export var hard_stop_speed: float = 2.5
 
 var animation_player: AnimationPlayer
 ## Maps our names (idle, walk, run, or any action) to the clip's real name.
@@ -44,6 +65,12 @@ var natural_speed: Dictionary = {}
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
+## A transition clip in control of the body (&"stop", &"skid") or &"".
+var transition: StringName = &""
+var _stretch := 0.0
+var _stretch_vel := 0.0
+var _lean := 0.0
+var _lean_vel := 0.0
 
 
 ## Wrap an instantiated .glb scene.
@@ -66,7 +93,7 @@ func _ready() -> void:
 		# also drawn moving every frame, so planted feet stay planted.
 		animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		_index_clips()
-		animation_player.animation_finished.connect(func(_n): _action_playing = false)
+		animation_player.animation_finished.connect(_on_animation_finished)
 	_add_bone_attachments()
 	if animation_player:
 		_measure_strides()
@@ -76,7 +103,7 @@ func _index_clips() -> void:
 	for full in animation_player.get_animation_list():
 		var key := StringName(String(full).get_slice("|", String(full).get_slice_count("|") - 1).to_lower())
 		clips[key] = full
-		if key in LOCOMOTION:
+		if key in LOOPED:
 			animation_player.get_animation(full).loop_mode = Animation.LOOP_LINEAR
 
 
@@ -163,12 +190,13 @@ func has_clip(clip: StringName) -> bool:
 
 
 func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
-	# Lean into acceleration, pivoting at the feet.
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
-	rotation.x = deg_to_rad(-clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean))
-	if animation_player == null or _action_playing:
+	_update_springs(delta)
+	if animation_player == null or _action_playing or transition == &"skid":
 		return
+	if transition == &"stop":
+		return  # plays out to rest, unless steering starts again
 	var want: StringName = &"idle"
 	var jog_at := (walk_speed + sprint_speed) * 0.5
 	var hysteresis := 0.15 if current == &"run" else -0.15
@@ -191,11 +219,67 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		_: animation_player.speed_scale = 1.0
 
 
+## Lean into acceleration (pivoting at the feet) and stretch with it, both on
+## springs so they ease in and wobble back. Volume is kept: taller is thinner.
+func _update_springs(delta: float) -> void:
+	var w := TAU * spring_hz
+	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean)
+	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
+	_lean += _lean_vel * delta
+	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
+	_stretch_vel += (w * w * (stretch_target - _stretch) - 2.0 * spring_damping * w * _stretch_vel) * delta
+	_stretch = clampf(_stretch + _stretch_vel * delta, -max_stretch * 1.5, max_stretch * 1.5)
+	rotation.x = deg_to_rad(-_lean)
+	var k := 1.0 + _stretch
+	scale = Vector3(1.0 / sqrt(k), k, 1.0 / sqrt(k))
+
+
+func motion_event(event: StringName) -> void:
+	match event:
+		&"start", &"start_sprint":
+			# Dip first, then the acceleration stretches him up and away.
+			_stretch_vel -= sprint_start_dip if event == &"start_sprint" else start_dip
+			if transition == &"stop":
+				_end_transition()
+		&"stop":
+			# A hard stop from a run skids and settles; slower ones just ease.
+			if not (_last_speed > hard_stop_speed and _play_transition(&"stop", 0.1)) and transition == &"skid":
+				_end_transition()
+		&"skid":
+			_play_transition(&"skid", 0.08)
+		&"pivot":
+			_stretch_vel += pivot_push
+			if transition == &"skid":
+				_end_transition()
+
+
+func _play_transition(clip: StringName, blend: float) -> bool:
+	if animation_player == null or _action_playing or not has_clip(clip):
+		return false
+	animation_player.speed_scale = 1.0
+	animation_player.play(clips[clip], blend)
+	current = clip
+	transition = clip
+	return true
+
+
+func _end_transition() -> void:
+	transition = &""
+	current = &""  # locomotion picks the clip again
+
+
+func _on_animation_finished(_clip: StringName) -> void:
+	_action_playing = false
+	if transition == &"stop":
+		_end_transition()
+
+
 func play_action(action: StringName) -> bool:
 	if animation_player == null or not has_clip(action):
 		return false
 	animation_player.speed_scale = 1.0
 	animation_player.play(clips[action], blend_time)
 	current = action
+	transition = &""
 	_action_playing = true
 	return true

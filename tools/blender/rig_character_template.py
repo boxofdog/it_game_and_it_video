@@ -243,6 +243,24 @@ def hermite(a, b, ma, mb, s):
     return ((2 * s**3 - 3 * s**2 + 1) * a + (s**3 - 2 * s**2 + s) * ma
             + (-2 * s**3 + 3 * s**2) * b + (s**3 - s**2) * mb)
 
+def legs(rots, pelvis, shift, ankles):
+    """Pose both legs by IK. `ankles[side]` = (how far behind the rest ankle,
+    height above it, foot tilt in degrees), with the pelvis turned by `pelvis`
+    and moved by `shift` (world metres)."""
+    hips_head = rig.data.bones["hips"].head_local
+    for side, (z, height, toes) in ankles.items():
+        thigh_bone = rig.data.bones[f"thigh.{side}"]
+        hip = hips_head + shift + pelvis @ (thigh_bone.head_local - hips_head)
+        ankle = Vector((thigh_bone.head_local.x, thigh_bone.head_local.y + z, ANKLE + height))
+        v = pelvis.inverted() @ (ankle - hip)
+        sag, knee = leg_ik(v.y, math.hypot(v.x, v.z))
+        spread = math.degrees(math.atan2(-v.x, -v.z))
+        q_thigh = Quaternion(Y, math.radians(spread)) @ Quaternion(X, math.radians(sag))
+        q_shin = Quaternion(X, math.radians(knee))
+        rots[f"thigh.{side}"] = q_thigh
+        rots[f"shin.{side}"] = q_shin
+        rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
+
 def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3):
     """A hopping peg-step. Each foot is planted for `duty` of the cycle, sliding
     back at an even speed from `reach` x leg length ahead of the hip to the same
@@ -262,7 +280,6 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
               for q in (i * duty / 40 for i in range(41)))
     low = min(low, 0.96 * L)
     swing_tangent = catch * 2 * R * (1 - duty) / duty
-    hips_head = rig.data.bones["hips"].head_local
     for f in range(frames + 1):
         p = (f % frames) / frames
         span = low + hop * wave(p)
@@ -273,6 +290,7 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
         rots, stretch = upper_fn(p, wave(p))
         rots["hips"] = pelvis
         rots["chest"] = [(X, -tilt), (Y, -0.7 * roll), (Z, -yaw)] + rots.get("chest", [])
+        ankles = {}
         for side, q in (("L", p), ("R", (p + 0.5) % 1.0)):
             if q < duty:
                 z, height, toes = lerp(-R, R, q / duty), 0.0, 0.0
@@ -281,17 +299,8 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
                 z = hermite(R, -R, swing_tangent, swing_tangent, t)
                 height = lift * math.sin(math.pi * t ** kick)
                 toes = toe * math.sin(math.pi * t)
-            thigh_bone = rig.data.bones[f"thigh.{side}"]
-            hip = hips_head + shift + pelvis @ (thigh_bone.head_local - hips_head)
-            ankle = Vector((thigh_bone.head_local.x, thigh_bone.head_local.y + z, ANKLE + height))
-            v = pelvis.inverted() @ (ankle - hip)
-            sag, knee = leg_ik(v.y, math.hypot(v.x, v.z))
-            spread = math.degrees(math.atan2(-v.x, -v.z))
-            q_thigh = Quaternion(Y, math.radians(spread)) @ Quaternion(X, math.radians(sag))
-            q_shin = Quaternion(X, math.radians(knee))
-            rots[f"thigh.{side}"] = q_thigh
-            rots[f"shin.{side}"] = q_shin
-            rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
+            ankles[side] = (z, height, toes)
+        legs(rots, pelvis, shift, ankles)
         pose(f, rots, {"hips": (shift.x, 0, shift.z)}, stretch)
     print("%s: pelvis %.3f..%.3f m below rest" % (name, L - low - hop, L - low))
 
@@ -331,6 +340,42 @@ gait("walk", 15, duty=0.2, reach=0.65, hop=0.03, lift=0.05, kick=0.7, upper_fn=w
      twist=8, hike=7, sway=0.012, tilt=2)
 gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=run_upper,
      twist=10, hike=5, sway=0.008, tilt=7, catch=0.7)
+
+# Braking. `brace` 1 = the skid pose: pelvis low and thrown back behind his
+# feet, body tipped back, arms flung forward, head nodding on; the front peg
+# digs in tip-up. `wob` is the settle after it: a slow, fading rock forward
+# and back over planted feet (feet never move, so nothing slides).
+L_LEG = THIGH_LEN + SHIN_LEN
+def brake_pose(f, brace, wob, shake=0.0):
+    tilt = -14 * brace + 5 * wob
+    pelvis = Quaternion(Y, math.radians(shake)) @ Quaternion(X, math.radians(tilt))
+    shift = Vector((0, 0.045 * brace - 0.012 * wob, -0.03 * brace + 0.004 * abs(wob)))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, -tilt - 15 * brace + 4 * wob), (Y, -0.7 * shake)],
+        "head": [(X, 8 * brace - 7 * wob), (Y, 1.5 * shake)],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        rots[f"upper_arm.{side}"] = [(X, -65 * brace + 18 * wob), (Y, sx * (6 + 14 * brace))]
+        rots[f"forearm.{side}"] = [(X, -(12 + 22 * brace - 8 * wob))]
+        rots[f"hand.{side}"] = [(X, -10 * brace)]
+    legs(rots, pelvis, shift, {"L": (-0.05, 0.0, -18 * brace), "R": (0.01, 0.0, 0.0)})
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.06 * brace + 0.035 * wob})
+
+# Skid: held while sliding to a stop before a turnaround (a short loop with a
+# little skid judder).
+new_action("skid", 8)
+for f in range(9):
+    brake_pose(f, 1.0, 0.0, shake=1.5 * math.sin(f / 8 * math.tau * 2))
+
+# Stop: the skid, then rocking upright and settling, head lagging behind.
+STOP_FRAMES = 24
+new_action("stop", STOP_FRAMES)
+for f in range(STOP_FRAMES + 1):
+    brace = 1 - smooth01((f - 3) / 8)
+    t = max(0.0, f - 7)
+    wob = math.sin(t / 13 * math.tau) * math.exp(-t / 7) if f < STOP_FRAMES else 0.0
+    brake_pose(f, brace, wob)
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)

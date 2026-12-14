@@ -30,6 +30,13 @@ func update_locomotion(_speed: float, _walk_speed: float, _sprint_speed: float, 
 	pass
 
 
+## Called by the motor at moments of motion: &"start" / &"start_sprint"
+## (steering begins), &"stop" (steering ends), &"skid" (braking hard before
+## a turnaround) and &"pivot" (turning around out of a skid).
+func motion_event(_event: StringName) -> void:
+	pass
+
+
 ## Play a one-off action (e.g. "pray", "talk"). Returns false if unsupported.
 func play_action(_action: StringName) -> bool:
 	return false
