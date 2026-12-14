@@ -382,7 +382,8 @@ func _update_springs(delta: float) -> void:
 	tuck += _tuck_vel * delta
 	if _follow:
 		_follow.tuck = deg_to_rad(surge_tuck) * tuck
-		_follow.look = Vector3(head_look.x + surge_nod * tuck, head_look.y, head_look.z) * (PI / 180.0)
+		_follow.look = head_look * (PI / 180.0)
+		_follow.nod = deg_to_rad(surge_nod) * tuck
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
@@ -403,7 +404,10 @@ func look_at_point(world: Vector3) -> void:
 	var from := eyes.global_position + Vector3.UP * 0.3 if eyes else global_position + Vector3.UP
 	var d := global_basis.orthonormalized().inverse() * (world - from)  # he faces -Z, his left is -X
 	var flat := Vector2(d.x, d.z).length()
-	head_look = Vector3(rad_to_deg(atan2(-d.y, flat)), rad_to_deg(atan2(-d.x, -d.z)), head_look.z)
+	var yaw := rad_to_deg(atan2(-d.x, -d.z))
+	if absf(yaw) > 140.0 and signf(yaw) != signf(head_look.y) and head_look.y != 0.0:
+		yaw = -yaw  # right behind him: keep turning the way he already was
+	head_look = Vector3(rad_to_deg(atan2(-d.y, flat)), clampf(yaw, -100.0, 100.0), head_look.z)
 
 
 func motion_event(event: StringName, amount := 1.0) -> void:

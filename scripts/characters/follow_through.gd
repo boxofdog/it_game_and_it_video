@@ -40,13 +40,28 @@ var clip_weight := 1.0
 ## a chest it all goes there.
 var tuck := 0.0
 const TUCK_SHARES := {"lowerback": 0.2, "midsection": 0.35, "chest": 0.45}
-## The head's gimbal: where he's looking relative to how the clip holds his
-## head, as (pitch, yaw, roll) in radians: + pitch looks down, + yaw to his
-## left, + roll tips his head to his left. Clamped to `look_min`..`look_max`
-## and sprung (`look_hz`, `look_damping`) so it eases there. It turns about a
-## point `look_pivot` metres up the head bone, inside the ball like a skull on
-## the top of the spine, so looking down is a nod, not the whole ball toppling.
+## Where he's looking, relative to how the clip holds his head, as (pitch,
+## yaw, roll) in radians: + pitch looks down, + yaw to his left, + roll tips
+## his head to his left. The eyes (an "eyes" bone at the ball's centre, where
+## the rig has one) dart there first, quick and within `eye_min`..`eye_max`;
+## the head turns `head_share` of the way on its gimbal, slower, and the eyes
+## make up the rest, so they settle back toward centre as it arrives. The head
+## is clamped to `look_min`..`look_max` and sprung (`look_hz`, `look_damping`),
+## turning about a point `look_pivot` metres up the head bone, inside the ball
+## like a skull on the top of the spine: looking down nods rather than the
+## whole ball toppling. `nod` (radians) pitches the head down on top, and the
+## eyes go along with it (a tuck, not a stare).
 var look := Vector3.ZERO
+var nod := 0.0
+var head_share := 0.75
+var eye_min := Vector2(deg_to_rad(-25.0), deg_to_rad(-35.0))
+var eye_max := Vector2(deg_to_rad(25.0), deg_to_rad(35.0))
+var eye_hz := 8.0
+var eye_damping := 0.9
+## The eyes' angles right now (pitch, yaw).
+var eyes_now := Vector2.ZERO
+var _eyes_vel := Vector2.ZERO
+var _eyes := -1
 var look_min := Vector3(deg_to_rad(-30.0), deg_to_rad(-65.0), deg_to_rad(-25.0))
 var look_max := Vector3(deg_to_rad(40.0), deg_to_rad(65.0), deg_to_rad(25.0))
 var look_hz := 3.0
@@ -86,6 +101,7 @@ func _ready() -> void:
 		return
 	for i in skeleton.get_bone_count():
 		match _key(skeleton.get_bone_name(i)):
+			"eyes": _eyes = i
 			"chest":
 				_chest = i
 				_spine[i] = TUCK_SHARES["chest"]
@@ -131,6 +147,8 @@ func reset() -> void:
 		_soft_vels[k] = Vector3.ZERO
 	look_now = Vector3.ZERO
 	_look_vel = Vector3.ZERO
+	eyes_now = Vector2.ZERO
+	_eyes_vel = Vector2.ZERO
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -203,22 +221,37 @@ func _process_modification_with_delta(delta: float) -> void:
 
 ## Turn the head on its gimbal, about the pivot inside the ball.
 func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
-	var goal := look.clamp(look_min, look_max)
+	var share := head_share if _eyes >= 0 else 1.0
+	var goal := (Vector3(look.x * share + nod, look.y * share, look.z)).clamp(look_min, look_max)
 	var w := TAU * look_hz
 	_look_vel += (w * w * (goal - look_now) - 2.0 * look_damping * w * _look_vel) * delta
 	look_now += _look_vel * delta
+	if _eyes >= 0:
+		# The eyes cover what the head hasn't (yet), not counting the nod.
+		var still := Vector2(look.x - (look_now.x - nod), look.y - look_now.y).clamp(eye_min, eye_max)
+		var ew := TAU * eye_hz
+		_eyes_vel += (ew * ew * (still - eyes_now) - 2.0 * eye_damping * ew * _eyes_vel) * delta
+		eyes_now += _eyes_vel * delta
+		if eyes_now.length() > 1e-4:
+			_turn_bone(skeleton, _eyes, Quaternion(Vector3.UP, eyes_now.y) * Quaternion(Vector3.RIGHT, eyes_now.x), 0.0)
 	if look_now.length() < 1e-4:
 		return
 	# Axes in the skeleton's frame (X his left, Y up, Z his front), carried into
 	# the head bone's own frame through its rest pose, so the turn follows
 	# however the clip holds his head.
-	var q := Quaternion(Vector3.UP, look_now.y) * Quaternion(Vector3.RIGHT, look_now.x) * Quaternion(Vector3.BACK, -look_now.z)
-	var rest := skeleton.get_bone_global_rest(_head).basis.get_rotation_quaternion()
-	var rot := skeleton.get_bone_pose_rotation(_head)
+	_turn_bone(skeleton, _head, Quaternion(Vector3.UP, look_now.y) * Quaternion(Vector3.RIGHT, look_now.x) * Quaternion(Vector3.BACK, -look_now.z), look_pivot)
+
+
+## Turn a bone by `q` (axes in the skeleton's frame) on top of its pose, about
+## a point `pivot` metres up from its origin (up as the skeleton stands).
+static func _turn_bone(skeleton: Skeleton3D, bone: int, q: Quaternion, pivot: float) -> void:
+	var rest := skeleton.get_bone_global_rest(bone).basis.get_rotation_quaternion()
+	var rot := skeleton.get_bone_pose_rotation(bone)
 	var turned := rot * (rest.inverse() * q * rest)
-	var pivot := (rest.inverse() * Vector3(0.0, look_pivot, 0.0)) * skeleton.get_bone_pose_scale(_head)
-	skeleton.set_bone_pose_rotation(_head, turned.normalized())
-	skeleton.set_bone_pose_position(_head, skeleton.get_bone_pose_position(_head) + rot * pivot - turned * pivot)
+	skeleton.set_bone_pose_rotation(bone, turned.normalized())
+	if pivot != 0.0:
+		var p := (rest.inverse() * Vector3(0.0, pivot, 0.0)) * skeleton.get_bone_pose_scale(bone)
+		skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone) + rot * p - turned * p)
 
 
 ## One step of a part's spring. `push` is where acceleration throws it (the

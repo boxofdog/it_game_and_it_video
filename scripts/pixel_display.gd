@@ -53,4 +53,4 @@ func _update_controls_hint() -> void:
 	for key in move:
 		if key.length() != 1:
 			separator = "/"
-	$UI/ControlsHint.text = "%s move  ·  %s sprint  ·  %s / %s rotate camera  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), _key_label("camera_rotate_left"), _key_label("camera_rotate_right")]
+	$UI/ControlsHint.text = "%s move  ·  %s sprint  ·  mouse look  ·  %s / %s rotate camera  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), _key_label("camera_rotate_left"), _key_label("camera_rotate_right")]

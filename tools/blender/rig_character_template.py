@@ -87,6 +87,7 @@ print("scale %.4f, verts %d, faces %d" % (S, len(me.vertices), len(me.polygons))
 # legs part below the crotch; short arms curve out and down to ball fists.
 HEIGHT = 1.2
 HEAD_BOTTOM = 0.62
+EYES_C = 0.91      # the head ball's centre, which the eye pills sit 0.29 m out from
 CROTCH = 0.145
 HIP = Vector((0.080, -0.02, 0.18))      # hip joint (left side)
 ANKLE = 0.03
@@ -118,14 +119,18 @@ def seg_dist(p, a, b):
 # --- skin weights by position ------------------------------------------------------
 head_mat = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Head")]
 eye_mat = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Eyes")]
-on_body = set()
+on_body, eye_verts = set(), set()
 for p in me.polygons:
     if p.material_index not in head_mat + eye_mat:
         on_body.update(p.vertices)
+    elif p.material_index in eye_mat:
+        eye_verts.update(p.vertices)
 
 def weights(i, co):
+    if i in eye_verts:
+        return {"eyes": 1.0}  # separate pills on the ball: they can roam over it
     if i not in on_body:
-        return {"head": 1.0}  # the head ball and the eyes
+        return {"head": 1.0}  # the head ball
     w = {}
     def mix(into, f):
         for k in w:
@@ -189,6 +194,9 @@ for k, (name, z) in enumerate(SPINE):
     top = SPINE[k + 1][1] if k + 1 < len(SPINE) else HEAD_BOTTOM
     bone(name, (0, 0, z), (0, 0, top), SPINE[k - 1][0] if k else "hips", True)
 bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
+# The eyes turn about the ball's centre, so they slide over its surface
+# wherever he looks (the game aims them; clips leave them be).
+bone("eyes", (0, 0, EYES_C), (0, 0, EYES_C + 0.1), "head")
 # Jiggle bones (soft belly and bum), pointing up; the game springs them about
 # and clips may squash them (scaling about the bone's head).
 bone("belly", (0, -0.04, BELLY_C), (0, -0.04, BELLY_C + 0.08), "lower_back")

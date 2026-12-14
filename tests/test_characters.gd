@@ -210,13 +210,18 @@ func _initialize() -> void:
 	player.teleport(spawn)
 	for i in 30: await physics_frame
 	own.set_head_look(0.0, 50.0)
+	for i in 5: await physics_frame
+	var lead := [rad_to_deg(ft.eyes_now.y), _gaze(ft).y]
 	for i in 60: await physics_frame
 	var gaze := _gaze(ft)
-	check(absf(gaze.y - 50.0) < 8.0, "he turns his head to his left on its own (%.0f deg)" % gaze.y)
+	check(ft._eyes >= 0 and lead[0] > lead[1], "his eyes dart ahead of his head (eyes %.0f, head %.0f deg after 1/12 s)" % lead)
+	check(absf(gaze.y + rad_to_deg(ft.eyes_now.y) - 50.0) < 8.0 and gaze.y > 25.0,
+		"then he looks 50 deg to his left: head %.0f, eyes the rest (%.0f)" % [gaze.y, rad_to_deg(ft.eyes_now.y)])
 	own.set_head_look(0.0, 120.0)
 	for i in 60: await physics_frame
 	gaze = _gaze(ft)
-	check(gaze.y > 55.0 and gaze.y < 72.0, "but only so far (asked 120 deg, turns %.0f)" % gaze.y)
+	var total := gaze.y + rad_to_deg(ft.eyes_now.y)
+	check(gaze.y < 67.0 and total > 85.0 and total < 105.0, "but only so far (asked 120 deg: head %.0f, with eyes %.0f)" % [gaze.y, total])
 	own.set_head_look(0.0, 0.0)
 	for i in 60: await physics_frame
 	var base_at := _head_at(ft)
@@ -224,8 +229,9 @@ func _initialize() -> void:
 	for i in 60: await physics_frame
 	gaze = _gaze(ft)
 	var slid := _head_at(ft) - base_at
-	check(absf(gaze.x - 35.0) < 8.0 and slid.z < -0.02,
-		"he looks down %.0f deg, nodding about a point inside his head (its base slides back %.1f cm)" % [gaze.x, -slid.z * 100])
+	total = gaze.x + rad_to_deg(ft.eyes_now.x)
+	check(absf(total - 35.0) < 8.0 and slid.z < -0.02,
+		"he looks down %.0f deg, nodding %.0f about a point inside his head (its base slides back %.1f cm)" % [total, gaze.x, -slid.z * 100])
 	own.set_head_look(0.0, 0.0, 20.0)
 	for i in 60: await physics_frame
 	gaze = _gaze(ft)
@@ -234,11 +240,27 @@ func _initialize() -> void:
 	var left := -own.global_basis.x
 	own.look_at_point(own.global_position + facing * 2.0 + left * 2.0 + Vector3.UP * 2.5)
 	for i in 60: await physics_frame
-	gaze = _gaze(ft)
+	gaze = _gaze(ft) + Vector3(rad_to_deg(ft.eyes_now.x), rad_to_deg(ft.eyes_now.y), 0.0)
 	check(gaze.y > 30.0 and gaze.x < -10.0, "and looks at things: up and to his left (yaw %.0f, pitch %.0f)" % [gaze.y, gaze.x])
 	own.set_head_look()
 	for i in 60: await physics_frame
-	check(ft.look_now.length() < 0.02, "then back ahead")
+	check(ft.look_now.length() < 0.02 and ft.eyes_now.length() < 0.02, "then back ahead")
+	# The right stick points his gaze while the left one steers.
+	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
+	Input.action_press("move_right")
+	Input.action_press("look_forward")
+	var stick_look := 0.0
+	for i in 60:
+		await physics_frame
+		stick_look = maxf(stick_look, absf(own.head_look.y))
+	var going := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
+	var faces := -own.global_basis.z
+	check(stick_look > 45.0 and going.dot(Vector3(faces.x, 0, faces.z).normalized()) > 0.95,
+		"the right stick turns his gaze (%.0f deg) while he runs where the left stick says" % stick_look)
+	Input.action_release("look_forward")
+	Input.action_release("move_right")
+	for i in 60: await physics_frame
+	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	fidgets.process_mode = Node.PROCESS_MODE_INHERIT
 
 	print("Spamming left and right: sways, then shakes it off")
