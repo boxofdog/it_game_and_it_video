@@ -29,6 +29,15 @@ signal motion(event: StringName)
 @export var skid_friction: float = 10.0
 ## How long (seconds) turning round on one peg takes after a skid.
 @export var pivot_time: float = 0.3
+## Speeding back up after easing off (sprint let go and pressed again, or the
+## stick eased back and pushed again; any mix): once he has dropped
+## `surge_drop` m/s below his recent pace and is asked for at least
+## `surge_gap` m/s more than he's going, he tucks forward and drives back up.
+## His remembered pace eases down to his speed at `surge_memory` m/s a second,
+## so after cruising slower for a couple of seconds it's a plain speed-up.
+@export var surge_drop: float = 0.8
+@export var surge_gap: float = 1.0
+@export var surge_memory: float = 0.6
 ## Slopes: speed changes by this fraction per unit of incline (rise over run),
 ## slower uphill and faster down. A starter ramp is about 0.6.
 @export var slope_speed: float = 0.25
@@ -89,6 +98,8 @@ var jostled := 0.0
 var _shake_left := 0.0
 var _last_steer := Vector3.ZERO
 var _pivot_sign := 1.0
+## Recent top pace (m/s), for telling a speed-up after easing off.
+var _pace := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
 
@@ -133,12 +144,13 @@ func get_attachment(point: StringName) -> Node3D:
 func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
+	_pace = 0.0
 	reset_physics_interpolation()  # jump there, don't glide
 
 
-func _motion_event(event: StringName) -> void:
+func _motion_event(event: StringName, amount := 1.0) -> void:
 	if visual:
-		visual.motion_event(event)
+		visual.motion_event(event, amount)
 	motion.emit(event)
 
 
@@ -179,6 +191,7 @@ func _physics_process(delta: float) -> void:
 	var target := direction * speed
 	var ground := Vector2(velocity.x, velocity.z)
 	if _update_shake(direction, steering, delta):
+		_pace = 0.0
 		_finish_move(on_stairs, delta)
 		return
 	if _update_slide(ground, delta):
@@ -219,6 +232,7 @@ func _physics_process(delta: float) -> void:
 		elif _pivot_left <= 0.0:
 			pivoting = false
 			_motion_event(&"scramble")
+	_update_surge(ground, Vector2(target.x, target.z), steering)
 	var rate := skid_friction if skidding else acceleration
 	if skidding or pivoting:
 		target = Vector3.ZERO  # brake to a halt and turn round before setting off
@@ -242,6 +256,22 @@ func _physics_process(delta: float) -> void:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
 
 	_finish_move(on_stairs, delta)
+
+
+## Driving back up to speed after easing off: he tucks forward into it.
+## Only straight on: speeding back up after a reversal is a turnaround.
+func _update_surge(ground: Vector2, target: Vector2, steering: bool) -> void:
+	var delta := get_physics_process_delta_time()
+	var pace := ground.length()
+	var asked := target.length()
+	if not steering or skidding or pivoting:
+		_pace = 0.0  # a fresh start (or a scramble) has its own moves
+	elif pace > walk_speed * 0.5 and ground.normalized().dot(target.normalized()) > 0.8 \
+			and _pace - pace >= surge_drop and asked - pace >= surge_gap:
+		_motion_event(&"surge", clampf((asked - pace) / maxf(sprint_speed - walk_speed, 0.1), 0.3, 1.0))
+		_pace = pace
+	else:
+		_pace = maxf(pace, _pace - surge_memory * delta)
 
 
 func _finish_move(on_stairs: bool, delta: float) -> void:

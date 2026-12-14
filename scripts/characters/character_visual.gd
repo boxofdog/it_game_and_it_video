@@ -43,9 +43,10 @@ func update_ground(_incline: float, _on_stairs: bool, _step_offset: float, _delt
 ## &"pivot_right" (turning round on one peg out of a skid), &"scramble"
 ## (pushing off the other way once turned), &"trip" (onto his bottom from
 ## going downhill too fast; he slides), &"get_up" (once the slide stops),
-## &"jostle" (a sudden reversal of direction) and &"shake_off" (stopping to
-## shake himself out after too many of those).
-func motion_event(_event: StringName) -> void:
+## &"jostle" (a sudden reversal of direction), &"shake_off" (stopping to
+## shake himself out after too many of those) and &"surge" (driving back up to
+## speed after easing off; `amount` 0..1 says how big a speed-up).
+func motion_event(_event: StringName, _amount := 1.0) -> void:
 	pass
 
 

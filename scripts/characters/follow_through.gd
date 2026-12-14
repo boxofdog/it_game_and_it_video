@@ -35,6 +35,10 @@ var soft_squash := 0.22
 ## How much the chest's motion within the clip drives the springs (1 for
 ## transitions; less for looping cycles, which already have their own sway).
 var clip_weight := 1.0
+## Curling forward (radians): the chest takes `tuck_chest` of it, the head the
+## rest on top, so he hunches over with his head forward and down.
+var tuck := 0.0
+var tuck_chest := 0.35
 
 ## Current throw of each part, as world rotation vectors (for tests and tuning).
 var head_offset := Vector3.ZERO
@@ -135,12 +139,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	var turned := turn.get_axis() * turn.get_angle() if turn.get_angle() > 1e-5 else Vector3.ZERO
 	_prev_driver = driver
 
+	var curl := world * Vector3.RIGHT * tuck  # about his own side axis: tipping forward
+	if absf(tuck) > 1e-4:
+		_apply(skeleton, _chest, curl * tuck_chest, world)
 	if _head >= 0:
 		var push := Vector3.UP.cross(-_accel) * head_push  # an upright weight tips against the acceleration
 		var r := _spring(head_offset, _head_vel, push, turned, head_hz, head_damping, head_max, delta)
 		head_offset = r[0]
 		_head_vel = r[1]
-		_apply(skeleton, _head, head_offset, world)
+		_apply(skeleton, _head, head_offset + curl * (1.0 - tuck_chest), world)
 	for k in _arms.size():
 		var push := Vector3.DOWN.cross(-_accel) * arm_push  # a hanging one swings against it too
 		var r := _spring(arm_offsets[k], _arm_vels[k], push, turned, arm_hz, arm_damping, arm_max, delta)

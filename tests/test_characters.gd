@@ -144,9 +144,61 @@ func _initialize() -> void:
 	Input.action_release("sprint")
 	for i in 20: await physics_frame
 
-	print("Spamming left and right: sways, then shakes it off")
+	print("Surge: easing off, then driving back up to speed, tucks him forward")
 	var ctrl: Node = player.get_node("Controller")
 	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	var surges: Array[float] = []
+	var on_motion := func(e: StringName) -> void:
+		if e == &"surge": surges.append(player.velocity.length())
+	player.motion.connect(on_motion)
+	# [label, sprint, stick] phases: cruise, ease off, push again.
+	var cases := [
+		["sprint let go and pressed again", [[true, 1.0], [false, 1.0], [true, 1.0]], true],
+		["stick eased to half and pushed again (sprint held)", [[true, 1.0], [true, 0.45], [true, 1.0]], true],
+		["a steady walk, then sprint (not a surge)", [[false, 1.0], [false, 1.0], [true, 1.0]], false],
+		["stick jitter near full tilt (not a surge)", [[true, 1.0], [true, 0.88], [true, 1.0]], false],
+	]
+	for c in cases:
+		player.move_direction = Vector3.ZERO
+		player.teleport(spawn)
+		for i in 10: await physics_frame
+		surges.clear()
+		# The open diagonals from the spawn (clear for 19 m and 26 m).
+		var dir := Vector3(-1, 0, 1).normalized() if cases.find(c) % 2 == 0 else Vector3(1, 0, -1).normalized()
+		var head := own.get_attachment(CharacterVisual.ATTACH_HEAD)
+		var base_fwd := 0.0
+		var base_up := 0.0
+		var fwd := -INF
+		var up := INF
+		var peak := 0.0
+		for phase in 3:
+			player.sprinting = c[1][phase][0]
+			player.move_direction = dir * c[1][phase][1]
+			for i in [80, 35, 75][phase]:
+				await physics_frame
+				var rel := head.global_position - player.global_position
+				if phase == 0 and i >= 70:  # cruising: where his head normally is
+					base_fwd = rel.dot(dir)
+					base_up = rel.y
+				elif phase == 2 and i < 40:
+					fwd = maxf(fwd, rel.dot(dir) - base_fwd)
+					up = minf(up, rel.y - base_up)
+					peak = maxf(peak, own.tuck)
+		check((surges.size() == 1) == c[2] and surges.size() <= 1,
+			"%s: %d surge%s%s" % [c[0], surges.size(), "" if surges.size() == 1 else "s",
+				" at %.1f m/s" % surges[0] if surges.size() > 0 else ""])
+		if c[2]:
+			check(peak > 0.4 and fwd > 0.04 and up < -0.015,
+				"  he tucks forward (%.0f%%), head %.0f cm further forward and %.0f cm lower" % [peak * 100, fwd * 100, -up * 100])
+			check(own.tuck < 0.05, "  and unfurls once back up to speed (%.0f%% left, %.1f m/s)" % [own.tuck * 100, player.velocity.length()])
+	player.motion.disconnect(on_motion)
+	player.move_direction = Vector3.ZERO
+	player.sprinting = false
+	for i in 40: await physics_frame
+	player.teleport(spawn)
+	for i in 10: await physics_frame
+
+	print("Spamming left and right: sways, then shakes it off")
 	# A couple of relaxed reversals, a second apart, are just turning round.
 	for k in 3:
 		player.move_direction = Vector3(1 if k % 2 == 0 else -1, 0, 0)

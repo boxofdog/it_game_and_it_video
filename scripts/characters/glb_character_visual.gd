@@ -24,7 +24,8 @@ extends CharacterVisual
 ##   moment as he scrambles off).
 ## The whole body also leans and squashes/stretches on springs: a dip before
 ## setting off, stretching as it speeds up, squashing as it brakes, with a slow
-## wobble back to rest. It banks into curves, more so at a sprint. On top of
+## wobble back to rest. Speeding back up after easing off, it dips and then
+## tucks forward (chest and head curled down) until it's back up to speed. It banks into curves, more so at a sprint. On top of
 ## every animation the head and arms follow through (see FollowThrough): they
 ## lag behind the body's moves, overshoot and settle. On slopes it
 ## leans into the climb with quicker, shorter steps and leans back going down;
@@ -65,6 +66,14 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 ## over `scramble_time` seconds: a frantic first few steps.
 @export var scramble_rate: float = 1.8
 @export var scramble_time: float = 0.4
+## Speeding back up after easing off (a "surge"): a little dip, then he tucks
+## forward into it, leaning in (degrees) with his chest and head curling down
+## (degrees of curl, mostly the head), held while he drives back up to speed
+## (at most `surge_hold` seconds) and then unfurling.
+@export var surge_dip: float = 0.6
+@export var surge_lean: float = 7.0
+@export var surge_tuck: float = 24.0
+@export var surge_hold: float = 0.6
 @export_group("Slopes and stairs")
 ## Degrees of lean per degree of slope (forward uphill, back downhill), and the most.
 @export var slope_lean: float = 0.35
@@ -123,6 +132,11 @@ var _stretch_vel := 0.0
 var _lean := 0.0
 var _lean_vel := 0.0
 var _scramble := 0.0
+var _surge_left := 0.0
+var _surge_amount := 0.0
+## How far into the surge tuck he is (0..1, sprung so it eases in and out).
+var tuck := 0.0
+var _tuck_vel := 0.0
 var _bank := 0.0
 var _bank_vel := 0.0
 var _turn_rate := 0.0
@@ -355,7 +369,17 @@ func _update_springs(delta: float) -> void:
 		# Sliding: pressed against the slope, tilted to its full grade (the
 		# clip lies back along its own ground, which becomes the slope).
 		slope = -rad_to_deg(atan(_incline))
-	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope
+	# The surge tuck: held while he's still driving up to speed.
+	_surge_left = maxf(_surge_left - delta, 0.0)
+	if _surge_left < surge_hold - 0.25 and _accel < 0.5:
+		_surge_left = 0.0
+	var tuck_goal := _surge_amount if _surge_left > 0.0 and transition == &"" else 0.0
+	var tw := TAU * 3.0
+	_tuck_vel += (tw * tw * (tuck_goal - tuck) - 2.0 * 0.8 * tw * _tuck_vel) * delta
+	tuck += _tuck_vel * delta
+	if _follow:
+		_follow.tuck = deg_to_rad(surge_tuck) * tuck
+	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
 	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
@@ -366,8 +390,14 @@ func _update_springs(delta: float) -> void:
 	scale = Vector3(1.0 / sqrt(k), k, 1.0 / sqrt(k))
 
 
-func motion_event(event: StringName) -> void:
+func motion_event(event: StringName, amount := 1.0) -> void:
 	match event:
+		&"surge":
+			# The usual little recoil (a dip, rocking back), then tuck and drive.
+			_stretch_vel -= surge_dip * amount
+			_lean_vel -= 30.0 * amount
+			_surge_amount = amount
+			_surge_left = surge_hold
 		&"start", &"start_sprint":
 			# Dip first, then the acceleration stretches him up and away.
 			_stretch_vel -= sprint_start_dip if event == &"start_sprint" else start_dip
