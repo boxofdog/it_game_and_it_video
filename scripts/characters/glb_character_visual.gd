@@ -98,6 +98,8 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 ## up; damping = how much they wobble (lower = more); push = how far braking or
 ## setting off throws them (radians per m/s²).
 @export var follow_through := true
+## Keep hands and arms out of the head (see HeadGuard), after every other layer.
+@export var head_guard := true
 @export var head_hz: float = 2.6
 @export_range(0.05, 1.0) var head_damping: float = 0.3
 @export var head_push: float = 0.02
@@ -157,6 +159,7 @@ var _step_target := 0.0
 var _model: Node3D
 var _on_stairs := false
 var _follow: FollowThrough
+var guard: HeadGuard
 var _jostles := 0.0
 
 
@@ -194,6 +197,10 @@ func _ready() -> void:
 		_follow = FollowThrough.new()
 		_follow.name = "FollowThrough"
 		skeletons.front().add_child(_follow)
+	if head_guard and not skeletons.is_empty():
+		guard = HeadGuard.new()  # added last, so it runs after FollowThrough
+		guard.name = "HeadGuard"
+		skeletons.front().add_child(guard)
 
 
 func _index_clips() -> void:

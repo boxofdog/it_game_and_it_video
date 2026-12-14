@@ -142,25 +142,198 @@ skull_me = me.copy()
 skull_me.name = "Head"
 skull_me.use_fake_user = True
 
+# --- ball-jointed arms (owner request) ---------------------------------------------
+# The shoulder is the torso's top corner (owner-marked). Each arm becomes a
+# round tube on a ball joint there, so it swivels whole and never folds:
+#  - the free arm (below the armpit) is cut off square across its axis;
+#  - the stub above the cut, fused down the torso's side (the "shoulder
+#    slope"), is taken away and the torso's side patched flat to its corner;
+#  - the arm's open end is carried on as a straight tube up into the torso
+#    to the joint, ending in a ball of the arm's own radius round it, so
+#    whatever way it swivels the arm leaves the torso through the same round
+#    socket: nothing rigid and square ever sticks out.
+# Measured on the full-detail mesh (x>0 side; the arm runs down and out at
+# about 30 deg off vertical, parting from the torso's side at z 0.505).
+JOINT = Vector((0.13, 0.0, 0.56))       # the ball's centre, at the torso's top corner
+ARM_CUT = Vector((0.175, 0.0, 0.475))   # where the free arm is cut, on its axis
+SOCKET_X = 0.117                         # the torso's flat side, where the stub comes off
+ARMPIT_Z = 0.505
+ARM_TUBE_RINGS = 2
+ARM_BALL_RINGS = 3
+bm = bmesh.new()
+bm.from_mesh(me)
+body_mat_ids = [i for i, m_ in enumerate(me.materials) if m_.name.startswith("Char_Body")]
+def axis_dist(co, sx):
+    """Distance from the arm's axis line (through the cut and the joint)."""
+    m = Vector((sx, 1, 1))
+    a, u = ARM_CUT * m, (JOINT * m - ARM_CUT * m).normalized()
+    d = co - a
+    return (d - u * d.dot(u)).length, d.dot(u)  # (off the axis, up it from the cut)
+def body_faces_near(sx, test):
+    return [f for f in bm.faces if f.material_index in body_mat_ids and any(test(v.co) for v in f.verts)]
+def geom(faces):
+    return list({g for f in faces for g in (f, *f.edges, *f.verts)})
+for sx in (1, -1):
+    m = Vector((sx, 1, 1))
+    u = (JOINT * m - ARM_CUT * m).normalized()
+    # square across the free arm
+    bmesh.ops.bisect_plane(bm, geom=geom(body_faces_near(sx, lambda co: sx * co.x > 0.1 and axis_dist(co, sx)[0] < 0.09
+                                                          and abs(axis_dist(co, sx)[1]) < 0.06)),
+                           plane_co=ARM_CUT * m, plane_no=u)
+    # down the torso's side, and level at the armpit, round the stub
+    bmesh.ops.bisect_plane(bm, geom=geom(body_faces_near(sx, lambda co: co.z > ARMPIT_Z - 0.03 and sx * co.x > SOCKET_X)),
+                           plane_co=(sx * SOCKET_X, 0, 0), plane_no=(1, 0, 0))
+    bmesh.ops.bisect_plane(bm, geom=geom(body_faces_near(sx, lambda co: SOCKET_X - 1e-4 < sx * co.x < SOCKET_X + 0.05
+                                                          and abs(co.z - ARMPIT_Z) < 0.04)),
+                           plane_co=(0, 0, ARMPIT_Z), plane_no=(0, 0, 1))
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+def classify(f):
+    """'arm' (the free arm and fist), 'stub' (goes) or None (the body)."""
+    if f.material_index not in body_mat_ids:
+        return None
+    c = f.calc_center_median()
+    sx = 1 if c.x >= 0 else -1
+    if sx * c.x < SOCKET_X - 1e-4 or c.z < 0.2:
+        return None
+    off, up = axis_dist(c, sx)
+    if (c - FIST * Vector((sx, 1, 1))).length < FIST_R + 0.03:
+        return "arm"
+    clear = sx * c.x > 0.135  # below the armpit the arm hangs clear of the torso's side
+    if up < 0 and clear and arm_dist(c)[0] < 0.055:
+        return "arm"
+    if up >= 0 and (c.z > ARMPIT_Z or (clear and off < 0.06)):
+        return "stub"
+    return None
+kind = {f: classify(f) for f in bm.faces}
+def parts(faces):
+    left, out = set(faces), []
+    while left:
+        st = [left.pop()]
+        part = set(st)
+        while st:
+            f = st.pop()
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g in left:
+                        left.discard(g)
+                        part.add(g)
+                        st.append(g)
+        out.append(part)
+    return out
+# Tidy: small pockets go with what surrounds them.
+for name in ("arm", "stub"):
+    for part in parts([f for f in bm.faces if kind[f] == name]):
+        if len(part) < 30:
+            for f in part:
+                kind[f] = None
+for part in parts([f for f in bm.faces if kind[f] is None and f.material_index in body_mat_ids]):
+    if len(part) < 30:
+        nb = [kind[g] for f in part for e in f.edges for g in e.link_faces if g not in part]
+        for f in part:
+            kind[f] = max(set(nb), key=nb.count) if nb else None
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if kind.get(f) == "stub"], context='FACES')
+arm_faces = {f for f in bm.faces if kind.get(f) == "arm"}
+seam = [e for e in bm.edges if len(e.link_faces) == 2 and sum(f in arm_faces for f in e.link_faces) == 1]
+bmesh.ops.split_edges(bm, edges=seam)
+bm.verts.ensure_lookup_table()
+def island(start):
+    seen, todo = {start}, [start]
+    while todo:
+        v = todo.pop()
+        for e in v.link_edges:
+            o = e.other_vert(v)
+            if o not in seen:
+                seen.add(o)
+                todo.append(o)
+    return seen
+ARM_ISLAND = {}
+keep = bm.faces.layers.int.new("ball_joint")  # the arms' tubes and balls: left out of decimation
+for side, sx in (("L", 1), ("R", -1)):
+    m = Vector((sx, 1, 1))
+    arm = island(min(bm.verts, key=lambda v: (v.co - FIST * m).length))
+    ring = [e for e in bm.edges if e.is_boundary and e.verts[0] in arm]
+    rv = list({v for e in ring for v in e.verts})
+    c0 = sum((v.co for v in rv), Vector()) / len(rv)
+    j = JOINT * m
+    j.y = c0.y
+    u = (j - c0).normalized()
+    def at(v, k):
+        """Ring k: up the tube to the joint, then round the ball to its pole."""
+        o = v.co - c0
+        o -= u * o.dot(u)  # square to the axis
+        if k <= ARM_TUBE_RINGS:
+            return c0 + (j - c0) * (k / ARM_TUBE_RINGS) + o
+        t = math.radians(90 * (k - ARM_TUBE_RINGS) / ARM_BALL_RINGS)
+        return j + o * math.cos(t) + u * o.length * math.sin(t)
+    n = ARM_TUBE_RINGS + ARM_BALL_RINGS
+    rings = {v: [v] + [bm.verts.new(at(v, k)) for k in range(1, n)] for v in rv}
+    r = sum((v.co - c0 - u * (v.co - c0).dot(u)).length for v in rv) / len(rv)
+    pole = bm.verts.new(j + u * r)
+    for e in ring:
+        a, b = e.verts
+        lp = next(l for l in e.link_faces[0].loops if l.edge == e)
+        if lp.vert is a:  # keep the arm's winding
+            a, b = b, a
+        new = [bm.faces.new((rings[a][k], rings[b][k], rings[b][k + 1], rings[a][k + 1])) for k in range(n - 1)]
+        new.append(bm.faces.new((rings[a][-1], rings[b][-1], pole)))
+        for f in new:
+            f.material_index, f.smooth = body_mat_ids[0], True
+            f[keep] = 1
+    print("arm %s: cut ring %d verts, radius %.3f, tube %.3f to the joint" % (side, len(rv), r, (j - c0).length))
+# Patch the torso's sides where the stubs came off.
+holes = [e for e in bm.edges if e.is_boundary and e.link_faces[0].material_index in body_mat_ids]
+filled = bmesh.ops.holes_fill(bm, edges=holes, sides=0)
+filled = bmesh.ops.triangulate(bm, faces=filled["faces"], quad_method='BEAUTY', ngon_method='BEAUTY')
+for f in filled["faces"]:
+    f.material_index, f.smooth = body_mat_ids[0], True
+print("arm seams %d, socket patches %d, open edges left %d" % (len(seam), len(filled["faces"]),
+      sum(e.is_boundary for e in bm.edges)))
+bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if f.material_index in body_mat_ids])
+bm.to_mesh(me)
+bm.free()
+me.update()
+
 # Low-poly: the game's toon look lights each triangle flat (owner's choice),
 # so keep few, big facets. Normals stay smooth for the outline pass. The arms
 # are decimated on their own, more gently (ARM_POLY), so they keep enough
 # rings to bend with; everything else is decimated exactly as before.
 LOW_POLY = 0.1  # (with the arms done separately this lands on the same head, eyes and body facets as 0.08 overall did)
 ARM_POLY = 0.3
-def on_arm(co):
-    d, _ = arm_dist(co)
-    return d < 0.07 and abs(co.x) > 0.15 and co.z > 0.25
 bpy.ops.object.mode_set(mode='EDIT')
 for ratio, want in ((LOW_POLY, False), (ARM_POLY, True)):
     bm = bmesh.from_edit_mesh(me)
+    arm_vs = set()
+    for sx in (1, -1):  # the arms are their own pieces now: flood from each fist
+        fist = FIST * Vector((sx, 1, 1))
+        arm_vs |= island(min(bm.verts, key=lambda v: (v.co - fist).length))
+    keep = bm.faces.layers.int.get("ball_joint")
     for f in bm.faces:
-        f.select = all(on_arm(v.co) for v in f.verts) == want
+        f.select = (f.verts[0] in arm_vs) == want and not f[keep]
     bmesh.update_edit_mesh(me)
     bpy.ops.mesh.decimate(ratio=ratio)
 bpy.ops.mesh.select_all(action='DESELECT')
 bpy.ops.object.mode_set(mode='OBJECT')
+me.attributes.remove(me.attributes["ball_joint"])
 print("scale %.4f, verts %d, faces %d" % (S, len(me.vertices), len(me.polygons)))
+
+# Which vertices are arm (each arm is now its own island).
+_nb = [[] for _ in me.vertices]
+for e in me.edges:
+    a, b = e.vertices
+    _nb[a].append(b)
+    _nb[b].append(a)
+for side, sx in (("L", 1), ("R", -1)):
+    fist = FIST * Vector((sx, 1, 1))
+    start = min(range(len(me.vertices)), key=lambda i: (me.vertices[i].co - fist).length)
+    seen, todo = {start}, [start]
+    while todo:
+        i = todo.pop()
+        for j in _nb[i]:
+            if j not in seen:
+                seen.add(j)
+                todo.append(j)
+    ARM_ISLAND[side] = seen
+print("ball-jointed arms: %d + %d verts" % (len(ARM_ISLAND["L"]), len(ARM_ISLAND["R"])))
 
 # --- skin weights by position ------------------------------------------------------
 head_mat = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Head")]
@@ -208,6 +381,9 @@ def weights(i, co):
     d, along = arm_dist(co)
     out = smooth01((abs(co.x) - 0.12) / 0.07)
     arm_f = (1 - smooth01((d - 0.05) / 0.04)) * out
+    # Ball-jointed: an arm's island rides the arm bones alone; the body none of them.
+    on_arm_island = i in ARM_ISLAND[side]
+    arm_f = 1.0 if on_arm_island else 0.0
     if arm_f > 0:
         pts = arm_points(m)
         lens = [(pts[k + 1] - pts[k]).length for k in range(len(pts) - 1)]
@@ -224,7 +400,7 @@ def weights(i, co):
             aw[names[k + 1]] = f
         mix(aw, arm_f)
     hand_f = 1 - smooth01(((co - FIST * m).length - FIST_R) / 0.03)
-    if hand_f > 0:
+    if hand_f > 0 and on_arm_island:
         mix({f"hand.{side}": 1.0}, hand_f)
     return w
 
@@ -259,7 +435,7 @@ bone("belly", (0, -0.04, BELLY_C), (0, -0.04, BELLY_C + 0.08), "lower_back")
 bone("bum", (0, 0.04, 0.16), (0, 0.04, 0.24), "hips")
 for side, sx in (("L", 1), ("R", -1)):
     m = Vector((sx, 1, 1))
-    bone(f"upper_arm.{side}", SHOULDER * m, ELBOW * m, "chest")
+    bone(f"upper_arm.{side}", JOINT * m, ELBOW * m, "chest")  # swivels on the ball joint
     pts = arm_points(m)
     for k, b in enumerate(FOREARM):
         bone(f"{b}.{side}", pts[k + 1], pts[k + 2], f"{FOREARM[k - 1] if k else 'upper_arm'}.{side}", True)

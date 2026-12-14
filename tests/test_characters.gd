@@ -746,6 +746,19 @@ func _initialize() -> void:
 		if at > 750: held[1] += 1 if bl.amount < 0.01 else -1000
 	check(held[0] > 0 and held[1] > 0, "close_eyes holds them shut (a sneeze), then they open")
 
+	print("Hands and arms stay out of the head (HeadGuard)")
+	var guard := own.guard
+	check(guard != null and absf(guard.head_ball_radius() - 0.29) < 0.02, "measures the head ball (r %.3f m)" % (guard.head_ball_radius() if guard else 0.0))
+	for clip: StringName in [&"wave_both", &"fidget_scratch"]:
+		guard.deepest_before = 0.0
+		guard.deepest_after = 0.0
+		own.play_action(clip, 2.0)
+		t0 = Time.get_ticks_msec()
+		while own.is_playing_action() and Time.get_ticks_msec() - t0 < 8000:
+			await process_frame
+		check(guard.deepest_before > 0.1 and guard.deepest_after < 0.002,
+			"%s: a fist that would sink %.2f m into the head rests on it (%.4f m)" % [clip, guard.deepest_before, guard.deepest_after])
+
 	print("Villager template: the same body and clips, a plain orb head")
 	var vil := GlbCharacterVisual.wrap(load(VILLAGER).instantiate())
 	main.add_child(vil)
