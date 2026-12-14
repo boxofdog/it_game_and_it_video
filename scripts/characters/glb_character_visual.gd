@@ -23,7 +23,9 @@ extends CharacterVisual
 ##   moment as he scrambles off).
 ## The whole body also leans and squashes/stretches on springs: a dip before
 ## setting off, stretching as it speeds up, squashing as it brakes, with a slow
-## wobble back to rest. It banks into curves, more so at a sprint. On slopes it
+## wobble back to rest. It banks into curves, more so at a sprint. On top of
+## every animation the head and arms follow through (see FollowThrough): they
+## lag behind the body's moves, overshoot and settle. On slopes it
 ## leans into the climb with quicker, shorter steps and leans back going down;
 ## on stairs the model hops up (or drops down) onto each step.
 
@@ -76,6 +78,20 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide"]
 @export_range(0.1, 1.0) var step_damping: float = 0.85
 ## Squash on landing each step, per metre of step.
 @export var step_squash: float = 0.8
+@export_group("Follow-through")
+## Head and arms on springs (see FollowThrough). Hz = how quickly they catch
+## up; damping = how much they wobble (lower = more); push = how far braking or
+## setting off throws them (radians per m/s²).
+@export var follow_through := true
+@export var head_hz: float = 2.6
+@export_range(0.05, 1.0) var head_damping: float = 0.3
+@export var head_push: float = 0.02
+@export var arm_hz: float = 2.2
+@export_range(0.05, 1.0) var arm_damping: float = 0.25
+@export var arm_push: float = 0.035
+## How much the chest's own motion in looping cycles (walk, run, idle, clamber)
+## drives it; transitions use all of theirs. The get-up has it baked in.
+@export_range(0.0, 1.0) var cycle_follow: float = 0.3
 @export_group("Banking")
 ## Degrees of lean per m/s² of sideways (turning) acceleration.
 @export var bank_per_ms2: float = 1.2
@@ -112,6 +128,7 @@ var _step_vel := 0.0
 var _step_target := 0.0
 var _model: Node3D
 var _on_stairs := false
+var _follow: FollowThrough
 
 
 ## Wrap an instantiated .glb scene.
@@ -140,6 +157,11 @@ func _ready() -> void:
 	_add_bone_attachments()
 	if animation_player:
 		_measure_strides()
+	var skeletons := find_children("*", "Skeleton3D", true, false)
+	if follow_through and not skeletons.is_empty():
+		_follow = FollowThrough.new()
+		_follow.name = "FollowThrough"
+		skeletons.front().add_child(_follow)
 
 
 func _index_clips() -> void:
@@ -235,6 +257,7 @@ func has_clip(clip: StringName) -> bool:
 func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
+	_update_follow()
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
 	_scramble = maxf(_scramble - delta, 0.0)
@@ -278,6 +301,23 @@ func update_ground(incline: float, on_stairs: bool, step_offset: float, delta: f
 	_step_y += _step_vel * delta
 	if _model:
 		_model.position.y = _step_y
+
+
+func _update_follow() -> void:
+	if _follow == null:
+		return
+	_follow.head_hz = head_hz
+	_follow.head_damping = head_damping
+	_follow.head_push = head_push
+	_follow.arm_hz = arm_hz
+	_follow.arm_damping = arm_damping
+	_follow.arm_push = arm_push
+	if current == &"get_up":
+		_follow.clip_weight = 0.0  # baked into the clip already
+	elif current in [&"idle", &"walk", &"run", &"clamber"]:
+		_follow.clip_weight = cycle_follow
+	else:
+		_follow.clip_weight = 1.0
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while

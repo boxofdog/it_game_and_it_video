@@ -109,6 +109,32 @@ func _initialize() -> void:
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
+	print("Follow-through: head and arms lag, overshoot and settle")
+	var ft: FollowThrough = own.find_child("FollowThrough", true, false)
+	check(ft != null and ft._head >= 0 and ft._arms.size() == 2, "the template gets a follow-through layer on its head and arms")
+	Input.action_press("sprint")
+	Input.action_press("move_left")
+	var trail := 0.0
+	for i in 30:
+		await physics_frame
+		trail = maxf(trail, ft.arm_offsets[0].length())
+	check(trail > 0.15, "setting off throws the arms back (%.0f deg)" % rad_to_deg(trail))
+	for i in 70: await physics_frame
+	var heading := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
+	Input.action_release("move_left")
+	var nod := 0.0
+	var back := 0.0
+	for i in 40:
+		await physics_frame
+		var tip := ft.head_offset.cross(Vector3.UP).dot(heading)  # + = head thrown forward
+		nod = maxf(nod, tip)
+		back = minf(back, tip)
+	check(nod > 0.1 and back < -0.02, "a hard stop flops the head forward (%.0f deg), then it rocks back (%.0f deg)" % [rad_to_deg(nod), rad_to_deg(back)])
+	for i in 40: await physics_frame
+	check(ft.head_offset.length() < 0.03 and ft.arm_offsets[0].length() < 0.05, "and settles (%.1f deg)" % rad_to_deg(ft.head_offset.length()))
+	Input.action_release("sprint")
+	for i in 20: await physics_frame
+
 	print("Banking into curves")
 	var banks := {}
 	for gait in [["walk", false], ["sprint", true]]:
