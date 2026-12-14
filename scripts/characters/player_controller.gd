@@ -23,7 +23,7 @@ const DROWN_MESSAGE := "You went too deep..."
 ## - round behind him (degrees off where he's facing).
 @export var look_dead_zone := Vector2(0.4, 0.9)
 @export var head_zone := Vector2(1.1, 2.4)
-@export var behind_zone := Vector2(120.0, 150.0)
+@export var behind_zone := Vector2(145.0, 165.0)
 
 @onready var motor: CharacterMotor = get_parent()
 
