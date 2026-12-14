@@ -1,5 +1,5 @@
 """Build the player stand-in from the owner's turnaround sketch: a big round
-head (dark void face, glowing tall-oval eyes), a soft bean body with a real
+head (dark void face, cream pill eyes), a soft bean body with a real
 waist and hips, short peg legs tapering to points, thin noodle arms with ball
 fists. Rigged with the shared bone names (assets/models/README.md) and
 hand-animated: idle, a bouncy peg-step walk, a scurrying run.
@@ -18,18 +18,18 @@ coll = scene.collection
 
 # --- proportions (metres; Z up, the character faces -Y) -----------------------
 HEIGHT = 1.2
-HEAD_R = 0.27                   # head is ~45% of the height
+HEAD_R = 0.285                  # head is ~48% of the height
 HEAD_Z = HEIGHT - HEAD_R        # head centre
 HIP_Z = 0.22                    # hip joints (legs are ~1/6 of the height)
 ANKLE = 0.03                    # ankle height: the peg tip is below it
-LEG_X = 0.075
-SHOULDER = Vector((0.10, 0, 0.595))
-ARM_ANGLE = math.radians(26)    # arms hang out from the shoulders, clear of the body
-ARM_LEN = 0.29
-FIST_R = 0.05
+LEG_X = 0.074
+SHOULDER = Vector((0.088, 0, 0.585))
+ARM_ANGLE = math.radians(35)    # short arms out from high shoulders, clear of the body
+ARM_LEN = 0.19
+FIST_R = 0.062
 ARM_DIR = Vector((math.sin(ARM_ANGLE), 0, -math.cos(ARM_ANGLE)))
 WRIST = SHOULDER + ARM_DIR * ARM_LEN
-FIST = WRIST + ARM_DIR * (FIST_R * 0.8)
+FIST = WRIST + ARM_DIR * (FIST_R * 0.7)
 THIGH_LEN = SHIN_LEN = (HIP_Z - ANKLE) / 2
 
 # --- mesh helpers ----------------------------------------------------------------
@@ -80,21 +80,24 @@ def add(bm_into, bm):
 
 # --- clay: body, legs, arms and fists fused into one surface ---------------------
 clay_bm = bmesh.new()
-# Body: nearly straight-sided from the front, widening gently to the hips. From
-# the side the lower back swoops in above a rounded seat.
+# Body: no neck; the shoulders run straight up into the head, and the body
+# widens gently to the hips, its sides running on down into the legs. From the
+# side the lower back swoops in.
 add(clay_bm, lathe([(z, rx, f, b, 0) for z, rx, f, b in (
-    (0.19, 0.105, 0.075, 0.09), (0.22, 0.142, 0.095, 0.12), (0.28, 0.15, 0.10, 0.132),
-    (0.35, 0.147, 0.10, 0.112), (0.42, 0.14, 0.098, 0.08), (0.49, 0.131, 0.094, 0.068),
-    (0.56, 0.12, 0.089, 0.072), (0.62, 0.102, 0.078, 0.072), (0.67, 0.07, 0.055, 0.055))]))
-# Peg legs: full through the top, then tapering to a point.
+    (0.22, 0.10, 0.07, 0.08), (0.26, 0.145, 0.095, 0.105), (0.32, 0.148, 0.10, 0.112),
+    (0.40, 0.138, 0.098, 0.09), (0.48, 0.124, 0.094, 0.072), (0.55, 0.11, 0.089, 0.074),
+    (0.61, 0.10, 0.085, 0.078), (0.66, 0.097, 0.082, 0.076), (0.72, 0.085, 0.072, 0.068))]))
+# Legs: each half of the hips, splitting from a high, narrow V and tapering to
+# a soft point.
 for sx in (1, -1):
-    add(clay_bm, lathe([(z, r, r, r, sx * LEG_X) for z, r in (
-        (0.004, 0.005), (0.02, 0.017), (0.045, 0.032), (0.08, 0.046), (0.12, 0.055),
-        (0.17, 0.061), (0.22, 0.064), (0.27, 0.064))]))
-# Noodle arms, a little thicker where they join the shoulder, and ball fists.
+    add(clay_bm, lathe([(z, r, f, b, sx * LEG_X) for z, r, f, b in (
+        (0.004, 0.006, 0.006, 0.006), (0.02, 0.022, 0.022, 0.024), (0.05, 0.04, 0.04, 0.045),
+        (0.09, 0.054, 0.058, 0.065), (0.14, 0.064, 0.073, 0.08), (0.20, 0.07, 0.082, 0.092),
+        (0.26, 0.074, 0.09, 0.10), (0.32, 0.074, 0.09, 0.10))]))
+# Noodle arms, flaring into the shoulder, and ball fists.
 for sx in (1, -1):
     m = Vector((sx, 1, 1))
-    add(clay_bm, tube(SHOULDER * m, ARM_DIR * m, [0.032, 0.027, 0.025, 0.024, 0.024, 0.024], ARM_LEN))
+    add(clay_bm, tube(SHOULDER * m, ARM_DIR * m, [0.04, 0.035, 0.033, 0.032, 0.031, 0.031], ARM_LEN))
     add(clay_bm, sphere(FIST * m, (FIST_R,) * 3, 16, 8))
 clay_mesh = bpy.data.meshes.new("Clay")
 clay_bm.to_mesh(clay_mesh)
@@ -105,7 +108,7 @@ bpy.context.view_layer.objects.active = clay
 remesh = clay.modifiers.new("Fuse", 'REMESH')
 remesh.mode, remesh.voxel_size, remesh.use_smooth_shade = 'VOXEL', 0.006, True
 smooth = clay.modifiers.new("Fillet", 'SMOOTH')
-smooth.factor, smooth.iterations = 0.6, 8
+smooth.factor, smooth.iterations = 0.6, 12
 decimate = clay.modifiers.new("Lighten", 'DECIMATE')
 decimate.ratio = 0.3
 for mod in ("Fuse", "Fillet", "Lighten"):
@@ -126,7 +129,7 @@ def clay_weights(co):
     w.update({"hips": 1 - t, "chest": t})
     side, sx = ("L", 1) if co.x >= 0 else ("R", -1)
     # Legs, below the seat (not the crotch between them).
-    leg_f = smooth01((0.24 - co.z) / 0.06) * smooth01(abs(co.x) / 0.03)
+    leg_f = smooth01((0.27 - co.z) / 0.07) * smooth01(abs(co.x) / 0.03)
     if leg_f > 0:
         k = smooth01((HIP_Z - 0.05 - co.z) / 0.11)
         f = smooth01((ANKLE + 0.012 - co.z) / 0.012)
@@ -137,7 +140,7 @@ def clay_weights(co):
     rel = co - start
     s = rel.dot(direction) / ARM_LEN
     d = (rel - direction * rel.dot(direction)).length
-    arm_f = smooth01(s / 0.18) * (1 - smooth01((d - 0.035) / 0.03))
+    arm_f = smooth01(s / 0.2) * (1 - smooth01((d - 0.045) / 0.03))
     if arm_f > 0 and s < 1.1:
         k = smooth01((s - 0.25) / 0.5)
         mix({f"upper_arm.{side}": 1 - k, f"forearm.{side}": k}, arm_f)
@@ -146,14 +149,18 @@ def clay_weights(co):
         mix({f"hand.{side}": 1.0}, hand_f)
     return w
 
-# --- head (a void) and eyes: tall ovals, glowing ----------------------------------
+# --- head (a void) and eyes: flat cream pills ----------------------------------
 head_bm = bmesh.new()
 add(head_bm, sphere(Vector((0, 0, HEAD_Z)), (HEAD_R,) * 3, 32, 16))
 eye_faces_from = len(head_bm.faces)
 for sx in (1, -1):
-    ex, ez = 0.085 * sx, HEAD_Z + 0.02
-    ey = -math.sqrt(HEAD_R ** 2 - ex ** 2 - (ez - HEAD_Z) ** 2) + 0.012
-    add(head_bm, sphere(Vector((ex, ey, ez)), (0.034, 0.02, 0.068), 16, 8))
+    ex, ez = 0.095 * sx, HEAD_Z - 0.02
+    ey = -math.sqrt(HEAD_R ** 2 - ex ** 2 - (ez - HEAD_Z) ** 2) + 0.006
+    eye = sphere(Vector((0, 0, 0)), (0.03, 0.012, 0.075), 16, 10)
+    # Sit flush on the head: face along the surface normal there.
+    normal = Vector((ex, ey, ez - HEAD_Z)).normalized()
+    bmesh.ops.transform(eye, matrix=Matrix.Translation((ex, ey, ez)) @ Vector((0, -1, 0)).rotation_difference(normal).to_matrix().to_4x4(), verts=eye.verts)
+    add(head_bm, eye)
 head_bm.faces.ensure_lookup_table()
 for i, f in enumerate(head_bm.faces):
     f.material_index = 1 if i >= eye_faces_from else 0
@@ -171,13 +178,15 @@ def material(name, color, emission=None, rough=0.9):
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*color, 1)
     bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Specular IOR Level"].default_value = 0.15  # matte, no shine
     if emission:
         bsdf.inputs["Emission Color"].default_value = (*emission, 1)
-        bsdf.inputs["Emission Strength"].default_value = 1.0
+        bsdf.inputs["Emission Strength"].default_value = 0.3  # stays readable in shade
     return mat
-clay_mesh.materials.append(material("Clay (placeholder)", (0.40, 0.31, 0.23)))  # linear; about #A89482
-head_mesh.materials.append(material("Void", (0.012, 0.011, 0.016)))
-head_mesh.materials.append(material("Eye glow", (0.9, 0.88, 0.8), emission=(0.9, 0.88, 0.8)))
+# Soft and matte. Colours are linear: clay about #B8A391, void about #3B3433.
+clay_mesh.materials.append(material("Clay (placeholder)", (0.47, 0.36, 0.28), rough=0.85))
+head_mesh.materials.append(material("Void", (0.044, 0.036, 0.034), rough=1.0))
+head_mesh.materials.append(material("Eye", (0.80, 0.72, 0.60), emission=(0.80, 0.72, 0.60), rough=1.0))
 
 # --- armature (shared bone names) ------------------------------------------------
 arm_data = bpy.data.armatures.new("Rig")
