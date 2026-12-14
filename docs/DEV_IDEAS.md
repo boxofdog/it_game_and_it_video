@@ -24,7 +24,6 @@ Suggestions:
 
 ## Open design questions
 
-- **Pixel render style:** the smooth orb head reads too perfect. TEMPORARY in-game trial ([swapper](../scripts/debug/render_style_swapper.gd)): keys 1-5 pick now / chunky pixels / low-poly facets / voxel snap / low-poly toon + outline (player only, except chunky pixels); Z cycles zoom. Remove once chosen.
 - What does a "day" look like? Real-time clock like *AC*, or in-game days like *Stardew*? *(undecided)*
 - The Abyssal One's name, and how he "looks" (just bubbles? tentacles? an eye?)
 - What do prayers look like as a resource? A number, physical objects, something stranger?

@@ -11,7 +11,7 @@ Planned developer tool: [dialogue coverage specification](DIALOGUE_COVERAGE.md).
 | Characters | [motor](../scripts/characters/character_motor.gd), [player controller](../scripts/characters/player_controller.gd), [visuals](../scripts/characters/character_visual.gd), [placeholders](../scenes/characters/visuals), [model conventions](../assets/models/README.md), [player model](../assets/models/character_template), [Blender rigging and animation](../tools/blender/rig_character_template.py), [tests](../tests/test_characters.gd) |
 | Death | [death screen](../scripts/death_screen.gd) |
 | Camera and pixel rendering | [camera](../scripts/iso_camera.gd), [display](../scripts/pixel_display.gd) |
-| World curvature | [material adapter](../scripts/world_curve.gd), [shader](../shaders/world_curved.gdshader) |
+| World curvature and toon look | [material adapter](../scripts/world_curve.gd), [shader](../shaders/world_curved.gdshader), [outline](../shaders/world_outline.gdshader), [shared](../shaders/world_curve.gdshaderinc) |
 | Terrain and collision | [grid](../scripts/world_grid.gd), [map authoring](../assets/maps/README.md) |
 | Procedural wilds | [generator](../scripts/world_generator.gd), [conifer mesh](../scripts/conifer_mesh.gd) |
 | Village layout and cabins | [level](../scenes/levels/test_level.tscn), [reusable cabin](../scenes/props/cabin.tscn) |

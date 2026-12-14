@@ -8,7 +8,9 @@ The source is the owner's file as made: "Body" (Char_Body / Char_Head
 materials) with "Eyes" parented to it, facing -Y, Z up, 2.087 units tall.
 Re-running overwrites hand edits made to the rigged file. Needs Blender 5.x
 (or the `bpy` module):
-  python rig_character_template.py -- <source.blend> <out.blend> <out.glb>"""
+  python rig_character_template.py -- <source.blend> <out.blend> <out.glb>
+The rigged model is decimated to a low-poly copy (LOW_POLY) for the game's
+faceted toon look; the source keeps full detail."""
 import bpy, sys, math
 from mathutils import Vector, Quaternion, Matrix
 
@@ -38,7 +40,13 @@ bpy.ops.object.join()
 me = body.data
 S = 1.2 / max(v.co.z for v in me.vertices)
 me.transform(Matrix.Scale(S, 4))
-print("scale %.4f, verts %d" % (S, len(me.vertices)))
+# Low-poly: the game's toon look lights each triangle flat (owner's choice),
+# so keep few, big facets. Normals stay smooth for the outline pass.
+LOW_POLY = 0.08
+lowpoly = body.modifiers.new("Low poly", 'DECIMATE')
+lowpoly.ratio = LOW_POLY
+bpy.ops.object.modifier_apply(modifier="Low poly")
+print("scale %.4f, verts %d, faces %d" % (S, len(me.vertices), len(me.polygons)))
 
 # --- joints (metres; the character faces -Y) ---------------------------------------
 # Measured on the source mesh: the head is a ball on a body with no neck; the

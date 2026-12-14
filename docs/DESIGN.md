@@ -10,14 +10,14 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 ## Look & feel
 
 - **Camera:** isometric, cozy-game framing (refs: *A Short Hike*, *Animal Crossing*, *Lil Gator Game*).
-- **Render:** medium-poly 3D, rendered at low resolution and scaled up for a pixelly look.
+- **Render:** low-poly toon 3D, rendered at low resolution and scaled up for a pixelly look. Everything is lit flat per facet in three hard bands, and characters and props get a dark one-pixel outline (terrain and water don't).
 - **World shape:** a "tiny globe" like *Animal Crossing*: the world rolls away over a horizon
   as you walk up the screen, so heading north feels a little like walking downhill.
 - **Setting:** Pacific Northwest. A village in a clearing, hemmed in by a **looming conifer
   forest** and a **large, dark lake**. Overcast skies, mist, mossy greens, timber cabins.
   No deciduous trees.
 - **Characters:** stubby anthropomorphic animals; shared body/rig conventions with species-specific heads, tails, ears and antlers. Add body sizes as needed; see [species and body variants](DEV_IDEAS.md#characters-and-village-life).
-- **Player (for now):** the owner's character model: a big round void head with cream pill eyes, no neck, a soft body flowing into short peg legs, noodle arms with ball fists; untextured. Wispy darkness particles drifting from his face are planned. The hooded figure remains as a placeholder visual. Gait (proposal, awaiting owner review): hand-made and playful; his short legs skip along (a short contact, then a little float) with swinging noodle arms, waddling hips and a wobbling head; the sprint scurries faster with a forward lean. He dips before setting off and stretches as he speeds up; letting go of a sprint skids him to a stop with a wobbly settle; reversing a sprint skids, then pivots and pushes off. Squash and stretch stay slow and springy.
+- **Player (for now):** the owner's character model: a big round (faceted) void head with cream pill eyes, no neck, a soft body flowing into short peg legs, noodle arms with ball fists; untextured. Wispy darkness particles drifting from his face are planned. The hooded figure remains as a placeholder visual. Gait (proposal, awaiting owner review): hand-made and playful; his short legs skip along (a short contact, then a little float) with swinging noodle arms, waddling hips and a wobbling head; the sprint scurries faster with a forward lean. He dips before setting off and stretches as he speeds up; letting go of a sprint skids him to a stop with a wobbly settle; reversing a sprint skids, then pivots and pushes off. Squash and stretch stay slow and springy.
 - **No combat.** All pressure is social, spiritual and economic.
 - **No jumping.** Ramps are how you get around; future traversal options are in [development ideas](DEV_IDEAS.md#open-design-questions).
 - **Tone:** cozy on the surface, sinister underneath. Lots of flavor text.

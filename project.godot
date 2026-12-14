@@ -93,3 +93,7 @@ main_camera_position={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+pixel_world_size={
+"type": "float",
+"value": 0.0166
+}

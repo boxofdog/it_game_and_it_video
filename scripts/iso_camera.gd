@@ -98,6 +98,10 @@ func _update_world_curve(b: Basis) -> void:
 	RenderingServer.global_shader_parameter_set("curve_radius", world_curve_radius if world_curve_enabled else 0.0)
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)
 	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)
+	# Metres per low-res pixel (orthographic), for pixel-wide outlines.
+	var view_height := get_viewport().get_visible_rect().size.y
+	if view_height > 0.0:
+		RenderingServer.global_shader_parameter_set("pixel_world_size", size / view_height)
 	if target:
 		RenderingServer.global_shader_parameter_set("player_position", _target_position())
 

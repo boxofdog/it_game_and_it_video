@@ -9,8 +9,13 @@ extends Node
 ##
 ## To keep something flat (e.g. a UI-ish 3D element), give the node a
 ## metadata entry called "no_curve" set to true.
+##
+## The curved shader also gives the game its low-poly toon look (flat facets,
+## banded light), and a second pass draws a dark outline. Big surfaces opt out
+## of the outline with a "no_outline" metadata entry on their material.
 
 const CURVED_SHADER := preload("res://shaders/world_curved.gdshader")
+const OUTLINE_SHADER := preload("res://shaders/world_outline.gdshader")
 
 ## Bent geometry can land somewhere its original bounding box wasn't, so give
 ## the renderer some slack before it decides something is off-screen.
@@ -71,5 +76,10 @@ func curved(mat: Material) -> Material:
 	if src.emission_enabled:
 		out.set_shader_parameter("emission", src.emission)
 		out.set_shader_parameter("emission_energy", src.emission_energy_multiplier)
+	if not src.get_meta("no_outline", false):
+		var outline := ShaderMaterial.new()
+		outline.shader = OUTLINE_SHADER
+		outline.set_shader_parameter("occlusion_fade", src.get_meta("occlusion_fade", false))
+		out.next_pass = outline
 	_cache[mat] = out
 	return out
