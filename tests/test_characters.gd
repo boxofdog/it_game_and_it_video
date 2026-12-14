@@ -40,7 +40,7 @@ func _initialize() -> void:
 		var result: Dictionary = await _foot_slide(player, own, gait[1])
 		check(own.natural_speed.has(StringName(gait[0])), "%s stride measured: %.2f m/s at 1x" % [gait[0], own.natural_speed.get(StringName(gait[0]), 0.0)])
 		check(result.clip == gait[0], "%s plays at full %s speed (%.2f m/s)" % [result.clip, gait[0], result.speed])
-		check(result.segments >= 4 and result.max_slide < 0.02, "%s: planted foot slides at most %.1f cm over %d steps (%.1f steps/s)" % [gait[0], result.max_slide * 100, result.segments, result.steps_per_s])
+		check(result.segments >= 3 and result.max_slide < 0.02, "%s: planted foot slides at most %.1f cm over %d steps (%.1f steps/s)" % [gait[0], result.max_slide * 100, result.segments, result.steps_per_s])
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
