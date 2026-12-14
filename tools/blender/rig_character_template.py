@@ -149,8 +149,11 @@ for pb in rig.pose.bones:
 def pose(frame, rots, offsets, stretch=None):
     for name, parts in rots.items():
         q = Quaternion()
-        for axis, deg in parts:
-            q = q @ Quaternion(axis, math.radians(deg))
+        if isinstance(parts, Quaternion):
+            q = parts
+        else:
+            for axis, deg in parts:
+                q = q @ Quaternion(axis, math.radians(deg))
         pb = rig.pose.bones[name]
         rest = pb.bone.matrix_local.to_3x3()
         pb.rotation_quaternion = (rest.inverted() @ q.to_matrix() @ rest).to_quaternion()
@@ -197,35 +200,54 @@ def hermite(a, b, ma, mb, s):
     return ((2 * s**3 - 3 * s**2 + 1) * a + (s**3 - 2 * s**2 + s) * ma
             + (-2 * s**3 + 3 * s**2) * b + (s**3 - s**2) * mb)
 
-def locomotion(name, frames, duty, reach, low, bob, lift, upper_fn, toe=12.0):
-    """An IK gait. The pelvis follows its own smooth bob: `low` x leg length
-    above the ankles at each foot contact, `bob` m higher mid-step (so the body
-    rises and falls in one clean wave, never jolts). Each foot is planted for
-    `duty` of the cycle, sliding back at an even speed from `reach` x leg length
-    ahead of the hip to the same distance behind, then swings forward on an arc
-    `lift` m high. The right leg runs half a cycle behind the left."""
+def locomotion(name, frames, duty, reach, low, bob, lift, upper_fn, toe=12.0,
+               twist=0.0, hike=0.0, sway=0.0, tilt=0.0):
+    """An IK gait. The pelvis follows its own smooth motion: a bob (`low` x leg
+    length above the ankles at each foot contact, `bob` m higher mid-step), a
+    `twist` (degrees; the forward leg's hip leads), a `hike` (degrees; the
+    planted side's hip rises), a `sway` (m, over the planted foot) and a
+    forward `tilt`. The chest counters the twist and hike. Each foot is planted
+    for `duty` of the cycle, sliding back at an even speed from `reach` x leg
+    length ahead of the hip to the same distance behind, then swings forward on
+    an arc `lift` m high. Legs are solved in 3D from wherever the pelvis puts
+    each hip joint, so planted feet stay put and flat. The right leg runs half
+    a cycle behind the left."""
     new_action(name, frames)
     L = THIGH_LEN + SHIN_LEN
     R = reach * L
     swing_tangent = 0.3 * 2 * R * (1 - duty) / duty  # foot eases out of / into the planted slide
+    hips_head = rig.data.bones["hips"].head_local
     for f in range(frames + 1):
         p = (f % frames) / frames
         span = low * L + bob * (1 - math.cos(p * math.tau * 2)) / 2
+        yaw = -twist * math.cos(p * math.tau)     # left leg forward at p = 0
+        roll = -hike * math.sin(p * math.tau)     # left planted for the first half
+        shift = Vector((sway * math.sin(p * math.tau), 0, span - L))
+        pelvis = Quaternion(Z, math.radians(yaw)) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(tilt))
         rots, offs, stretch = upper_fn(p)
+        rots["hips"] = pelvis
+        rots["chest"] = [(X, -tilt), (Y, -0.8 * roll), (Z, -yaw)] + rots.get("chest", [])
         for side, q in (("L", p), ("R", (p + 0.5) % 1.0)):
             if q < duty:
-                z, height, toes = lerp(-R, R, q / duty), span, 0.0
+                z, height, toes = lerp(-R, R, q / duty), 0.0, 0.0
             else:
                 t = (q - duty) / (1 - duty)
                 z = hermite(R, -R, swing_tangent, swing_tangent, t)
-                height = span - lift * math.sin(math.pi * t)
+                height = lift * math.sin(math.pi * t)
                 toes = toe * math.sin(math.pi * t)
-            thigh, knee = leg_ik(z, height)
-            rots[f"thigh.{side}"] = [(X, thigh)]
-            rots[f"shin.{side}"] = [(X, knee)]
-            rots[f"foot.{side}"] = [(X, -(thigh + knee) + toes)]
-        h = offs.get("hips", (0, 0, 0))
-        offs["hips"] = (h[0], 0, span - L + h[2])
+            thigh_bone = rig.data.bones[f"thigh.{side}"]
+            hip = hips_head + shift + pelvis @ (thigh_bone.head_local - hips_head)
+            ankle = Vector((thigh_bone.head_local.x, z, ANKLE + height))
+            v = pelvis.inverted() @ (ankle - hip)      # hip -> ankle, pelvis frame
+            sag, knee = leg_ik(v.y, math.hypot(v.x, v.z))
+            spread = math.degrees(math.atan2(-v.x, -v.z))
+            q_thigh = Quaternion(Y, math.radians(spread)) @ Quaternion(X, math.radians(sag))
+            q_shin = Quaternion(X, math.radians(knee))
+            rots[f"thigh.{side}"] = q_thigh
+            rots[f"shin.{side}"] = q_shin
+            # Foot level in the world (plus toe droop while swinging).
+            rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
+        offs["hips"] = (shift.x + offs.get("hips", (0, 0, 0))[0], 0, shift.z)
         pose(f, rots, offs, stretch)
 
 def bounce(p, lag):
@@ -237,9 +259,8 @@ def bounce(p, lag):
 def walk_upper(p):
     s = cyc(p)              # +1 when the left leg is forward
     a = cyc(p - 0.06)       # arms trail slightly
-    side = math.sin(p * math.tau)
     rots = {
-        "chest": [(X, 4 + 1.5 * bounce(p, 0.08)), (Z, 7 * s), (Y, -3 * side)],
+        "chest": [(X, 4 + 1.5 * bounce(p, 0.08)), (Z, 5 * s)],
         "head": [(X, -3 + 2.5 * bounce(p, 0.16)), (Z, -3 * s)],
         "upper_arm.L": [(X, 28 * a), (Y, 8 + 2 * bounce(p, 0.1))], "upper_arm.R": [(X, -28 * a), (Y, -8 - 2 * bounce(p, 0.1))],
         "forearm.L": [(X, -(14 + 14 * max(0, -a)))], "forearm.R": [(X, -(14 + 14 * max(0, a)))],
@@ -251,9 +272,8 @@ def walk_upper(p):
 def run_upper(p):
     s = cyc(p)
     a = cyc(p - 0.04)
-    side = math.sin(p * math.tau)
     rots = {
-        "chest": [(X, 12 + 2 * bounce(p, 0.08)), (Z, 9 * s), (Y, -3 * side)],
+        "chest": [(X, 12 + 2 * bounce(p, 0.08)), (Z, 6 * s)],
         "head": [(X, -9 + 3 * bounce(p, 0.16)), (Z, -4 * s)],
         "upper_arm.L": [(X, 34 * a), (Y, 9)], "upper_arm.R": [(X, -34 * a), (Y, -9)],
         "forearm.L": [(X, -(34 + 14 * max(0, -a)))], "forearm.R": [(X, -(34 + 14 * max(0, a)))],
@@ -273,8 +293,10 @@ for f in range(0, 91, 3):
         "forearm.L": [(X, -10 - 3 * b)], "forearm.R": [(X, -10 - 3 * b)],
     }, {"hips": (0.006 * b, 0, -0.004 * (1 - math.cos(p * math.tau)) / 2)})
 
-locomotion("walk", 30, duty=0.40, reach=0.62, low=0.77, bob=0.025, lift=0.05, upper_fn=walk_upper)
-locomotion("run", 24, duty=0.25, reach=0.70, low=0.70, bob=0.03, lift=0.08, upper_fn=run_upper, toe=20.0)
+locomotion("walk", 30, duty=0.40, reach=0.62, low=0.77, bob=0.025, lift=0.05, upper_fn=walk_upper,
+           twist=9, hike=6, sway=0.012, tilt=2)
+locomotion("run", 24, duty=0.25, reach=0.70, low=0.70, bob=0.03, lift=0.08, upper_fn=run_upper, toe=20.0,
+           twist=11, hike=5, sway=0.006, tilt=6)
 rig.animation_data.action = None
 reset()
 
