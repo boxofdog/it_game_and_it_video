@@ -23,8 +23,19 @@ signal motion(event: StringName)
 @export var sprint_ramp: float = 4.0
 ## Letting go after sprinting flat out this long (seconds) is a hard stop.
 @export var hard_stop_after: float = 0.6
-## Reversing faster than this (m/s) skids to a halt before turning around.
+## Reversing faster than this (m/s) skids to a halt before turning around:
+## the stick at least `skid_angle` degrees from where he's going.
 @export var skid_speed: float = 3.0
+@export var skid_angle: float = 150.0
+## A hairpin: the stick swung `hairpin_angle` degrees or more from where he's
+## going (short of a skid) faster than `hairpin_speed` m/s. Too tight to bank
+## round, so he plants his inside peg, spins round on it with a little hop
+## over `hairpin_time` seconds, and pushes off the new way keeping
+## `hairpin_keep` of his speed.
+@export var hairpin_angle: float = 100.0
+@export var hairpin_speed: float = 2.5
+@export var hairpin_time: float = 0.33
+@export_range(0.0, 1.0) var hairpin_keep: float = 0.85
 ## How hard a skid brakes (like acceleration; lower slides further).
 @export var skid_friction: float = 10.0
 ## How long (seconds) turning round on one peg takes after a skid.
@@ -78,6 +89,12 @@ var facing_yaw := 0.0
 var skidding := false
 ## True while pivoting round on the spot after a skid (then he scrambles off).
 var pivoting := false
+## True while spinning round a hairpin on one peg.
+var hairpinning := false
+var _hairpin_left := 0.0
+var _hairpin_from := 0.0
+var _hairpin_to := 0.0
+var _hairpin_speed := 0.0
 var visual: CharacterVisual
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -204,10 +221,19 @@ func _physics_process(delta: float) -> void:
 	elif _was_steering and not steering:
 		_motion_event(&"hard_stop" if _full_sprint_time >= hard_stop_after else &"stop")
 	_was_steering = steering
-	if not skidding and steering and ground.length() > skid_speed \
-			and Vector2(direction.x, direction.z).normalized().dot(ground.normalized()) < -0.5:
+	var off_course := rad_to_deg(Vector2(direction.x, direction.z).angle_to(ground)) if steering and ground.length() > 0.1 else 0.0
+	if not skidding and not hairpinning and steering and ground.length() > skid_speed and absf(off_course) >= skid_angle:
 		skidding = true
 		_motion_event(&"skid")
+	elif not skidding and not pivoting and not hairpinning and steering and ground.length() > hairpin_speed \
+			and absf(off_course) >= hairpin_angle:
+		# Round on the inside peg: the side the stick swung to.
+		hairpinning = true
+		_hairpin_left = hairpin_time
+		_hairpin_from = facing_yaw
+		_hairpin_to = atan2(-direction.x, -direction.z)
+		_hairpin_speed = ground.length()
+		_motion_event(&"hairpin_left" if angle_difference(facing_yaw, _hairpin_to) >= 0.0 else &"hairpin_right")
 	elif skidding and (not steering or ground.length() < 0.6):
 		skidding = false
 		if steering:
@@ -233,9 +259,26 @@ func _physics_process(delta: float) -> void:
 			pivoting = false
 			_motion_event(&"scramble")
 	_update_surge(ground, Vector2(target.x, target.z), steering)
+	var push_off := false
+	if hairpinning:
+		_hairpin_left -= delta
+		if steering:
+			_hairpin_to = atan2(-direction.x, -direction.z)
+		# Spin round on the peg (done a little before he pushes off).
+		var k := smoothstep(0.0, 1.0, clampf(1.0 - _hairpin_left / (hairpin_time * 0.85), 0.0, 1.0))
+		facing_yaw = _hairpin_from + angle_difference(_hairpin_from, _hairpin_to) * k
+		if not steering:
+			hairpinning = false
+		elif _hairpin_left <= 0.0:
+			hairpinning = false
+			push_off = true
 	var rate := skid_friction if skidding else acceleration
 	if skidding or pivoting:
 		target = Vector3.ZERO  # brake to a halt and turn round before setting off
+	elif hairpinning:
+		# Nearly stopped on the peg, drifting the way he faces.
+		target = Basis(Vector3.UP, facing_yaw) * Vector3.FORWARD * _hairpin_speed * 0.1
+		rate = 45.0
 	var weight := clampf((rate if is_on_floor() else rate * air_control) * delta, 0.0, 1.0)
 	var was_speed := ground.length()
 	velocity.x = lerpf(velocity.x, target.x, weight)
@@ -247,12 +290,18 @@ func _physics_process(delta: float) -> void:
 		now = now.limit_length(cap)
 		velocity.x = now.x
 		velocity.z = now.y
+	if push_off:
+		# Off the peg the new way, most of his speed back at once.
+		var out := Basis(Vector3.UP, facing_yaw) * Vector3.FORWARD * _hairpin_speed * hairpin_keep
+		velocity.x = out.x
+		velocity.z = out.z
+		_motion_event(&"scramble")
 	if sprinting and steering and now.length() > sprint_speed * 0.9:
 		_full_sprint_time += delta
 	else:
 		_full_sprint_time = 0.0
 
-	if steering and not skidding and not pivoting:
+	if steering and not skidding and not pivoting and not hairpinning:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
 
 	_finish_move(on_stairs, delta)
@@ -264,7 +313,7 @@ func _update_surge(ground: Vector2, target: Vector2, steering: bool) -> void:
 	var delta := get_physics_process_delta_time()
 	var pace := ground.length()
 	var asked := target.length()
-	if not steering or skidding or pivoting:
+	if not steering or skidding or pivoting or hairpinning:
 		_pace = 0.0  # a fresh start (or a scramble) has its own moves
 	elif pace > walk_speed * 0.5 and ground.normalized().dot(target.normalized()) > 0.8 \
 			and _pace - pace >= surge_drop and asked - pace >= surge_gap:

@@ -109,6 +109,65 @@ func _initialize() -> void:
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
+	print("Hairpin: too tight to bank, he spins round on one peg with a hop")
+	var hctrl: Node = player.get_node("Controller")
+	hctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	var hp_events: Array[StringName] = []
+	var on_hp := func(e: StringName) -> void: hp_events.append(e)
+	player.motion.connect(on_hp)
+	var hskel: Skeleton3D = own.find_children("*", "Skeleton3D", true, false).front()
+	var hips_bone := hskel.find_bone("hips")
+	# [label, turn (deg), sprint, expect a hairpin]
+	for c in [["130 deg at a sprint", 130.0, true, true], ["70 deg at a sprint (a banked curve)", 70.0, true, false],
+			["130 deg at a walk", 130.0, false, false]]:
+		player.move_direction = Vector3.ZERO
+		player.teleport(spawn)
+		for i in 10: await physics_frame
+		var d1 := Vector3(-1, 0, 1).normalized()
+		player.sprinting = c[2]
+		player.move_direction = d1
+		for i in 70: await physics_frame
+		hp_events.clear()
+		var d2 := Basis(Vector3.UP, deg_to_rad(c[1])) * d1
+		player.move_direction = d2
+		var clip: StringName = &""
+		var peg: Array[Vector3] = []
+		var lift := 0.0
+		var base_y := NAN
+		var faced := INF
+		var pushed := 0.0
+		for i in 45:
+			await physics_frame
+			if player.hairpinning:
+				clip = own.current
+				var foot := hskel.find_bone("foot.L" if clip == &"hairpin_l" else "foot.R")
+				peg.append(hskel.global_transform * hskel.get_bone_global_pose(foot).origin)
+				var hy: float = (hskel.global_transform * hskel.get_bone_global_pose(hips_bone).origin).y
+				if is_nan(base_y): base_y = hy
+				lift = maxf(lift, hy - base_y)
+			elif clip != &"" and faced == INF:
+				faced = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-d2.x, -d2.z))))
+				for k in 8: await physics_frame
+				pushed = Vector2(player.velocity.x, player.velocity.z).length()
+		var hairpinned := &"hairpin_left" in hp_events or &"hairpin_right" in hp_events
+		if not c[3]:
+			check(not hairpinned and not &"skid" in hp_events, "%s: no hairpin (%s)" % [c[0], hp_events])
+			continue
+		check(hairpinned and not &"skid" in hp_events and clip in [&"hairpin_l", &"hairpin_r"], "%s: a hairpin, not a skid (%s, %s)" % [c[0], hp_events, clip])
+		var drift := 0.0
+		for q in peg.slice(3, peg.size() - 2):  # once blended in, before he pushes off
+			drift = maxf(drift, Vector2(q.x - peg[3].x, q.z - peg[3].z).length())
+		check(peg.size() > 8 and drift < 0.08, "  round on his inside peg (it drifts %.1f cm)" % (drift * 100))
+		check(lift > 0.02, "  with a little hop (hips up %.1f cm)" % (lift * 100))
+		check(faced < 15.0, "  ending up facing the new way (%.0f deg off)" % faced)
+		check(pushed > 3.0 and &"scramble" in hp_events, "  and pushes off without losing much speed (%.1f m/s)" % pushed)
+	player.motion.disconnect(on_hp)
+	player.move_direction = Vector3.ZERO
+	player.sprinting = false
+	hctrl.process_mode = Node.PROCESS_MODE_INHERIT
+	player.teleport(spawn)
+	for i in 30: await physics_frame
+
 	print("Follow-through: head and arms lag, overshoot and settle")
 	var ft: FollowThrough = own.find_child("FollowThrough", true, false)
 	check(ft != null and ft._head >= 0 and ft._arms.size() == 2, "the template gets a follow-through layer on its head and arms")

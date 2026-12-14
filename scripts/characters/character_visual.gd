@@ -40,7 +40,8 @@ func update_ground(_incline: float, _on_stairs: bool, _step_offset: float, _delt
 ## Called by the motor at moments of motion: &"start" / &"start_sprint"
 ## (steering begins), &"stop" / &"hard_stop" (steering ends; hard after a long
 ## sprint), &"skid" (braking hard before a turnaround), &"pivot_left" /
-## &"pivot_right" (turning round on one peg out of a skid), &"scramble"
+## &"pivot_right" (turning round on one peg out of a skid), &"hairpin_left" /
+## &"hairpin_right" (spinning round a tight turn on one peg, with a hop), &"scramble"
 ## (pushing off the other way once turned), &"trip" (onto his bottom from
 ## going downhill too fast; he slides), &"get_up" (once the slide stops),
 ## &"jostle" (a sudden reversal of direction), &"shake_off" (stopping to

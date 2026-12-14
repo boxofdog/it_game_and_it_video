@@ -552,6 +552,52 @@ for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
         })
         pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * crouch})
 
+# Hairpin: a tight turn at speed, sharper than a bank can take but short of a
+# full reversal. He loads onto the inside peg (under his middle, so it stays
+# put while the game spins him), leaning into the turn with his head whipping
+# round first; then an awkward little hop as he spins, the peg leaving the
+# ground toes-down, the free leg tucked out to the side and his arms flailing
+# (the outside one flung high); then he lands in a squash with a wobble
+# outward and the free leg reaching ahead to run on.
+# hairpin_l turns left (on the left peg); hairpin_r mirrors it.
+HAIRPIN_FRAMES = 10  # 0.33 s, matching the motor's hairpin_time
+HAIRPIN_HOP = 0.05    # how high the pelvis pops (m)
+for clip, s in (("hairpin_l", 1), ("hairpin_r", -1)):
+    new_action(clip, HAIRPIN_FRAMES)
+    plant, free = ("L", "R") if s > 0 else ("R", "L")
+    for f in range(HAIRPIN_FRAMES + 1):
+        t = f / HAIRPIN_FRAMES
+        e = smooth01(t)
+        load = math.sin(math.pi * min(1.0, t / 0.35))          # crouch onto the peg
+        hop = math.sin(math.pi * max(0.0, min(1.0, (t - 0.25) / 0.45)))  # up and down
+        land = math.sin(math.pi * max(0.0, min(1.0, (t - 0.65) / 0.35)))  # squash on landing
+        crouch = 0.9 * load * (1 - hop) + 0.7 * land
+        tuck = math.sin(math.pi * min(1.0, t * 1.2))
+        # Into the turn while loaded, flung a little outward by the landing.
+        roll = s * (30 * load * (1 - 0.35 * hop) - 13 * land)
+        pelvis = Quaternion(Z, math.radians(s * 16 * (1 - e))) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(10 * crouch + 4 * hop))
+        shift = Vector((-s * (0.5 + 0.9 * tuck) * HIP.x, 0.0, HAIRPIN_HOP * hop - 0.04 * crouch - 0.005))
+        rots = {
+            "hips": pelvis,
+            "chest": [(X, 6 * crouch - 3 * hop), (Y, -0.2 * roll), (Z, s * 16 * (1 - e))],
+            "head": [(X, -6 * crouch + 5 * hop), (Z, s * 32 * (1 - e) + s * 6 * math.sin(math.pi * t)), (Y, s * 8 * hop)],
+        }
+        for side, sx in (("L", 1), ("R", -1)):
+            outside = (sx > 0) != (s > 0)  # the arm on the far side of the turn
+            fling = math.sin(math.pi * min(1.0, t * 1.15))
+            flap = math.sin(t * math.tau * 2.0) * hop
+            raise_ = (100 if outside else 45) * fling + (16 if outside else -10) * flap
+            rots[f"upper_arm.{side}"] = [(X, -10 * fling - (18 if outside else 0) * hop), (Y, -sx * (6 + raise_))]
+            rots[f"forearm.{side}"] = [(X, -(18 + 22 * fling))]
+            rots[f"hand.{side}"] = [(X, -10 * fling)]
+        legs(rots, pelvis, shift, {
+            # The peg: under his middle, leaving the ground toes-down at the top of the hop.
+            plant: (0.0, 0.028 * hop, 25 * hop, -s * HIP.x),
+            # The free leg: tucked up and out, then reaching ahead to land and run on.
+            free: (lerp(0.05, -0.07, e), 0.16 * tuck * (1 - 0.6 * land) + 0.01, 45 * tuck, -s * 0.28 * tuck),
+        })
+        pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.06 * crouch + 0.04 * hop})
+
 # Butt slide: he's tripped going downhill too fast. Sat on the ground, legs
 # stuck out in front, leaning back, arms up and waggling, head wobbling.
 L_SIT = THIGH_LEN + SHIN_LEN

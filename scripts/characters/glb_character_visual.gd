@@ -438,6 +438,12 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 				_end_transition()
 		&"skid":
 			_play_transition(&"skid", 0.08)
+		&"hairpin_left", &"hairpin_right":
+			# Round a tight turn on one peg with a little hop; the motor then
+			# sends "scramble" as he pushes off.
+			if not _play_transition(&"hairpin_l" if event == &"hairpin_left" else &"hairpin_r", 0.06) \
+					and transition != &"":
+				_end_transition()
 		&"pivot_left", &"pivot_right":
 			# Round on one peg; without the clip, straight into the scramble.
 			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.05) \
