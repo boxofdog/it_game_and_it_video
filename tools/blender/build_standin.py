@@ -22,41 +22,44 @@ HEAD_R = 0.27                   # head is ~45% of the height
 HEAD_Z = HEIGHT - HEAD_R        # head centre
 HIP_Z = 0.22                    # hip joints (legs are ~1/6 of the height)
 ANKLE = 0.03                    # ankle height: the peg tip is below it
-LEG_X = 0.072
-SHOULDER = Vector((0.10, 0, 0.60))
-ARM_ANGLE = math.radians(17)    # arms hang out from the body
+LEG_X = 0.075
+SHOULDER = Vector((0.10, 0, 0.595))
+ARM_ANGLE = math.radians(26)    # arms hang out from the shoulders, clear of the body
 ARM_LEN = 0.29
 FIST_R = 0.05
 ARM_DIR = Vector((math.sin(ARM_ANGLE), 0, -math.cos(ARM_ANGLE)))
 WRIST = SHOULDER + ARM_DIR * ARM_LEN
+FIST = WRIST + ARM_DIR * (FIST_R * 0.8)
 THIGH_LEN = SHIN_LEN = (HIP_Z - ANKLE) / 2
 
 # --- mesh helpers ----------------------------------------------------------------
 def lathe(rings, segments=24):
-    """Closed surface through elliptical rings [(z, rx, ry, cx)], bottom to top,
-    with a pole below the first ring and above the last."""
+    """Closed surface through rings [(z, rx, ry_front, ry_back, cx)], bottom to
+    top: half-ellipses, deeper toward the back (+Y) or front (-Y) as given, with
+    a pole below the first ring and above the last."""
     bm = bmesh.new()
     loops = []
-    for z, rx, ry, cx in rings:
-        loops.append([bm.verts.new((cx + rx * math.cos(a), ry * math.sin(a), z))
-                      for a in (i * math.tau / segments for i in range(segments))])
+    for z, rx, ryf, ryb, cx in rings:
+        ring = []
+        for i in range(segments):
+            a = i * math.tau / segments
+            ring.append(bm.verts.new((cx + rx * math.cos(a), math.sin(a) * (ryb if math.sin(a) > 0 else ryf), z)))
+        loops.append(ring)
     for lo, hi in zip(loops, loops[1:]):
         for i in range(segments):
             bm.faces.new((lo[i], lo[(i + 1) % segments], hi[(i + 1) % segments], hi[i]))
-    for ring, z, flip in ((loops[0], rings[0][0] - 0.012, True), (loops[-1], rings[-1][0] + 0.012, False)):
-        pole = bm.verts.new((rings[0][3] if flip else rings[-1][3], 0, z))
+    for ring, z, cx, flip in ((loops[0], rings[0][0] - 0.01, rings[0][4], True), (loops[-1], rings[-1][0] + 0.01, rings[-1][4], False)):
+        pole = bm.verts.new((cx, 0, z))
         for i in range(segments):
-            vs = (ring[(i + 1) % segments], ring[i], pole) if flip else (ring[i], ring[(i + 1) % segments], pole)
-            bm.faces.new(vs)
+            bm.faces.new((ring[(i + 1) % segments], ring[i], pole) if flip else (ring[i], ring[(i + 1) % segments], pole))
     return bm
 
-def tube(start, direction, length, radius, segments=12, steps=8):
-    """A capped tube from `start` along `direction`."""
-    rings = [(-length * i / steps, radius, radius, 0) for i in range(steps + 1)][::-1]
-    bm = lathe(rings, segments)
+def tube(start, direction, radii, length, segments=16):
+    """A capped tube from `start` along `direction`; radii from start to end."""
+    n = len(radii) - 1
+    bm = lathe([(-length * (n - i) / n, r, r, r, 0) for i, r in enumerate(reversed(radii))], segments)
     rot = Vector((0, 0, -1)).rotation_difference(direction).to_matrix().to_4x4()
-    bmesh.ops.transform(bm, matrix=Matrix.Translation(start) @ rot @ Matrix.Translation((0, 0, 0)), verts=bm.verts)
-    # The lathe ran from -length up to 0 along +Z; flip so it runs down the arm.
+    bmesh.ops.transform(bm, matrix=Matrix.Translation(start) @ rot, verts=bm.verts)
     return bm
 
 def sphere(center, radii, segments=24, rings=12):
@@ -65,52 +68,101 @@ def sphere(center, radii, segments=24, rings=12):
     bmesh.ops.transform(bm, matrix=Matrix.Translation(center) @ Matrix.Diagonal((*radii, 1)), verts=bm.verts)
     return bm
 
-parts = []  # (name, bmesh, material, weight_fn(vertex co) -> {bone: weight})
-
 def smooth01(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3 - 2 * t)
 
-def blend(a, b, t):
-    w = smooth01(t)
-    return {a: 1 - w, b: w} if 0 < w < 1 else ({b: 1.0} if w >= 1 else {a: 1.0})
+def add(bm_into, bm):
+    vmap = {v: bm_into.verts.new(v.co) for v in bm.verts}
+    for f in bm.faces:
+        bm_into.faces.new([vmap[v] for v in f.verts])
+    bm.free()
 
-# Body: nearly straight-sided, widening gently from the shoulders to the hips.
-body_rings = [(z, rx, ry, 0) for z, rx, ry in (
-    (0.19, 0.105, 0.08), (0.22, 0.142, 0.103), (0.28, 0.15, 0.108), (0.36, 0.147, 0.106),
-    (0.44, 0.139, 0.101), (0.52, 0.128, 0.095), (0.58, 0.117, 0.088), (0.63, 0.10, 0.076),
-    (0.67, 0.07, 0.055))]
-parts.append(("body", lathe(body_rings), "clay", lambda co: blend("hips", "chest", (co.z - 0.36) / 0.14)))
-
-# Peg legs: tapering to a point, starting inside the body.
-for side, sx in (("L", 1), ("R", -1)):
-    leg_rings = [(z, r, r, sx * LEG_X) for z, r in (
-        (0.012, 0.010), (0.035, 0.026), (0.07, 0.043), (0.12, 0.058), (0.18, 0.067), (0.25, 0.069))]
-    def leg_w(co, side=side):
-        if co.z < ANKLE + 0.012:
-            return blend(f"shin.{side}", f"foot.{side}", (ANKLE + 0.012 - co.z) / 0.012)
-        return blend(f"thigh.{side}", f"shin.{side}", (HIP_Z - 0.05 - co.z) / (HIP_Z - 0.05 - ANKLE - 0.03))
-    parts.append((f"leg.{side}", lathe(leg_rings), "clay", leg_w))
-
-# Noodle arms and ball fists.
-for side, sx in (("L", 1), ("R", -1)):
+# --- clay: body, legs, arms and fists fused into one surface ---------------------
+clay_bm = bmesh.new()
+# Body: nearly straight-sided from the front, widening gently to the hips. From
+# the side the lower back swoops in above a rounded seat.
+add(clay_bm, lathe([(z, rx, f, b, 0) for z, rx, f, b in (
+    (0.19, 0.105, 0.075, 0.09), (0.22, 0.142, 0.095, 0.12), (0.28, 0.15, 0.10, 0.132),
+    (0.35, 0.147, 0.10, 0.112), (0.42, 0.14, 0.098, 0.08), (0.49, 0.131, 0.094, 0.068),
+    (0.56, 0.12, 0.089, 0.072), (0.62, 0.102, 0.078, 0.072), (0.67, 0.07, 0.055, 0.055))]))
+# Peg legs: full through the top, then tapering to a point.
+for sx in (1, -1):
+    add(clay_bm, lathe([(z, r, r, r, sx * LEG_X) for z, r in (
+        (0.004, 0.005), (0.02, 0.017), (0.045, 0.032), (0.08, 0.046), (0.12, 0.055),
+        (0.17, 0.061), (0.22, 0.064), (0.27, 0.064))]))
+# Noodle arms, a little thicker where they join the shoulder, and ball fists.
+for sx in (1, -1):
     m = Vector((sx, 1, 1))
-    start = SHOULDER * m
-    direction = ARM_DIR * m
-    def arm_w(co, side=side, start=start, direction=direction):
-        s = (co - start).dot(direction) / ARM_LEN
-        return blend(f"upper_arm.{side}", f"forearm.{side}", (s - 0.25) / 0.5)
-    parts.append((f"arm.{side}", tube(start, direction, ARM_LEN + 0.01, 0.024), "clay", arm_w))
-    fist = (WRIST + ARM_DIR * (FIST_R * 0.8)) * m
-    parts.append((f"fist.{side}", sphere(fist, (FIST_R,) * 3, 16, 8), "clay", lambda co, side=side: {f"hand.{side}": 1.0}))
+    add(clay_bm, tube(SHOULDER * m, ARM_DIR * m, [0.032, 0.027, 0.025, 0.024, 0.024, 0.024], ARM_LEN))
+    add(clay_bm, sphere(FIST * m, (FIST_R,) * 3, 16, 8))
+clay_mesh = bpy.data.meshes.new("Clay")
+clay_bm.to_mesh(clay_mesh)
+clay_bm.free()
+clay = bpy.data.objects.new("Body", clay_mesh)
+coll.objects.link(clay)
+bpy.context.view_layer.objects.active = clay
+remesh = clay.modifiers.new("Fuse", 'REMESH')
+remesh.mode, remesh.voxel_size, remesh.use_smooth_shade = 'VOXEL', 0.006, True
+smooth = clay.modifiers.new("Fillet", 'SMOOTH')
+smooth.factor, smooth.iterations = 0.6, 8
+decimate = clay.modifiers.new("Lighten", 'DECIMATE')
+decimate.ratio = 0.3
+for mod in ("Fuse", "Fillet", "Lighten"):
+    bpy.ops.object.modifier_apply(modifier=mod)
+print("clay verts", len(clay_mesh.vertices))
 
-# Head (a void) and eyes: tall ovals, glowing.
-parts.append(("head", sphere(Vector((0, 0, HEAD_Z)), (HEAD_R,) * 3, 32, 16), "void", lambda co: {"head": 1.0}))
+def clay_weights(co):
+    """Skin weights for a point of the fused clay surface: body (hips/chest by
+    height), blending into peg legs below the seat, noodle arms out from the
+    shoulders and fists at their ends."""
+    w = {}
+    def mix(into, f):
+        for k in w:
+            w[k] *= 1 - f
+        for k, v in into.items():
+            w[k] = w.get(k, 0.0) + v * f
+    t = smooth01((co.z - 0.36) / 0.14)
+    w.update({"hips": 1 - t, "chest": t})
+    side, sx = ("L", 1) if co.x >= 0 else ("R", -1)
+    # Legs, below the seat (not the crotch between them).
+    leg_f = smooth01((0.24 - co.z) / 0.06) * smooth01(abs(co.x) / 0.03)
+    if leg_f > 0:
+        k = smooth01((HIP_Z - 0.05 - co.z) / 0.11)
+        f = smooth01((ANKLE + 0.012 - co.z) / 0.012)
+        mix({f"thigh.{side}": (1 - k), f"shin.{side}": k * (1 - f), f"foot.{side}": k * f}, leg_f)
+    # Arms: near the arm's axis, past the shoulder.
+    m = Vector((sx, 1, 1))
+    start, direction = SHOULDER * m, ARM_DIR * m
+    rel = co - start
+    s = rel.dot(direction) / ARM_LEN
+    d = (rel - direction * rel.dot(direction)).length
+    arm_f = smooth01(s / 0.18) * (1 - smooth01((d - 0.035) / 0.03))
+    if arm_f > 0 and s < 1.1:
+        k = smooth01((s - 0.25) / 0.5)
+        mix({f"upper_arm.{side}": 1 - k, f"forearm.{side}": k}, arm_f)
+    hand_f = 1 - smooth01(((co - FIST * m).length - FIST_R) / 0.02)
+    if hand_f > 0:
+        mix({f"hand.{side}": 1.0}, hand_f)
+    return w
+
+# --- head (a void) and eyes: tall ovals, glowing ----------------------------------
+head_bm = bmesh.new()
+add(head_bm, sphere(Vector((0, 0, HEAD_Z)), (HEAD_R,) * 3, 32, 16))
+eye_faces_from = len(head_bm.faces)
 for sx in (1, -1):
     ex, ez = 0.085 * sx, HEAD_Z + 0.02
     ey = -math.sqrt(HEAD_R ** 2 - ex ** 2 - (ez - HEAD_Z) ** 2) + 0.012
-    eye = sphere(Vector((ex, ey, ez)), (0.034, 0.02, 0.068), 16, 8)
-    parts.append((f"eye.{'L' if sx > 0 else 'R'}", eye, "eye", lambda co: {"head": 1.0}))
+    add(head_bm, sphere(Vector((ex, ey, ez)), (0.034, 0.02, 0.068), 16, 8))
+head_bm.faces.ensure_lookup_table()
+for i, f in enumerate(head_bm.faces):
+    f.material_index = 1 if i >= eye_faces_from else 0
+    f.smooth = True
+head_mesh = bpy.data.meshes.new("Head")
+head_bm.to_mesh(head_mesh)
+head_bm.free()
+head = bpy.data.objects.new("Head", head_mesh)
+coll.objects.link(head)
 
 # --- materials -------------------------------------------------------------------
 def material(name, color, emission=None, rough=0.9):
@@ -123,36 +175,9 @@ def material(name, color, emission=None, rough=0.9):
         bsdf.inputs["Emission Color"].default_value = (*emission, 1)
         bsdf.inputs["Emission Strength"].default_value = 1.0
     return mat
-MATS = {
-    "clay": material("Clay (placeholder)", (0.40, 0.31, 0.23)),  # linear; about #A89482
-    "void": material("Void", (0.012, 0.011, 0.016)),
-    "eye": material("Eye glow", (0.9, 0.88, 0.8), emission=(0.9, 0.88, 0.8)),
-}
-
-# --- one mesh, weights per part ---------------------------------------------------
-mesh = bpy.data.meshes.new("Body")
-body = bpy.data.objects.new("Body", mesh)
-coll.objects.link(body)
-for mat in MATS.values():
-    mesh.materials.append(mat)
-mat_index = {k: i for i, k in enumerate(MATS)}
-bm_all = bmesh.new()
-weights = []
-for name, bm, mat, wfn in parts:
-    offset = len(bm_all.verts)
-    vmap = {}
-    for v in bm.verts:
-        vmap[v] = bm_all.verts.new(v.co)
-        weights.append(wfn(v.co))
-    for f in bm.faces:
-        nf = bm_all.faces.new([vmap[v] for v in f.verts])
-        nf.material_index = mat_index[mat]
-        nf.smooth = True
-    bm.free()
-bm_all.normal_update()
-bmesh.ops.recalc_face_normals(bm_all, faces=bm_all.faces)
-bm_all.to_mesh(mesh)
-bm_all.free()
+clay_mesh.materials.append(material("Clay (placeholder)", (0.40, 0.31, 0.23)))  # linear; about #A89482
+head_mesh.materials.append(material("Void", (0.012, 0.011, 0.016)))
+head_mesh.materials.append(material("Eye glow", (0.9, 0.88, 0.8), emission=(0.9, 0.88, 0.8)))
 
 # --- armature (shared bone names) ------------------------------------------------
 arm_data = bpy.data.armatures.new("Rig")
@@ -184,12 +209,20 @@ for side, sx in (("L", 1), ("R", -1)):
     bone(f"foot.{side}", (sx * LEG_X, 0, ANKLE), (sx * LEG_X, -0.03, 0.0), f"shin.{side}", True)
 bpy.ops.object.mode_set(mode='OBJECT')
 
-for name in [b.name for b in arm_data.bones]:
-    body.vertex_groups.new(name=name)
-for i, w in enumerate(weights):
-    for bname, value in w.items():
-        if value > 1e-4:
-            body.vertex_groups[bname].add([i], value, 'REPLACE')
+for obj, weight_fn in ((clay, clay_weights), (head, lambda co: {"head": 1.0})):
+    for name in [b.name for b in arm_data.bones]:
+        obj.vertex_groups.new(name=name)
+    for v in obj.data.vertices:
+        for bname, value in weight_fn(v.co).items():
+            if value > 1e-4:
+                obj.vertex_groups[bname].add([v.index], value, 'REPLACE')
+# One mesh: the clay and the head.
+bpy.ops.object.select_all(action='DESELECT')
+head.select_set(True)
+clay.select_set(True)
+bpy.context.view_layer.objects.active = clay
+bpy.ops.object.join()
+body = clay
 body.parent = rig
 body.modifiers.new("Armature", 'ARMATURE').object = rig
 
