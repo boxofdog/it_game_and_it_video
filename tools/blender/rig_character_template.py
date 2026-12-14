@@ -569,9 +569,35 @@ def sit_pose(f, sit, wag, flail=True, breathe=0.0):
     pose(f, rots, {"hips": tuple(shift), "belly": (0, -0.018 * sit, -0.022 * sit), "bum": (0, 0.008 * sit, 0.006 * sit)},
          {"chest": 1 - 0.04 * sit + 0.012 * breathe, "bum": 1 - 0.4 * sit, "belly": 1 - 0.2 * sit + 0.03 * breathe})
 
+# Sliding down a slope on his bottom after tripping: not a sit, but pressed
+# back against the slope, lying along it (the game tilts him to the slope's
+# grade, so this pose's ground is the slope). Reclined as far as his big head
+# allows (much further and it hits the slope), bum squashed, legs together out
+# in front with toes up, chin tucked to see where he's going, arms flailing.
+SLIDE_TILT = -66.0
+SLIDE_CHEST = -4.0
+SLIDE_HEAD = 6.0
+def slide_pose(f, wag):
+    pelvis = Quaternion(X, math.radians(SLIDE_TILT + 3 * wag))
+    shift = Vector((0, 0.03, -SIT_DROP))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, SLIDE_CHEST + 2 * wag)],
+        "head": [(X, SLIDE_HEAD - 5 * wag), (Y, 5 * wag)],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        rots[f"upper_arm.{side}"] = [(X, -25 + sx * 12 * wag), (Y, -sx * (56 + 6 * sx * wag))]
+        rots[f"forearm.{side}"] = [(X, -(40 + 10 * sx * wag))]
+        rots[f"hand.{side}"] = [(X, -10)]
+    legs(rots, pelvis, shift, {
+        "L": (-L_SIT * 0.95, 0.012 + 0.01 * max(0.0, wag), -40, 0.025),
+        "R": (-L_SIT * 0.95, 0.012 + 0.01 * max(0.0, -wag), -40, -0.025),
+    })
+    pose(f, rots, {"hips": tuple(shift), "bum": (0, 0.01, 0.008)}, {"chest": 0.96, "bum": 0.58, "belly": 0.92})
+
 new_action("sit_slide", 12)
 for f in range(13):
-    sit_pose(f, 1.0, math.sin(f / 12 * math.tau))
+    slide_pose(f, math.sin(f / 12 * math.tau))
 
 # Sat calmly on the ground (looped): hands on his thighs, breathing, feet
 # waggling now and then.
@@ -588,22 +614,23 @@ for f in range(0, 91, 3):
 # pushing up and squashes again landing into the stride.
 def getup_pose(f, low, lean, feet_in, stride, head_lag, arm_lag, stretch):
     pelvis = Quaternion(X, math.radians(lean))
-    shift = Vector((0, 0.025 * low * (1 - feet_in) + 0.02 * low * feet_in, -SIT_DROP * low))
+    # Frame 0 matches the slide.
+    shift = Vector((0, 0.03 * low * (1 - feet_in) + 0.02 * low * feet_in, -SIT_DROP * low))
     rots = {
         "hips": pelvis,
-        "chest": [(X, SIT_HUNCH * low * (1 - feet_in) + 8 * low * feet_in)],
-        "head": [(X, -12 * low * (1 - feet_in) - 10 * low * feet_in + head_lag)],
+        "chest": [(X, SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in)],
+        "head": [(X, SLIDE_HEAD * low * (1 - feet_in) - 10 * low * feet_in + head_lag)],
     }
     for side, sx in (("L", 1), ("R", -1)):
         rots[f"upper_arm.{side}"] = [(X, -40 * low * feet_in + sx * 20 * stride + arm_lag), (Y, -sx * (8 + 20 * low))]
         rots[f"forearm.{side}"] = [(X, -(18 + 15 * low) + 0.6 * arm_lag)]
-    out = -L_SIT * 0.9 * (1 - feet_in)
-    toes, apart = -65 * (1 - feet_in), SIT_SPLAY * (1 - feet_in)
+    out = -L_SIT * 0.95 * (1 - feet_in)
+    toes, apart = -40 * (1 - feet_in), 0.025 * (1 - feet_in)
     legs(rots, pelvis, shift, {"L": (out - 0.04 * stride, 0.0, toes, apart), "R": (out + 0.04 * stride, 0.02 * stride, toes + 8 * stride, -apart)})
-    # Frame 0 matches the sit (squashed bum, belly on his thighs); they recover.
+    # The squashed bum recovers as he gets up.
     soft = low * (1 - feet_in * 0.7)
-    pose(f, rots, {"hips": tuple(shift), "belly": (0, -0.018 * soft, -0.022 * soft), "bum": (0, 0.008 * soft, 0.006 * soft)},
-         {"chest": stretch, "bum": 1 - 0.4 * soft, "belly": 1 - 0.2 * soft})
+    pose(f, rots, {"hips": tuple(shift), "bum": (0, 0.01 * soft, 0.008 * soft)},
+         {"chest": stretch, "bum": 1 - 0.42 * soft, "belly": 1 - 0.08 * soft})
 
 def spring(x, v, target, hz, damping, dt):
     w = math.tau * hz
@@ -612,7 +639,7 @@ def spring(x, v, target, hz, damping, dt):
 
 GETUP_FRAMES = 12
 # Body keys: (frame, low, lean, feet_in, stride). Frame 0 matches the sit.
-GETUP_KEYS = [(0, 1.0, SIT_TILT, 0.0, 0.0), (3, 0.8, 24, 1.0, 0.0), (6, 0.25, 14, 1.0, 0.6),
+GETUP_KEYS = [(0, 1.0, SLIDE_TILT, 0.0, 0.0), (3, 0.8, 24, 1.0, 0.0), (6, 0.25, 14, 1.0, 0.6),
               (9, 0.0, 7, 1.0, 1.0), (12, 0.0, 7, 1.0, 0.6)]
 def getup_body(t):
     for (f0, *a), (f1, *b) in zip(GETUP_KEYS, GETUP_KEYS[1:]):
@@ -632,7 +659,7 @@ for f in range(GETUP_FRAMES + 1):
     for k in range(SUB if f > 0 else 1):
         t = f - 1 + (k + 1) / SUB if f > 0 else 0.0
         low, lean, feet_in, stride = getup_body(t)
-        pitch = lean + SIT_HUNCH * low * (1 - feet_in) + 8 * low * feet_in  # how far the upper body tips forward
+        pitch = lean + SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in  # how far the upper body tips forward
         z = -SIT_DROP * low                    # hips height
         if head is None:
             head, arm, prev_z = pitch, pitch, z

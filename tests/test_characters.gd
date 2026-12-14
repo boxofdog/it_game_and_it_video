@@ -372,6 +372,10 @@ func _initialize() -> void:
 			tripped = true
 			break
 	check(tripped, "sprinting down the ramp trips him onto his bottom")
+	for i in 12: await physics_frame
+	var grade := -rad_to_deg(atan(player.incline))
+	check(player.sliding and grade > 8.0 and absf(own._lean - grade) < 5.0,
+		"sliding, he's pressed against the slope at its grade (tilted %.0f deg, slope %.0f deg)" % [own._lean, grade])
 	var slow := INF
 	for i in 150:
 		await physics_frame

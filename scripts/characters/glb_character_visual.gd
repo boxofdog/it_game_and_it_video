@@ -348,6 +348,10 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 func _update_springs(delta: float) -> void:
 	var w := TAU * spring_hz
 	var slope := 0.0 if transition != &"" else clampf(rad_to_deg(atan(_incline)) * slope_lean, -max_slope_lean, max_slope_lean)
+	if transition == &"sit_slide":
+		# Sliding: pressed against the slope, tilted to its full grade (the
+		# clip lies back along its own ground, which becomes the slope).
+		slope = -rad_to_deg(atan(_incline))
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta

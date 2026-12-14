@@ -169,6 +169,8 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		var n := get_floor_normal()
 		var d := direction.normalized() if steering else Vector3.ZERO
+		if sliding:  # the slope along where he's sliding, whatever the stick says
+			d = Vector3(velocity.x, 0, velocity.z).normalized()
 		incline = -(n.x * d.x + n.z * d.z) / maxf(n.y, 0.1)
 	speed *= clampf(1.0 - slope_speed * incline, 0.6, 1.4)
 	var on_stairs := _grid != null and _grid.get_kind(_grid.world_to_cell(global_position)) == WorldGrid.Kind.STAIRS
