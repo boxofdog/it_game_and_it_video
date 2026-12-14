@@ -182,18 +182,22 @@ func _initialize() -> void:
 	var body_mesh: MeshInstance3D = player.visual.find_child("Body", true, false)
 	var head_mat := body_mesh.get_surface_override_material(void_head.head_surface) as ShaderMaterial
 	check(head_mat != null and head_mat.shader == VoidHead.HEAD_SHADER and head_mat.next_pass != null, "his head is the void, outline kept")
-	check(void_head.plume != null and void_head.plume.is_visible_in_tree(), "smoke flows off it")
+	check(void_head.hair != null and void_head.hair.is_visible_in_tree() and void_head.strands.size() > 6, "smoke hair grows from it (%d strands)" % void_head.strands.size())
 	check(player.visual.find_child("Collar", true, false) is MeshInstance3D, "he wears his collar")
-	Input.action_press("sprint")
-	Input.action_press("move_left")
-	for i in 60: await physics_frame
-	await process_frame
-	var drag: Vector3 = (void_head.plume.material_override as ShaderMaterial).get_shader_parameter("drag")
-	var run_dir := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
-	check(drag.dot(-run_dir) > 0.15, "the plume streams out behind him at a sprint (%.2f m)" % drag.dot(-run_dir))
-	Input.action_release("move_left")
-	Input.action_release("sprint")
-	for i in 60: await physics_frame
+	var swept := {}
+	for gait in [["walk", false], ["sprint", true]]:
+		if gait[1]: Input.action_press("sprint")
+		Input.action_press("move_left")
+		for i in 60: await physics_frame
+		await process_frame
+		var run_dir := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
+		swept[gait[0]] = void_head.sweep_degrees(-run_dir)
+		Input.action_release("move_left")
+		Input.action_release("sprint")
+		for i in 90: await physics_frame
+		await process_frame
+		swept["rest"] = void_head.sweep_degrees(-run_dir)
+	check(swept["walk"] > swept["rest"] + 10.0 and swept["sprint"] > swept["walk"] + 8.0, "it sweeps back as he moves, more at a sprint (rest %.0f, walk %.0f, sprint %.0f deg)" % [swept["rest"], swept["walk"], swept["sprint"]])
 
 	print("Banking into curves")
 	var banks := {}

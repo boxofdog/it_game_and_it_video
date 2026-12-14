@@ -179,11 +179,13 @@ body.parent = rig
 body.modifiers.new("Armature", 'ARMATURE').object = rig
 
 # --- priest's collar (owner request) -------------------------------------------------
-# A charcoal band hugging the top of the body just under the head (he has no
-# neck), with the white tab at the front. Shrink-wrapped onto the body so it
-# follows the owner's shape, and skinned like the body at the same height so
-# it bends with the head the way his top does.
-COLLAR_LOW, COLLAR_HIGH, COLLAR_SEGS, COLLAR_GAP = 0.545, 0.615, 16, 0.012
+# He has no neck, so the collar is a small stiff ring tucked up under the head
+# ball like a clerical collar under the chin: a dark band with the white tab at
+# the front. Its top edge sits inside the ball; it rides with the head (the
+# bottom edge a little with the chest) so it stays tucked as the head moves.
+COLLAR_LOW, COLLAR_HIGH, COLLAR_SEGS = 0.585, 0.655, 16  # metres up
+COLLAR_R = (0.135, 0.115)                              # half-width, half-depth
+COLLAR_Y = -0.02                                       # centre, a touch forward
 def collar_mat(name, color):
     m = bpy.data.materials.new(name)
     m.diffuse_color = color
@@ -194,10 +196,10 @@ def collar_mat(name, color):
     return m
 cme = bpy.data.meshes.new("Collar")
 verts, faces = [], []
-for ring, z in enumerate((COLLAR_LOW, COLLAR_HIGH)):
+for ring, (z, grow) in enumerate(((COLLAR_LOW, 1.0), (COLLAR_HIGH, 1.06))):
     for k in range(COLLAR_SEGS):
         a = (k + 0.5) / COLLAR_SEGS * math.tau - math.pi / 2  # a face centred on the front (-Y)
-        verts.append((0.3 * math.cos(a), 0.3 * math.sin(a), z))
+        verts.append((COLLAR_R[0] * grow * math.cos(a), COLLAR_Y + COLLAR_R[1] * grow * math.sin(a), z))
 for k in range(COLLAR_SEGS):
     n = (k + 1) % COLLAR_SEGS
     faces.append((k, n, COLLAR_SEGS + n, COLLAR_SEGS + k))
@@ -205,40 +207,14 @@ cme.from_pydata(verts, [], faces)
 cme.materials.append(collar_mat("Char_Collar", (0.018, 0.016, 0.02, 1)))
 cme.materials.append(collar_mat("Char_CollarTab", (0.93, 0.92, 0.88, 1)))
 for p in cme.polygons:
-    p.material_index = 1 if p.center.y < -0.29 else 0  # the front face is the tab
+    p.material_index = 1 if p.center.y < COLLAR_Y - COLLAR_R[1] * 0.95 else 0  # the front face is the tab
+cme.shade_smooth()
 collar = bpy.data.objects.new("Collar", cme)
 coll.objects.link(collar)
-# Wrap onto a copy of just the body (not the head ball), then drop the copy.
-torso = body.copy()
-torso.data = body.data.copy()
-torso.modifiers.clear()
-coll.objects.link(torso)
-bpy.context.view_layer.objects.active = torso
-bpy.ops.object.mode_set(mode='EDIT')
-bpy.ops.mesh.select_all(action='DESELECT')
-bpy.ops.object.mode_set(mode='OBJECT')
-for p in torso.data.polygons:
-    p.select = p.material_index in head_mat + eye_mat
-bpy.ops.object.mode_set(mode='EDIT')
-bpy.ops.mesh.delete(type='FACE')
-bpy.ops.object.mode_set(mode='OBJECT')
-wrap = collar.modifiers.new("Wrap", 'SHRINKWRAP')
-wrap.target = torso
-wrap.wrap_method = 'NEAREST_SURFACEPOINT'
-wrap.offset = COLLAR_GAP
-bpy.context.view_layer.objects.active = collar
-bpy.ops.object.modifier_apply(modifier="Wrap")
-bpy.data.objects.remove(torso)
-for v in cme.vertices:  # keep the rings level after the wrap
-    v.co.z = COLLAR_LOW if v.index < COLLAR_SEGS else COLLAR_HIGH
-for v in cme.vertices:  # the tab stands a little proud of the band
-    if v.co.y < 0 and abs(v.co.x) < 0.04:
-        v.co.y -= 0.006
-cme.shade_smooth()
 for name in [b.name for b in arm_data.bones]:
     collar.vertex_groups.new(name=name)
 for v in cme.vertices:
-    t = smooth01((v.co.z - 0.56) / 0.08)  # the same chest -> head blend as the body's top
+    t = 0.75 if v.index < COLLAR_SEGS else 1.0
     collar.vertex_groups["chest"].add([v.index], 1 - t, 'REPLACE')
     collar.vertex_groups["head"].add([v.index], t, 'REPLACE')
 collar.parent = rig

@@ -2,13 +2,27 @@ class_name VoidHead
 extends Node
 ## The player's head as a boundless void (owner's pick: event horizon + smoke).
 ## A child of the CharacterMotor: whenever its visual changes, the head and eye
-## surfaces of its "Body" mesh get the void shaders and a smoke plume is hung
-## on the head bone. The plume trails as he moves and boils up when he shakes
-## himself off, flinging smoke from wherever his head is swinging.
+## surfaces of its "Body" mesh get the void shaders and the head grows hair
+## made of smoke: strands rooted over the crown, sides and back, each a little
+## chain of world-space points that floats up, blooms out from the head and is
+## held back by the air, so it drifts up when he stands, sweeps back as he
+## walks and streams out behind at a sprint. Shaking himself
+## off whips the strands about and flings smoke off his swinging head.
 
 const HEAD_SHADER := preload("res://shaders/void_head.gdshader")
 const SMOKE_SHADER := preload("res://shaders/void_smoke.gdshader")
 const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
+
+## Smoke hair roots: degrees down from the crown, degrees round from the back
+## of the head (+ = his left), strand length (metres).
+const STRANDS := [
+	[8.0, 0.0, 0.68], [30.0, 180.0, 0.5], [32.0, 140.0, 0.52], [32.0, -140.0, 0.52],
+	[26.0, 90.0, 0.6], [26.0, -90.0, 0.6], [38.0, 45.0, 0.68], [38.0, -45.0, 0.68],
+	[52.0, 0.0, 0.76], [58.0, 105.0, 0.47], [58.0, -105.0, 0.47], [70.0, 30.0, 0.55],
+	[70.0, -30.0, 0.55],
+]
+const POINTS := 8  # per strand, root included
+const SHED_POOL := 240
 
 @export var head_surface := 1
 @export var eye_surface := 2
@@ -18,15 +32,25 @@ const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
 @export var head_centre := 0.29
 @export var head_radius := 0.29
 
-@export_group("Plume")
-## Where the plume starts, above the head centre (metres).
-@export var plume_base := 0.08
-@export var plume_size := Vector2(0.9, 1.1)
-## How far the plume's top trails per m/s of head speed (metres).
-@export var trail_per_speed := 0.14
-@export var max_trail := 0.6
-@export var trail_hz := 2.0
-@export var trail_damping := 0.6
+@export_group("Smoke hair")
+## Upward pull on the smoke (m/s²), its push out from the head, and a slight
+## lean toward the back of his head.
+@export var buoyancy := 2.0
+@export var bloom := 1.4
+@export var back_lean := 1.3
+## How hard the wind of his movement sweeps the smoke back, per m/s at up to
+## `drag_ref_speed`, growing with the square of speed above it; with buoyancy
+## this sets how far back the hair goes (about atan(wind / buoyancy)).
+@export var air_drag := 1.1
+@export var drag_ref_speed := 2.0
+## How fast his speed becomes wind (per second), and how quickly strand roots
+## and tips catch up with where they're being blown (per second).
+@export var wind_rate := 6.0
+@export var root_follow := 18.0
+@export var tip_follow := 5.0
+@export var sway := 0.5
+@export var root_width := 0.18
+@export var tip_width := 0.07
 
 @export_group("Shake off")
 ## Puffs flung off per second while he shakes, and how much of the head's
@@ -34,33 +58,38 @@ const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
 @export var shake_puffs_per_second := 70.0
 @export var fling := 0.55
 @export var shake_time := 1.2
-@export var burst_life := 1.1
-## Flung smoke slows down (per second) and drifts up (m/s²).
-@export var burst_drag := 4.5
-@export var burst_rise := 0.5
-@export var burst_size := 1.0
-const burst_pool := 240
+@export var puff_life := 1.1
+## Loose smoke slows down (per second) and drifts up (m/s²).
+@export var puff_drag := 4.5
+@export var puff_rise := 0.5
+@export var puff_size := 1.0
 
 ## Smoke puffs flung off by shakes so far (for tests).
 var puffs_flung := 0
-var plume: MeshInstance3D
+## The smoke hair mesh, and each strand's points in world space (for tests).
+var hair: MeshInstance3D
+var strands: Array[PackedVector3Array] = []
 
 var _motor: CharacterMotor
+var _visual: CharacterVisual
 var _attach: BoneAttachment3D
 var _centre: Node3D
-var _wisps: CPUParticles3D
-var _burst: MultiMeshInstance3D
+var _roots: Array[Vector3] = []  # in the head attachment's space
+var _wind := Vector3.ZERO
+var _seg: Array[float] = []
+var _mesh: ImmediateMesh
+var _smoke_mat: ShaderMaterial
+var _puffs: MultiMeshInstance3D
 var _puffs_pos: Array[Vector3] = []
 var _puffs_vel: Array[Vector3] = []
 var _puffs_age: Array[float] = []
+var _puffs_scale: Array[float] = []
 var _next_puff := 0
-var _smoke_mat: ShaderMaterial
 var _last_xform := Transform3D()
 var _has_last := false
-var _trail := Vector3.ZERO
-var _trail_vel := Vector3.ZERO
 var _shake_left := 0.0
 var _puff_debt := 0.0
+var _time := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -78,13 +107,20 @@ func _ready() -> void:
 func _apply(visual: CharacterVisual) -> void:
 	if is_instance_valid(_attach):
 		_attach.queue_free()
+	if is_instance_valid(hair):
+		hair.queue_free()
+	if is_instance_valid(_puffs):
+		_puffs.queue_free()
 	_attach = null
+	_visual = visual
 	_has_last = false
+	strands.clear()
 	if visual == null:
 		return
 	var body := visual.find_child("Body", true, false) as MeshInstance3D
 	var skel := body.get_parent() as Skeleton3D if body else null
-	if skel == null or body.mesh.get_surface_count() <= maxi(head_surface, eye_surface) or skel.find_bone("head") < 0:
+	var head_bone := skel.find_bone("head") if skel else -1
+	if head_bone < 0 or body.mesh.get_surface_count() <= maxi(head_surface, eye_surface):
 		return  # not a body this knows how to dress
 	var head := ShaderMaterial.new()
 	head.shader = HEAD_SHADER
@@ -111,55 +147,58 @@ func _apply(visual: CharacterVisual) -> void:
 	_centre.position = Vector3(0, head_centre, 0)
 	_attach.add_child(_centre)
 
-	plume = MeshInstance3D.new()
-	plume.name = "Plume"
-	var quad := QuadMesh.new()
-	plume.mesh = quad
+	# Root directions are laid out in the character's own frame (up, back =
+	# +Z, his left = +X... as the visual faces -Z), then moved into the head
+	# bone's rest frame so they turn with his head.
+	var to_bone := skel.get_bone_global_rest(head_bone).basis.inverse() * (skel.global_basis.inverse() * visual.global_basis).orthonormalized()
+	_roots.clear()
+	_seg.clear()
+	for s in STRANDS:
+		var down := deg_to_rad(s[0])
+		var round := deg_to_rad(s[1])
+		var dir := Vector3(sin(down) * sin(round), cos(down), sin(down) * cos(round))
+		_roots.append(to_bone * dir)
+		_seg.append(s[2] / (POINTS - 1))
+
+	hair = MeshInstance3D.new()
+	hair.name = "SmokeHair"
+	hair.top_level = true
+	_mesh = ImmediateMesh.new()
+	hair.mesh = _mesh
 	_smoke_mat = ShaderMaterial.new()
 	_smoke_mat.shader = SMOKE_SHADER
-	_smoke_mat.set_shader_parameter("size", plume_size)
-	_smoke_mat.set_shader_parameter("base_width", head_radius * 1.7)
 	_smoke_mat.set_shader_parameter("smoke", smoke_color)
-	plume.material_override = _smoke_mat
-	plume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	plume.position = Vector3(0, plume_base, 0)
-	plume.custom_aabb = AABB(Vector3(-1.5, -0.5, -1.5), Vector3(3, 2.5, 3))  # the shader moves it
-	_centre.add_child(plume)
+	hair.material_override = _smoke_mat
+	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hair.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(hair)
 
-	# Wisps tearing off the top of the plume; world space, so they trail.
-	_wisps = _puffs(14, 1.3, 0.16)
-	_wisps.position = Vector3(0, plume_base + plume_size.y * 0.45, 0)
-	_wisps.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	_wisps.emission_sphere_radius = 0.1
-	_wisps.gravity = Vector3(0, 0.35, 0)
-	_wisps.direction = Vector3.UP
-	_wisps.spread = 40.0
-	_wisps.initial_velocity_min = 0.1
-	_wisps.initial_velocity_max = 0.25
-	_centre.add_child(_wisps)
-	# Smoke flung off by a shake: a pool of puffs simulated here (CPUParticles
-	# can't emit one at a chosen place and speed), drawn in world space.
-	_burst = MultiMeshInstance3D.new()
-	_burst.name = "ShakeSmoke"
-	_burst.top_level = true
-	var burst_quad := QuadMesh.new()
-	burst_quad.size = Vector2(0.22, 0.22)
-	burst_quad.material = (_wisps.mesh as QuadMesh).material
+	# Loose smoke (flung off by shakes): a pool of puffs
+	# simulated here, drawn in world space.
+	_puffs = MultiMeshInstance3D.new()
+	_puffs.name = "LooseSmoke"
+	_puffs.top_level = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.22, 0.22)
+	var puff_mat := ShaderMaterial.new()
+	puff_mat.shader = PUFF_SHADER
+	quad.material = puff_mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = burst_quad
-	mm.instance_count = burst_pool
+	mm.mesh = quad
+	mm.instance_count = SHED_POOL
 	mm.visible_instance_count = 0
-	_burst.multimesh = mm
-	_burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_burst.custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4))
-	_attach.add_child(_burst)
-	_burst.global_transform = Transform3D()
-	_puffs_pos.resize(burst_pool)
-	_puffs_vel.resize(burst_pool)
-	_puffs_age.resize(burst_pool)
-	_puffs_age.fill(burst_life)
+	_puffs.multimesh = mm
+	_puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_puffs.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # simulated per frame
+	_puffs.custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4))
+	add_child(_puffs)
+	_puffs_pos.resize(SHED_POOL)
+	_puffs_vel.resize(SHED_POOL)
+	_puffs_scale.resize(SHED_POOL)
+	_puffs_age.resize(SHED_POOL)
+	_puffs_age.fill(puff_life)
 
 
 func _on_motion(event: StringName) -> void:
@@ -167,54 +206,136 @@ func _on_motion(event: StringName) -> void:
 		_shake_left = shake_time
 
 
+## How far the hair is swept toward `dir`, from upright: the mean angle of
+## the strands (root to tip), in degrees.
+func sweep_degrees(dir: Vector3) -> float:
+	var sum := 0.0
+	for pts in strands:
+		var d := pts[POINTS - 1] - pts[0]
+		sum += rad_to_deg(atan2(d.dot(dir), d.y))
+	return sum / maxf(1.0, strands.size())
+
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(_attach) or delta <= 0.0:
 		return
+	delta = minf(delta, 1.0 / 20.0)
+	_time += delta
 	var xform := _centre.global_transform
-	var vel := Vector3.ZERO
-	if _has_last:
-		vel = (xform.origin - _last_xform.origin) / delta
-		if vel.length() > 20.0:  # a teleport
-			vel = Vector3.ZERO
-	# The plume top lags behind the head on a spring.
-	var target := (-vel * trail_per_speed).limit_length(max_trail)
-	var w := TAU * trail_hz
-	_trail_vel += (w * w * (target - _trail) - 2.0 * trail_damping * w * _trail_vel) * delta
-	_trail += _trail_vel * delta
-	_smoke_mat.set_shader_parameter("drag", _trail)
-
+	var jumped := _has_last and xform.origin.distance_to(_last_xform.origin) > 1.0
+	if strands.is_empty() or jumped:
+		_reset_strands(xform)
 	var shaking := _shake_left > 0.0
 	_shake_left = maxf(0.0, _shake_left - delta)
 	var agitation := sin(PI * clampf(_shake_left / shake_time, 0.0, 1.0)) if shaking else 0.0
+	_simulate(xform, delta, agitation)
 	_smoke_mat.set_shader_parameter("agitation", agitation)
-	_smoke_mat.set_shader_parameter("density", 1.0 + 0.6 * agitation)
+	_draw_strands()
+
 	if shaking and _has_last:
 		_puff_debt += shake_puffs_per_second * (0.4 + 0.6 * agitation) * delta
 		while _puff_debt >= 1.0:
 			_puff_debt -= 1.0
 			_fling(xform, delta)
-	_update_burst(delta)
+	_update_puffs(delta)
 	_last_xform = xform
 	_has_last = true
 
 
-func _update_burst(delta: float) -> void:
-	var mm := _burst.multimesh
-	var shown := 0
-	for i in burst_pool:
-		if _puffs_age[i] >= burst_life:
-			continue
-		_puffs_age[i] += delta
-		_puffs_vel[i] = _puffs_vel[i] * exp(-burst_drag * delta) + Vector3(0, burst_rise * delta, 0)
-		_puffs_pos[i] += _puffs_vel[i] * delta
-		var t := _puffs_age[i] / burst_life
-		if t >= 1.0:
-			continue
-		var scale := burst_size * (0.6 + 1.2 * sqrt(t))  # swells as it thins, merging into clouds
-		mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * scale), _puffs_pos[i]))
-		mm.set_instance_color(shown, Color(smoke_color, 0.95 * (1.0 - t)))
-		shown += 1
-	mm.visible_instance_count = shown
+func _root(xform: Transform3D, k: int) -> Vector3:
+	# A little inside the head, so each strand grows out of its surface.
+	return xform.origin + (_attach.global_basis * _roots[k]).normalized() * head_radius * 0.85
+
+
+func _reset_strands(xform: Transform3D) -> void:
+	strands.clear()
+	_wind = Vector3.ZERO
+	for k in _roots.size():
+		var root := _root(xform, k)
+		var out := (root - xform.origin).normalized()
+		var pts := PackedVector3Array()
+		for i in POINTS:
+			pts.append(root + (out + Vector3.UP).normalized() * _seg[k] * i)
+		strands.append(pts)
+
+
+## Each strand: the root rides the head; each point after it heads for a
+## direction set by the smoke's rise, its bloom out from the head, a slight
+## comb toward the back, a wandering sway and the wind of his own movement
+## (his smoothed speed, so the hair sweeps back further the faster he goes).
+## Points follow their target with a lag that grows toward the tip, so the
+## hair flows, trails through turns and whips about when he shakes.
+func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
+	if _has_last:
+		var v := (xform.origin - _last_xform.origin) / delta
+		_wind = _wind.lerp(-v.limit_length(8.0), 1.0 - exp(-wind_rate * delta))
+	var back := (_visual.global_basis.z * Vector3(1, 0, 1)).normalized()
+	# Drag grows with the square of speed (scaled to match `air_drag` at walking pace).
+	var wind := _wind * air_drag * maxf(1.0, _wind.length() / drag_ref_speed)
+	var centre := xform.origin
+	var min_r := head_radius * 1.02
+	for k in strands.size():
+		var pts := strands[k]
+		# Carry the strand along with the head, so how far it sweeps back comes
+		# from the wind (his speed), not from catching up.
+		var moved := _root(xform, k) - pts[0]
+		for i in POINTS:
+			pts[i] += moved
+		var phase := float(k) * 1.7
+		for i in range(1, POINTS):
+			var s := float(i) / (POINTS - 1)
+			var out := pts[i - 1] - centre
+			var pull := Vector3.UP * buoyancy + back * back_lean + wind
+			pull += out.normalized() * bloom / maxf(1.0, out.length() / head_radius)
+			var w := (sway + 3.0 * agitation) * s
+			pull += Vector3(sin(_time * 2.1 + phase + s * 3.0), 0.0, cos(_time * 1.7 + phase * 1.3 + s * 2.0)) * w
+			var target := pts[i - 1] + pull.normalized() * _seg[k]
+			var follow := lerpf(root_follow, tip_follow, s) * (1.0 + agitation)
+			pts[i] = pts[i].lerp(target, 1.0 - exp(-follow * delta))
+			pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * _seg[k]
+			var from_centre := pts[i] - centre
+			if from_centre.length() < min_r:
+				pts[i] = centre + from_centre.normalized() * min_r
+		strands[k] = pts
+
+
+## Each strand as a ribbon facing the camera, wide at the root, thin at the
+## tip. UV.x runs root to tip; COLOR.r is the strand's seed for the shader.
+func _draw_strands() -> void:
+	_mesh.clear_surfaces()
+	var cam := hair.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var view := cam.global_basis.z
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in strands.size():
+		var pts := strands[k]
+		var seed := Color(fmod(float(k) * 0.618, 1.0), 0, 0)
+		var left := PackedVector3Array()
+		var right := PackedVector3Array()
+		for i in POINTS:
+			var tangent := pts[mini(i + 1, POINTS - 1)] - pts[maxi(i - 1, 0)]
+			var side := tangent.cross(view).normalized()
+			var width := lerpf(root_width, tip_width, float(i) / (POINTS - 1)) * 0.5
+			left.append(pts[i] - side * width)
+			right.append(pts[i] + side * width)
+		for i in POINTS - 1:
+			var u0 := float(i) / (POINTS - 1)
+			var u1 := float(i + 1) / (POINTS - 1)
+			for v in [[left[i], u0, 0.0], [right[i], u0, 1.0], [right[i + 1], u1, 1.0],
+					[left[i], u0, 0.0], [right[i + 1], u1, 1.0], [left[i + 1], u1, 0.0]]:
+				_mesh.surface_set_color(seed)
+				_mesh.surface_set_uv(Vector2(v[1], v[2]))
+				_mesh.surface_add_vertex(v[0])
+	_mesh.surface_end()
+
+
+func _add_puff(pos: Vector3, vel: Vector3, scale: float) -> void:
+	_puffs_pos[_next_puff] = pos
+	_puffs_vel[_next_puff] = vel.limit_length(2.5)
+	_puffs_age[_next_puff] = 0.0
+	_puffs_scale[_next_puff] = scale
+	_next_puff = (_next_puff + 1) % SHED_POOL
 
 
 ## Throw one puff off a random point on the upper head, moving as that point
@@ -224,34 +345,24 @@ func _fling(xform: Transform3D, delta: float) -> void:
 	var local := dir * head_radius
 	var now := xform * local
 	var vel := (now - _last_xform * local) / delta * fling + xform.basis * dir * 0.4
-	_puffs_pos[_next_puff] = now
-	_puffs_vel[_next_puff] = vel.limit_length(2.5)
-	_puffs_age[_next_puff] = 0.0
-	_next_puff = (_next_puff + 1) % burst_pool
+	_add_puff(now, vel, puff_size)
 	puffs_flung += 1
 
 
-func _puffs(amount: int, life: float, size: float) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.amount = amount
-	p.lifetime = life
-	p.local_coords = false
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.1
-	var grow := Curve.new()  # puffs swell as they thin out
-	grow.add_point(Vector2(0, 0.5))
-	grow.add_point(Vector2(0.4, 1.0))
-	grow.add_point(Vector2(1, 0.7))
-	p.scale_amount_curve = grow
-	var fade := Gradient.new()
-	fade.set_color(0, Color(smoke_color, 0.95))
-	fade.set_color(1, Color(smoke_color, 0.0))
-	p.color_ramp = fade
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	var mat := ShaderMaterial.new()
-	mat.shader = PUFF_SHADER
-	quad.material = mat
-	p.mesh = quad
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return p
+func _update_puffs(delta: float) -> void:
+	var mm := _puffs.multimesh
+	var shown := 0
+	for i in SHED_POOL:
+		if _puffs_age[i] >= puff_life:
+			continue
+		_puffs_age[i] += delta
+		_puffs_vel[i] = _puffs_vel[i] * exp(-puff_drag * delta) + Vector3(0, puff_rise * delta, 0)
+		_puffs_pos[i] += _puffs_vel[i] * delta
+		var t := _puffs_age[i] / puff_life
+		if t >= 1.0:
+			continue
+		var scale := _puffs_scale[i] * (0.6 + 1.2 * sqrt(t))  # swells as it thins
+		mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * scale), _puffs_pos[i]))
+		mm.set_instance_color(shown, Color(smoke_color, 0.95 * (1.0 - t)))
+		shown += 1
+	mm.visible_instance_count = shown
