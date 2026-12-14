@@ -735,6 +735,7 @@ func _initialize() -> void:
 		shut[0] = shut[0] or bl.amount > 0.99
 		shut[1] = shut[1] or (eye_mesh != null and eye_mesh.get_blend_shape_value(bl._meshes[0][1]) > 0.99)
 	check(bl.count > blinks0 and shut[0] and shut[1], "he blinks on his own every few seconds (%d in 7 s, eyes fully shut)" % (bl.count - blinks0))
+	bl._wait = 99.0  # no blink of its own during this check
 	bl.close_eyes(0.4)
 	var held := [0, 0]  # frames shut within the hold, and after it
 	t0 = Time.get_ticks_msec()

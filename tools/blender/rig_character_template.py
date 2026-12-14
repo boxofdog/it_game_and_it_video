@@ -1133,6 +1133,33 @@ fidget("wave_both", 172,
 rig.animation_data.action = None
 new_action("_rest", 0)
 bpy.data.actions.remove(bpy.data.actions["_rest"])
+# Under the coat there's no body: it would only poke its purple void outline
+# out round the coat's edges. Faces well inside the coat (clear of the hem and
+# cuffs, so there's no gap to see through) are cut from his body; the villager
+# gets the whole body back below. This is for the placeholder coat only: once
+# outfits swap (VILL-03), each outfit should say which body regions it covers
+# and the game hide those instead (assets/models/README.md).
+CUT_UNDER_COAT = True
+COAT_TUCK = 0.0  # how far inside the hem and cuffs the body is kept (the faces crossing them overlap enough)
+full_body = me.copy()
+def under_coat(co):
+    if co.z <= COAT_HEM + COAT_TUCK:
+        return False  # a band kept inside the hem
+    sx = 1 if co.x >= 0 else -1
+    if (co - FIST * Vector((sx, 1, 1))).length < FIST_R + 0.02:
+        return False  # the fists, always
+    d, along = arm_dist(co)
+    if d < 0.07 and abs(co.x) > 0.15:  # in a sleeve: keep only a band inside the cuff
+        return along < 1.0 - COAT_TUCK / (WRIST - SHOULDER).length
+    return True
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.mode_set(mode='EDIT')
+bm = bmesh.from_edit_mesh(me)
+hidden = [f for f in bm.faces if CUT_UNDER_COAT and f.material_index in body_mats and all(under_coat(v.co) for v in f.verts)]
+bmesh.ops.delete(bm, geom=hidden, context='FACES')
+bmesh.update_edit_mesh(me)
+bpy.ops.object.mode_set(mode='OBJECT')
+print("under the coat: %d body faces cut" % len(hidden))
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 bpy.ops.object.select_all(action='DESELECT')
@@ -1156,6 +1183,11 @@ VILLAGER_EYES = (0.04, 0.035, 0.04, 1)  # dark eyes, to read on the plain head
 os.makedirs(VILLAGER_DIR, exist_ok=True)
 bpy.data.objects.remove(collar)
 bpy.data.objects.remove(coat)  # the coat is the player's
+old_body = body.data
+body.data = full_body  # the whole body back (no coat)
+bpy.data.meshes.remove(old_body)
+full_body.name = "Body"
+me = full_body
 def plain(mat, color):
     mat.diffuse_color = color
     if mat.use_nodes and "Principled BSDF" in mat.node_tree.nodes:

@@ -71,6 +71,7 @@ func close_eyes(seconds: float) -> void:
 		if _t == 0.0:
 			count += 1
 	_hold = maxf(_hold, seconds)
+	_again = false  # no double blink straight after
 
 
 func _process(delta: float) -> void:
