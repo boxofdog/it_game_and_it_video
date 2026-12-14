@@ -17,7 +17,7 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
   forest** and a **large, dark lake**. Overcast skies, mist, mossy greens, timber cabins.
   No deciduous trees.
 - **Characters:** stubby anthropomorphic animals; shared body/rig conventions with species-specific heads, tails, ears and antlers. Add body sizes as needed; see [species and body variants](DEV_IDEAS.md#characters-and-village-life).
-- **Player (for now):** a little hooded figure.
+- **Player (for now):** the owner's character template (a stubby, big-headed body; untextured). The hooded figure remains as a placeholder visual.
 - **No combat.** All pressure is social, spiritual and economic.
 - **No jumping.** Ramps are how you get around; future traversal options are in [development ideas](DEV_IDEAS.md#open-design-questions).
 - **Tone:** cozy on the surface, sinister underneath. Lots of flavor text.

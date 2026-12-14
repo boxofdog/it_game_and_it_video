@@ -8,7 +8,7 @@ Planned developer tool: [dialogue coverage specification](DIALOGUE_COVERAGE.md).
 | --- | --- |
 | Entry point and UI | [main scene](../scenes/main.tscn) |
 | Input | [project settings](../project.godot) |
-| Characters | [motor](../scripts/characters/character_motor.gd), [player controller](../scripts/characters/player_controller.gd), [visuals](../scripts/characters/character_visual.gd), [placeholders](../scenes/characters/visuals), [model conventions](../assets/models/README.md), [tests](../tests/test_characters.gd) |
+| Characters | [motor](../scripts/characters/character_motor.gd), [player controller](../scripts/characters/player_controller.gd), [visuals](../scripts/characters/character_visual.gd), [placeholders](../scenes/characters/visuals), [model conventions](../assets/models/README.md), [player model](../assets/models/character_template), [Blender rigging](../tools/blender/rig_character_template.py), [tests](../tests/test_characters.gd) |
 | Death | [death screen](../scripts/death_screen.gd) |
 | Camera and pixel rendering | [camera](../scripts/iso_camera.gd), [display](../scripts/pixel_display.gd) |
 | World curvature | [material adapter](../scripts/world_curve.gd), [shader](../shaders/world_curved.gdshader) |

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/characters/character_motor.gd" id="1_motor"]
 [ext_resource type="Script" path="res://scripts/characters/player_controller.gd" id="2_ctrl"]
-[ext_resource type="PackedScene" path="res://scenes/characters/visuals/hooded_placeholder.tscn" id="3_vis"]
+[ext_resource type="PackedScene" path="res://assets/models/character_template/character_template.glb" id="3_vis"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_body"]
 radius = 0.35
@@ -11,14 +11,13 @@ height = 1.1
 [node name="Player" type="CharacterBody3D"]
 floor_snap_length = 0.35
 script = ExtResource("1_motor")
+visual_scene = ExtResource("3_vis")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
 shape = SubResource("Shape_body")
 
 [node name="Visual" type="Node3D" parent="."]
-
-[node name="HoodedPlaceholder" parent="Visual" instance=ExtResource("3_vis")]
 
 [node name="Controller" type="Node" parent="."]
 script = ExtResource("2_ctrl")
