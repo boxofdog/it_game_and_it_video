@@ -200,7 +200,7 @@ def hermite(a, b, ma, mb, s):
     return ((2 * s**3 - 3 * s**2 + 1) * a + (s**3 - 2 * s**2 + s) * ma
             + (-2 * s**3 + 3 * s**2) * b + (s**3 - s**2) * mb)
 
-def locomotion(name, frames, duty, reach, low, bob, lift, upper_fn, toe=12.0,
+def locomotion(name, frames, duty, reach, low, bob, lift, upper_fn, toe=12.0, kick=1.0,
                twist=0.0, hike=0.0, sway=0.0, tilt=0.0):
     """An IK gait. The pelvis follows its own smooth motion: a bob (`low` x leg
     length above the ankles at each foot contact, `bob` m higher mid-step), a
@@ -209,7 +209,8 @@ def locomotion(name, frames, duty, reach, low, bob, lift, upper_fn, toe=12.0,
     forward `tilt`. The chest counters the twist and hike. Each foot is planted
     for `duty` of the cycle, sliding back at an even speed from `reach` x leg
     length ahead of the hip to the same distance behind, then swings forward on
-    an arc `lift` m high. Legs are solved in 3D from wherever the pelvis puts
+    an arc `lift` m high (`kick` < 1 brings its peak earlier: the heel flicks
+    up behind before the knee drives forward). Legs are solved in 3D from wherever the pelvis puts
     each hip joint, so planted feet stay put and flat. The right leg runs half
     a cycle behind the left."""
     new_action(name, frames)
@@ -233,7 +234,7 @@ def locomotion(name, frames, duty, reach, low, bob, lift, upper_fn, toe=12.0,
             else:
                 t = (q - duty) / (1 - duty)
                 z = hermite(R, -R, swing_tangent, swing_tangent, t)
-                height = lift * math.sin(math.pi * t)
+                height = lift * math.sin(math.pi * t ** kick)
                 toes = toe * math.sin(math.pi * t)
             thigh_bone = rig.data.bones[f"thigh.{side}"]
             hip = hips_head + shift + pelvis @ (thigh_bone.head_local - hips_head)
@@ -254,30 +255,38 @@ def bounce(p, lag):
     """Twice-per-cycle wave, +1 at the pelvis's low point, `lag` (0..1) behind it."""
     return math.cos((p - lag) * math.tau * 2)
 
-# Walk: a springy stride. Planted 40% per foot (a little float between steps),
-# the body rising and falling ~2.5 cm, head and arms a beat behind.
+# Jog arms: elbows bent and tucked in by the belly. Rotations are given for the
+# left arm; the right mirrors them (opposite phase, mirrored Y/Z).
+def jog_arms(rots, a, swing, tuck, bend, pump, inward):
+    """a = +1 when the left arm is back. swing: shoulder swing (deg); tuck:
+    upper arm in toward the body; bend: elbow; pump: extra elbow bend as the
+    arm comes forward; inward: forearm angled toward the midline."""
+    for side, sx, ph in (("L", 1, a), ("R", -1, -a)):
+        rots[f"upper_arm.{side}"] = [(X, swing * ph), (Y, sx * tuck)]
+        rots[f"forearm.{side}"] = [(Z, -sx * inward), (X, -(bend + pump * max(0.0, -ph)))]
+        rots[f"hand.{side}"] = [(X, -8)]
+
+# Walk: a little jog. Planted 36% per foot (a float between steps), leaning
+# in, elbows tucked, a small heel flick.
 def walk_upper(p):
     s = cyc(p)              # +1 when the left leg is forward
-    a = cyc(p - 0.06)       # arms trail slightly
     rots = {
-        "chest": [(X, 4 + 1.5 * bounce(p, 0.08)), (Z, 5 * s)],
-        "head": [(X, -3 + 2.5 * bounce(p, 0.16)), (Z, -3 * s)],
-        "upper_arm.L": [(X, 28 * a), (Y, 8 + 2 * bounce(p, 0.1))], "upper_arm.R": [(X, -28 * a), (Y, -8 - 2 * bounce(p, 0.1))],
-        "forearm.L": [(X, -(14 + 14 * max(0, -a)))], "forearm.R": [(X, -(14 + 14 * max(0, a)))],
+        "chest": [(X, 11 + 1.5 * bounce(p, 0.08)), (Z, 5 * s)],
+        "head": [(X, -8 + 2.5 * bounce(p, 0.16)), (Z, -3 * s)],
     }
+    jog_arms(rots, cyc(p - 0.06), swing=24, tuck=20, bend=78, pump=14, inward=22)
     # Squash a touch as the body lands, stretch as it rises.
     return rots, {}, {"chest": 1 + 0.02 * -bounce(p, 0.06)}
 
-# Jog: planted 25% per foot (hang time), lean, loose arms with a soft bend.
+# Sprint: a high-kick run. Planted 24% per foot, a strong lean, heels kicking
+# up behind, big pumping arms driving the hands up as they come forward.
 def run_upper(p):
     s = cyc(p)
-    a = cyc(p - 0.04)
     rots = {
-        "chest": [(X, 12 + 2 * bounce(p, 0.08)), (Z, 6 * s)],
-        "head": [(X, -9 + 3 * bounce(p, 0.16)), (Z, -4 * s)],
-        "upper_arm.L": [(X, 34 * a), (Y, 9)], "upper_arm.R": [(X, -34 * a), (Y, -9)],
-        "forearm.L": [(X, -(34 + 14 * max(0, -a)))], "forearm.R": [(X, -(34 + 14 * max(0, a)))],
+        "chest": [(X, 20 + 2 * bounce(p, 0.08)), (Z, 7 * s)],
+        "head": [(X, -14 + 3 * bounce(p, 0.16)), (Z, -4 * s)],
     }
+    jog_arms(rots, cyc(p - 0.04), swing=50, tuck=14, bend=72, pump=30, inward=14)
     return rots, {}, {"chest": 1 + 0.03 * -bounce(p, 0.06)}
 
 # Idle: breathing, a slow weight shift, relaxed elbows, the head lagging behind.
@@ -293,10 +302,10 @@ for f in range(0, 91, 3):
         "forearm.L": [(X, -10 - 3 * b)], "forearm.R": [(X, -10 - 3 * b)],
     }, {"hips": (0.006 * b, 0, -0.004 * (1 - math.cos(p * math.tau)) / 2)})
 
-locomotion("walk", 30, duty=0.40, reach=0.62, low=0.77, bob=0.025, lift=0.05, upper_fn=walk_upper,
-           twist=9, hike=6, sway=0.012, tilt=2)
-locomotion("run", 24, duty=0.25, reach=0.70, low=0.70, bob=0.03, lift=0.08, upper_fn=run_upper, toe=20.0,
-           twist=11, hike=5, sway=0.006, tilt=6)
+locomotion("walk", 30, duty=0.36, reach=0.62, low=0.77, bob=0.025, lift=0.055, upper_fn=walk_upper,
+           kick=0.85, twist=8, hike=5, sway=0.010, tilt=7)
+locomotion("run", 24, duty=0.24, reach=0.72, low=0.68, bob=0.035, lift=0.12, upper_fn=run_upper,
+           toe=30.0, kick=0.6, twist=12, hike=4, sway=0.005, tilt=12)
 rig.animation_data.action = None
 reset()
 
