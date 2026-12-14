@@ -146,7 +146,7 @@ rig.animation_data_create()
 for pb in rig.pose.bones:
     pb.rotation_mode = 'QUATERNION'
 
-def pose(frame, rots, offsets):
+def pose(frame, rots, offsets, stretch=None):
     for name, parts in rots.items():
         q = Quaternion()
         for axis, deg in parts:
@@ -159,11 +159,16 @@ def pose(frame, rots, offsets):
         pb = rig.pose.bones[name]
         pb.location = pb.bone.matrix_local.to_3x3().inverted() @ Vector(off)
         pb.keyframe_insert("location", frame=frame)
+    for name, k in (stretch or {}).items():
+        pb = rig.pose.bones[name]
+        pb.scale = (1 / math.sqrt(k), k, 1 / math.sqrt(k))
+        pb.keyframe_insert("scale", frame=frame)
 
 def reset():
     for pb in rig.pose.bones:
         pb.rotation_quaternion = (1, 0, 0, 0)
         pb.location = (0, 0, 0)
+        pb.scale = (1, 1, 1)
 
 def new_action(name, length):
     reset()
@@ -198,14 +203,26 @@ def planted_thigh(front, back, s, knee):
             hi = mid
     return (lo + hi) / 2
 
-def locomotion(name, frames, duty, leg_fn, upper_fn, flight=0.0):
+def leg_ik(z, span):
+    """Thigh and knee angles that put the ankle `z` ahead/behind and `span` below the hip."""
+    reach = THIGH_LEN + SHIN_LEN - 1e-4
+    d = min(math.hypot(z, span), reach)
+    c = (d * d - THIGH_LEN ** 2 - SHIN_LEN ** 2) / (2 * THIGH_LEN * SHIN_LEN)
+    knee = math.acos(max(-1.0, min(1.0, c)))
+    thigh = math.atan2(z, span) - math.atan2(SHIN_LEN * math.sin(knee), THIGH_LEN + SHIN_LEN * math.cos(knee))
+    return math.degrees(thigh), math.degrees(knee)
+
+def locomotion(name, frames, duty, leg_fn, upper_fn, flight=0.0, swing_lift=None):
     """leg_fn(p) -> (thigh, knee, foot, planted) for a leg at phase p (0 = contact).
-    The right leg runs half a cycle behind the left."""
+    The right leg runs half a cycle behind the left. With swing_lift, a swinging
+    foot follows an arc (lift-off spot to contact spot, `swing_lift` m above the
+    floor at its peak) solved by IK, instead of leg_fn's swing angles."""
     new_action(name, frames)
     rest_span = THIGH_LEN + SHIN_LEN
     for f in range(frames + 1):
         p = (f % frames) / frames
-        legs = {"L": leg_fn(p), "R": leg_fn((p + 0.5) % 1.0)}
+        phases = {"L": p, "R": (p + 0.5) % 1.0}
+        legs = {side: leg_fn(ph) for side, ph in phases.items()}
         planted = [leg_height(t, k) for (t, k, _, on) in legs.values() if on]
         if planted:
             drop = min(planted) - rest_span
@@ -214,6 +231,17 @@ def locomotion(name, frames, duty, leg_fn, upper_fn, flight=0.0):
             takeoff = leg_height(*leg_fn(duty - 1e-4)[:2]) - rest_span
             landing = leg_height(*leg_fn(0.0)[:2]) - rest_span
             drop = lerp(takeoff, landing, q) + flight * math.sin(math.pi * q)
+        if swing_lift is not None:
+            off_t, off_k = leg_fn(duty - 1e-4)[:2]
+            on_t, on_k = leg_fn(0.0)[:2]
+            for side, (thigh, knee, foot, on) in list(legs.items()):
+                if on:
+                    continue
+                s = (phases[side] - duty) / (1 - duty)
+                z = lerp(ankle_z(off_t, off_k), ankle_z(on_t, on_k), smooth(s))
+                span = rest_span + drop - swing_lift * math.sin(math.pi * s)
+                thigh, knee = leg_ik(z, span)
+                legs[side] = (thigh, knee, foot, on)
         # A swinging foot must clear the floor. Use the knee angle nearest the
         # intended one that does. (With the thigh forward, a little extra knee
         # can lengthen the leg, so search both ways rather than only bending.)
@@ -223,52 +251,58 @@ def locomotion(name, frames, duty, leg_fn, upper_fn, flight=0.0):
                 if ok:
                     knee = min(ok, key=lambda k: abs(k - knee))
                 legs[side] = (thigh, knee, foot, on)
-        rots, offs = upper_fn(p)
+        rots, offs, stretch = upper_fn(p)
         for side, (thigh, knee, foot, _) in legs.items():
             rots[f"thigh.{side}"] = [(X, thigh)]
             rots[f"shin.{side}"] = [(X, knee)]
             rots[f"foot.{side}"] = [(X, foot)]
         offs["hips"] = (offs.get("hips", (0, 0, 0))[0], 0, drop + offs.get("hips", (0, 0, 0))[2])
-        pose(f, rots, offs)
+        pose(f, rots, offs, stretch)
 
-# Walk: each foot planted half the cycle (weight hands straight over), soft knee,
-# knee lift and toe-off in the swing.
-WALK_DUTY = 0.5
+# Walk: a bouncy stride. Long reach, and each foot is planted only 42% of the
+# cycle, so there is a little lift between steps. Less time planted means a
+# longer cycle for the same speed: fewer, springier steps.
+WALK_DUTY = 0.42
 def walk_leg(p):
     if p < WALK_DUTY:
         s = p / WALK_DUTY
-        knee = 8 * math.sin(math.pi * s)
-        thigh = planted_thigh(-38, 38, s, knee)
+        knee = 12 * math.sin(math.pi * s)
+        thigh = planted_thigh(-46, 46, s, knee)
         return thigh, knee, -(thigh + knee), True
     s = (p - WALK_DUTY) / (1 - WALK_DUTY)
-    thigh = lerp(38, -38, smooth(s))
-    knee = 50 * math.sin(math.pi * s) ** 0.8
+    thigh = lerp(46, -46, smooth(s))
+    knee = 60 * math.sin(math.pi * s) ** 0.8
     return thigh, knee, -(thigh + knee) * 0.35 + 15 * (1 - s), False
+
+def bounce(p, lag):
+    """Twice-per-cycle bounce, lagging behind the hips by `lag` (0..1)."""
+    return math.cos((p - lag) * math.tau * 2)
 
 def walk_upper(p):
     s = cyc(p)              # +1 when the left leg is forward
-    a = cyc(p - 0.05)       # arms trail slightly
+    a = cyc(p - 0.06)       # arms trail slightly
     side = math.sin(p * math.tau)
     # The pelvis only bobs (so planted feet stay put); sway and twist live in
     # the chest and shoulders.
     rots = {
-        "chest": [(X, 4), (Z, 9 * s), (Y, -3 * side)],
-        "head": [(X, -3), (Z, -4 * s)],
-        "upper_arm.L": [(X, 26 * a), (Y, 7)], "upper_arm.R": [(X, -26 * a), (Y, -7)],
-        "forearm.L": [(X, -(14 + 14 * max(0, -a)))], "forearm.R": [(X, -(14 + 14 * max(0, a)))],
+        "chest": [(X, 4 + 2 * bounce(p, 0.08)), (Z, 9 * s), (Y, -3 * side)],
+        "head": [(X, -3 + 4 * bounce(p, 0.16)), (Z, -4 * s)],
+        "upper_arm.L": [(X, 32 * a), (Y, 8 + 4 * bounce(p, 0.1))], "upper_arm.R": [(X, -32 * a), (Y, -8 - 4 * bounce(p, 0.1))],
+        "forearm.L": [(X, -(16 + 18 * max(0, -a)))], "forearm.R": [(X, -(16 + 18 * max(0, a)))],
     }
-    return rots, {}
+    # Squash on landing, stretch at the top, a beat behind the hips.
+    return rots, {}, {"chest": 1 + 0.035 * -bounce(p, 0.06)}
 
-# Jog: planted 32% per foot, a short airborne bounce, lean, bent pumping arms.
-RUN_DUTY = 0.32
+# Jog: planted 25% per foot (lots of hang time), a short airborne bounce, lean, bent pumping arms.
+RUN_DUTY = 0.25
 def run_leg(p):
     if p < RUN_DUTY:
         s = p / RUN_DUTY
-        knee = 16 * math.sin(math.pi * s)
-        thigh = planted_thigh(-40, 48, s, knee)
+        knee = 20 * math.sin(math.pi * s)
+        thigh = planted_thigh(-46, 54, s, knee)
         return thigh, knee, -(thigh + knee), True
     s = (p - RUN_DUTY) / (1 - RUN_DUTY)
-    thigh = lerp(48, -52, smooth(min(s / 0.75, 1))) if s < 0.75 else lerp(-52, -40, smooth((s - 0.75) / 0.25))
+    thigh = lerp(54, -58, smooth(min(s / 0.75, 1))) if s < 0.75 else lerp(-58, -46, smooth((s - 0.75) / 0.25))
     knee = 100 * math.sin(math.pi * min(s / 0.9, 1)) ** 0.7
     return thigh, knee, 25 * math.sin(math.pi * s), False
 
@@ -277,13 +311,13 @@ def run_upper(p):
     a = cyc(p - 0.04)
     side = math.sin(p * math.tau)
     rots = {
-        "chest": [(X, 14), (Z, 12 * s), (Y, -3 * side)],
-        "head": [(X, -11), (Z, -5 * s)],
+        "chest": [(X, 14 + 3 * bounce(p, 0.08)), (Z, 12 * s), (Y, -3 * side)],
+        "head": [(X, -11 + 5 * bounce(p, 0.16)), (Z, -5 * s)],
         "upper_arm.L": [(X, 36 * a), (Y, 16)], "upper_arm.R": [(X, -36 * a), (Y, -16)],
         "forearm.L": [(X, -(82 + 16 * a))], "forearm.R": [(X, -(82 - 16 * a))],
         "hand.L": [(X, -10)], "hand.R": [(X, -10)],
     }
-    return rots, {}
+    return rots, {}, {"chest": 1 + 0.05 * -bounce(p, 0.06)}
 
 # Idle: breathing, a slow weight shift, relaxed elbows, the head lagging behind.
 new_action("idle", 90)
@@ -298,8 +332,8 @@ for f in range(0, 91, 3):
         "forearm.L": [(X, -10 - 3 * b)], "forearm.R": [(X, -10 - 3 * b)],
     }, {"hips": (0.006 * b, 0, -0.004 * (1 - math.cos(p * math.tau)) / 2)})
 
-locomotion("walk", 30, WALK_DUTY, walk_leg, walk_upper)
-locomotion("run", 20, RUN_DUTY, run_leg, run_upper, flight=0.03)
+locomotion("walk", 30, WALK_DUTY, walk_leg, walk_upper, flight=0.03, swing_lift=0.06)
+locomotion("run", 24, RUN_DUTY, run_leg, run_upper, flight=0.07)
 rig.animation_data.action = None
 reset()
 

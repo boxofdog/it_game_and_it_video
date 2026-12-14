@@ -16,7 +16,7 @@ extends Camera3D
 
 @export_group("Angle")
 ## Classic isometric is about -35.26 degrees. Steeper (more negative) looks more top-down.
-@export var pitch_degrees: float = -35.264
+@export var pitch_degrees: float = -25.0
 @export var yaw_degrees: float = 45.0
 @export var rotate_step_degrees: float = 45.0
 @export var rotate_speed: float = 10.0
