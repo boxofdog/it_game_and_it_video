@@ -383,11 +383,13 @@ collar.modifiers.new("Armature", 'ARMATURE').object = rig
 # skin weights, so it moves with every clip exactly as he does.
 COAT_HEM = 0.22     # metres up: the hem, just below his waist
 COAT_GAP = 0.012    # how far it stands off his body
+COAT_FLARE = 0.025  # how much further the skirt flares out at the hem (hiding the body's outline there)
+COAT_FLARE_H = 0.07 # over how much height above the hem the flare grows
 COAT_COLOR = COLLAR_COLOR  # the same as his collar (owner's pick)
-def on_coat(co):
+def on_coat(co, below=0.0):
     sx = 1 if co.x >= 0 else -1
     clear_of_fist = (co - FIST * Vector((sx, 1, 1))).length > FIST_R + 0.012  # sleeves end at the wrist
-    return co.z > COAT_HEM and clear_of_fist
+    return co.z > COAT_HEM - below and clear_of_fist
 coat_mesh = me.copy()
 coat_mesh.name = "Coat"
 coat = bpy.data.objects.new("Coat", coat_mesh)
@@ -400,14 +402,27 @@ bm = bmesh.new()
 bm.from_mesh(coat_mesh)
 body_mats = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Body")]
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in body_mats
-                           or not all(on_coat(v.co) for v in f.verts)], context='FACES')
+                           or not all(on_coat(v.co, below=0.06) for v in f.verts)], context='FACES')
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+# A straight hem: cut level at COAT_HEM (not along the low-poly facets).
+bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, COAT_HEM),
+                       plane_no=(0, 0, 1), clear_inner=True)
+bm.normal_update()
 for v in bm.verts:
-    v.co += v.normal * COAT_GAP
+    out = Vector((v.normal.x, v.normal.y, 0))
+    flare = 1 - smooth01((v.co.z - COAT_HEM) / COAT_FLARE_H)  # 1 at the hem, 0 higher up
+    v.co += v.normal * COAT_GAP + (out.normalized() * COAT_FLARE * flare if out.length > 1e-4 else Vector())
 for f in bm.faces:
     f.material_index = 0
 bm.to_mesh(coat_mesh)
 bm.free()
+for v in coat_mesh.vertices:  # the hem cut blends weights: back to 4 bones a vertex
+    top = sorted(((g.group, g.weight) for g in v.groups), key=lambda gw: -gw[1])[:4]
+    total = sum(w for _, w in top) or 1.0
+    for g in [g.group for g in v.groups]:
+        coat.vertex_groups[g].remove([v.index])
+    for g, w_ in top:
+        coat.vertex_groups[g].add([v.index], w_ / total, 'REPLACE')
 coat_mesh.materials.clear()
 coat_mesh.materials.append(collar_mat("Char_Coat", COAT_COLOR))
 coat.parent = rig
