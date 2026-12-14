@@ -21,7 +21,7 @@ extends CharacterVisual
 ##   moment as he scrambles off).
 ## The whole body also leans and squashes/stretches on springs: a dip before
 ## setting off, stretching as it speeds up, squashing as it brakes, with a slow
-## wobble back to rest.
+## wobble back to rest. It banks into curves, more so at a sprint.
 
 const BONE_ATTACHMENTS := {
 	"head": ATTACH_NECK,
@@ -58,6 +58,14 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 ## over `scramble_time` seconds: a frantic first few steps.
 @export var scramble_rate: float = 1.8
 @export var scramble_time: float = 0.4
+@export_group("Banking")
+## Degrees of lean per m/s² of sideways (turning) acceleration.
+@export var bank_per_ms2: float = 1.2
+## Most he leans into a curve at walking pace and at a full sprint (degrees).
+@export var max_bank_walk: float = 5.0
+@export var max_bank_sprint: float = 12.0
+@export var bank_hz: float = 3.5
+@export_range(0.1, 1.0) var bank_damping: float = 0.6
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -76,6 +84,10 @@ var _stretch_vel := 0.0
 var _lean := 0.0
 var _lean_vel := 0.0
 var _scramble := 0.0
+var _bank := 0.0
+var _bank_vel := 0.0
+var _turn_rate := 0.0
+var _last_yaw := NAN
 
 
 ## Wrap an instantiated .glb scene.
@@ -197,6 +209,7 @@ func has_clip(clip: StringName) -> bool:
 func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
+	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
 	_scramble = maxf(_scramble - delta, 0.0)
 	if animation_player == null or _action_playing or transition != &"":
@@ -223,6 +236,22 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			var rate := maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
 			animation_player.speed_scale = maxf(rate, lerpf(1.0, scramble_rate, _scramble / scramble_time))
 		_: animation_player.speed_scale = 1.0
+
+
+## Bank into curves: sideways acceleration is speed x turning rate. Not while
+## a transition clip (skid, pivot...) has the body, or he'd bank mid-spin.
+func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
+	var yaw := rotation.y
+	var rate := 0.0 if is_nan(_last_yaw) else angle_difference(_last_yaw, yaw) / maxf(delta, 0.001)
+	_last_yaw = yaw
+	_turn_rate = lerpf(_turn_rate, rate, clampf(15.0 * delta, 0.0, 1.0))
+	var sprint := clampf((speed - walk_speed) / maxf(sprint_speed - walk_speed, 0.01), 0.0, 1.0)
+	var limit := lerpf(max_bank_walk, max_bank_sprint, sprint) * clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
+	var target := 0.0 if transition != &"" else clampf(speed * _turn_rate * bank_per_ms2, -limit, limit)
+	var w := TAU * bank_hz
+	_bank_vel += (w * w * (target - _bank) - 2.0 * bank_damping * w * _bank_vel) * delta
+	_bank += _bank_vel * delta
+	rotation.z = deg_to_rad(_bank)  # +Z tips him to his left, into a left turn
 
 
 ## Lean into acceleration (pivoting at the feet) and stretch with it, both on

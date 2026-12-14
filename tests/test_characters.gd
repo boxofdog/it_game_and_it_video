@@ -109,6 +109,33 @@ func _initialize() -> void:
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
+	print("Banking into curves")
+	var banks := {}
+	for gait in [["walk", false], ["sprint", true]]:
+		if gait[1]: Input.action_press("sprint")
+		Input.action_press("move_left")
+		for i in 60: await physics_frame
+		var straight := absf(own.rotation_degrees.z)
+		var yaw0 := player.facing_yaw
+		Input.action_press("move_forward")  # curve round by 45 degrees
+		var peak := 0.0
+		for i in 20:
+			await physics_frame
+			if absf(own.rotation_degrees.z) > absf(peak): peak = own.rotation_degrees.z
+		var turned := angle_difference(yaw0, player.facing_yaw)
+		banks[gait[0]] = peak
+		check(straight < 0.5 and absf(peak) > 2.0 and signf(peak) == signf(turned),
+			"%s: banks %.1f deg into a %.0f deg turn (%.1f deg running straight)" % [gait[0], peak, rad_to_deg(turned), straight])
+		for i in 40: await physics_frame
+		check(absf(own.rotation_degrees.z) < 1.0, "%s: straightens up after the curve (%.1f deg)" % [gait[0], own.rotation_degrees.z])
+		Input.action_release("move_forward")
+		Input.action_release("move_left")
+		Input.action_release("sprint")
+		for i in 40: await physics_frame
+	check(absf(banks["sprint"]) > absf(banks["walk"]) * 1.4, "banks harder at a sprint (%.1f vs %.1f deg)" % [banks["sprint"], banks["walk"]])
+	player.teleport(spawn)
+	for i in 10: await physics_frame
+
 	print("TECH-01: swapping visuals leaves gameplay unchanged")
 	var start := player.global_position
 	var paths := {}
