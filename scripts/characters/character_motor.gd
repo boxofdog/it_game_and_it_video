@@ -24,6 +24,8 @@ signal visual_changed(visual: CharacterVisual)
 @export var skid_speed: float = 3.0
 ## How hard a skid brakes (like acceleration; lower slides further).
 @export var skid_friction: float = 10.0
+## How long (seconds) turning round on one peg takes after a skid.
+@export var pivot_time: float = 0.24
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
@@ -44,12 +46,16 @@ var frozen := false
 var facing_yaw := 0.0
 ## True while skidding to a halt before a turnaround (facing is held).
 var skidding := false
+## True while pivoting round on the spot after a skid (then he scrambles off).
+var pivoting := false
 var visual: CharacterVisual
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _grid: WorldGrid
 var _was_steering := false
 var _full_sprint_time := 0.0
+var _pivot_left := 0.0
+var _pivot_sign := 1.0
 
 @onready var _visual_slot: Node3D = $Visual
 
@@ -128,7 +134,7 @@ func _physics_process(delta: float) -> void:
 	var steering := direction.length() > 0.1
 	var ground := Vector2(velocity.x, velocity.z)
 	# Moments the visual can react to: setting off, letting go, skidding into
-	# a turnaround and pivoting out of it.
+	# a turnaround, pivoting round on one peg and scrambling off.
 	if steering and not _was_steering:
 		_motion_event(&"start_sprint" if sprinting else &"start")
 	elif _was_steering and not steering:
@@ -141,10 +147,30 @@ func _physics_process(delta: float) -> void:
 	elif skidding and (not steering or ground.length() < 0.6):
 		skidding = false
 		if steering:
-			_motion_event(&"pivot")
+			# Turn round on the peg on the inside of the turn.
+			var turn := angle_difference(facing_yaw, atan2(-direction.x, -direction.z))
+			_pivot_sign = 1.0 if turn >= 0.0 else -1.0
+			pivoting = true
+			_pivot_left = pivot_time
+			_motion_event(&"pivot_left" if _pivot_sign > 0.0 else &"pivot_right")
+	if pivoting:
+		_pivot_left -= delta
+		if steering:
+			var want := atan2(-direction.x, -direction.z)
+			var turn := angle_difference(facing_yaw, want)
+			var step := PI / pivot_time * delta
+			if absf(turn) > PI * 0.85:
+				facing_yaw += _pivot_sign * step  # keep going the way the pivot started
+			else:
+				facing_yaw = rotate_toward(facing_yaw, want, step)
+		if not steering:
+			pivoting = false
+		elif _pivot_left <= 0.0:
+			pivoting = false
+			_motion_event(&"scramble")
 	var rate := skid_friction if skidding else acceleration
-	if skidding:
-		target = Vector3.ZERO  # brake to a halt first, still facing the old way
+	if skidding or pivoting:
+		target = Vector3.ZERO  # brake to a halt and turn round before setting off
 	var weight := clampf((rate if is_on_floor() else rate * air_control) * delta, 0.0, 1.0)
 	var was_speed := ground.length()
 	velocity.x = lerpf(velocity.x, target.x, weight)
@@ -161,7 +187,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_full_sprint_time = 0.0
 
-	if steering and not skidding:
+	if steering and not skidding and not pivoting:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
 
 	move_and_slide()

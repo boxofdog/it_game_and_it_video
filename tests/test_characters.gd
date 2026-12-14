@@ -80,12 +80,29 @@ func _initialize() -> void:
 	await physics_frame
 	check(player.skidding and own.current == &"skid", "reversing a sprint skids")
 	check(is_equal_approx(player.facing_yaw, yaw_before), "facing is held through the skid")
-	var pivoted := false
-	for i in 30:
+	var pivot_clip: StringName = &""
+	var pivot_feet: Array[Vector3] = []
+	var pivot_speed := 0.0
+	var scrambled := 0.0
+	var skel: Skeleton3D = own.find_children("*", "Skeleton3D", true, false).front()
+	for i in 60:
 		await physics_frame
-		pivoted = pivoted or not player.skidding
+		if player.pivoting:
+			pivot_clip = own.current
+			pivot_speed = maxf(pivot_speed, player.velocity.length())
+			var foot := skel.find_bone("foot.R" if pivot_clip == &"pivot_r" else "foot.L")
+			pivot_feet.append(skel.global_transform * skel.get_bone_global_pose(foot).origin)
+		elif pivot_clip != &"" and own.current == &"run":
+			scrambled = maxf(scrambled, own.animation_player.speed_scale)
+	var foot_drift := 0.0
+	for p in pivot_feet.slice(2):  # once blended into the pivot pose
+		foot_drift = maxf(foot_drift, Vector2(p.x - pivot_feet[2].x, p.z - pivot_feet[2].z).length())
+	check(pivot_clip in [&"pivot_l", &"pivot_r"], "then pivots round on one peg (%s)" % pivot_clip)
+	check(pivot_feet.size() > 4 and foot_drift < 0.04, "the pivot peg stays planted (drifts %.1f cm while turning)" % (foot_drift * 100))
+	check(pivot_speed < 0.7, "he stays on the spot while pivoting (%.2f m/s)" % pivot_speed)
+	check(scrambled > 1.3, "then scrambles off with frantic steps (run at %.1fx)" % scrambled)
 	for i in 20: await physics_frame
-	check(pivoted and absf(angle_difference(player.facing_yaw, yaw_before)) > 3.0 and own.current == &"run", "then pivots and runs the other way")
+	check(absf(angle_difference(player.facing_yaw, yaw_before)) > 3.0 and own.current == &"run", "and runs the other way")
 	Input.action_release("move_right")
 	Input.action_release("sprint")
 	for i in 60: await physics_frame

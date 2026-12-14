@@ -253,13 +253,15 @@ def hermite(a, b, ma, mb, s):
 
 def legs(rots, pelvis, shift, ankles):
     """Pose both legs by IK. `ankles[side]` = (how far behind the rest ankle,
-    height above it, foot tilt in degrees), with the pelvis turned by `pelvis`
-    and moved by `shift` (world metres)."""
+    height above it, foot tilt in degrees[, sideways offset]), with the pelvis
+    turned by `pelvis` and moved by `shift` (world metres)."""
     hips_head = rig.data.bones["hips"].head_local
-    for side, (z, height, toes) in ankles.items():
+    for side, a in ankles.items():
+        z, height, toes = a[:3]
         thigh_bone = rig.data.bones[f"thigh.{side}"]
         hip = hips_head + shift + pelvis @ (thigh_bone.head_local - hips_head)
-        ankle = Vector((thigh_bone.head_local.x, thigh_bone.head_local.y + z, ANKLE + height))
+        ankle = Vector((thigh_bone.head_local.x + (a[3] if len(a) > 3 else 0.0),
+                        thigh_bone.head_local.y + z, ANKLE + height))
         v = pelvis.inverted() @ (ankle - hip)
         sag, knee = leg_ik(v.y, math.hypot(v.x, v.z))
         spread = math.degrees(math.atan2(-v.x, -v.z))
@@ -386,6 +388,38 @@ for f in range(STOP_FRAMES + 1):
     t = max(0.0, f - 6)
     wob = math.sin(t / 12 * math.tau) * math.exp(-t / 5) if f < STOP_FRAMES else 0.0
     brake_pose(f, STOP_STRENGTH * brace, STOP_STRENGTH * wob)
+
+# Pivot: turning round out of a skid on one peg. The inside foot steps under
+# his middle (the turning axis) so it stays planted while the game spins him;
+# the body hangs off it, crouched and tipped into the turn, the free leg tucks
+# up and swings round, arms fling out and the head whips round first.
+# pivot_l turns left (planted on the left peg); pivot_r mirrors it.
+PIVOT_FRAMES = 7
+for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
+    new_action(clip, PIVOT_FRAMES)
+    plant, free = ("L", "R") if s > 0 else ("R", "L")
+    for f in range(PIVOT_FRAMES + 1):
+        t = f / PIVOT_FRAMES
+        e = smooth01(t)
+        crouch = math.sin(math.pi * min(1.0, t * 1.4))
+        roll = s * (10 - 4 * e)  # free side hiked up, body leaning in
+        pelvis = Quaternion(Z, math.radians(s * 12 * (1 - e))) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(8 * crouch))
+        shift = Vector((-s * 0.5 * HIP.x, 0.0, -0.035 * crouch - 0.01))
+        rots = {
+            "hips": pelvis,
+            "chest": [(X, 4 * crouch), (Y, -0.6 * roll), (Z, s * 14 * (1 - e))],
+            "head": [(X, -4 * crouch), (Z, s * 26 * (1 - e) + s * 6 * math.sin(math.pi * t))],
+        }
+        for side, sx in (("L", 1), ("R", -1)):
+            fling = math.sin(math.pi * min(1.0, t * 1.3))
+            rots[f"upper_arm.{side}"] = [(X, -8 * fling - 6), (Y, -sx * (4 + 60 * fling))]
+            rots[f"forearm.{side}"] = [(X, -(15 + 20 * fling))]
+            rots[f"hand.{side}"] = [(X, -8 * fling)]
+        legs(rots, pelvis, shift, {
+            plant: (0.0, 0.0, 0.0, -s * HIP.x),
+            free: (lerp(0.07, -0.06, e), 0.07 * math.sin(math.pi * t) + 0.01, 15 * math.sin(math.pi * t), -s * 0.02),
+        })
+        pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * crouch})
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)

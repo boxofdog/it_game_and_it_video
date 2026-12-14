@@ -31,8 +31,10 @@ func update_locomotion(_speed: float, _walk_speed: float, _sprint_speed: float, 
 
 
 ## Called by the motor at moments of motion: &"start" / &"start_sprint"
-## (steering begins), &"stop" (steering ends), &"skid" (braking hard before
-## a turnaround) and &"pivot" (turning around out of a skid).
+## (steering begins), &"stop" / &"hard_stop" (steering ends; hard after a long
+## sprint), &"skid" (braking hard before a turnaround), &"pivot_left" /
+## &"pivot_right" (turning round on one peg out of a skid) and &"scramble"
+## (pushing off the other way once turned).
 func motion_event(_event: StringName) -> void:
 	pass
 

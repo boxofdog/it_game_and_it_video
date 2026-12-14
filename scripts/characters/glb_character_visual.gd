@@ -15,8 +15,10 @@ extends CharacterVisual
 ## - Attachment points: empties named attach_head etc. parented to bones, or
 ##   else they are made from bones named head (neck end) / hand.L / hand.R /
 ##   chest. Without an attach_head empty, hats go on top of the mesh.
-## - Optional transition clips: `stop` (a hard stop from a run, ending at rest)
-##   and `skid` (looped while braking into a turnaround).
+## - Optional transition clips: `stop` (a hard stop from a run, ending at rest),
+##   `skid` (looped while braking into a turnaround) and `pivot_l` / `pivot_r`
+##   (turning round on one peg after the skid; then the run plays fast for a
+##   moment as he scrambles off).
 ## The whole body also leans and squashes/stretches on springs: a dip before
 ## setting off, stretching as it speeds up, squashing as it brakes, with a slow
 ## wobble back to rest.
@@ -52,6 +54,10 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 @export var sprint_start_dip: float = 0.8
 ## Stretch when pushing off out of a turnaround (per second).
 @export var pivot_push: float = 0.7
+## After a pivot the run cycle plays this much faster, easing back to normal
+## over `scramble_time` seconds: a frantic first few steps.
+@export var scramble_rate: float = 1.8
+@export var scramble_time: float = 0.4
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -63,12 +69,13 @@ var natural_speed: Dictionary = {}
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
-## A transition clip in control of the body (&"stop", &"skid") or &"".
+## A transition clip in control of the body (&"stop", &"skid", &"pivot_l"...) or &"".
 var transition: StringName = &""
 var _stretch := 0.0
 var _stretch_vel := 0.0
 var _lean := 0.0
 var _lean_vel := 0.0
+var _scramble := 0.0
 
 
 ## Wrap an instantiated .glb scene.
@@ -191,14 +198,13 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
 	_update_springs(delta)
-	if animation_player == null or _action_playing or transition == &"skid":
-		return
-	if transition == &"stop":
-		return  # plays out to rest, unless steering starts again
+	_scramble = maxf(_scramble - delta, 0.0)
+	if animation_player == null or _action_playing or transition != &"":
+		return  # a transition clip is in charge until it ends or is cut short
 	var want: StringName = &"idle"
 	var jog_at := (walk_speed + sprint_speed) * 0.5
 	var hysteresis := 0.15 if current == &"run" else -0.15
-	if speed > jog_at - hysteresis and has_clip(&"run"):
+	if (speed > jog_at - hysteresis or (_scramble > 0.0 and speed > 0.3)) and has_clip(&"run"):
 		want = &"run"
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
@@ -213,7 +219,9 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		current = want
 	match current:
 		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2)
-		&"run": animation_player.speed_scale = maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
+		&"run":
+			var rate := maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
+			animation_player.speed_scale = maxf(rate, lerpf(1.0, scramble_rate, _scramble / scramble_time))
 		_: animation_player.speed_scale = 1.0
 
 
@@ -241,17 +249,23 @@ func motion_event(event: StringName) -> void:
 				_end_transition()
 		&"hard_stop":
 			# After a proper sprint (the motor decides) he skids and settles.
-			if not _play_transition(&"stop", 0.12) and transition == &"skid":
+			if not _play_transition(&"stop", 0.12) and transition != &"":
 				_end_transition()
 		&"stop":
 			# Anything gentler just eases to a halt.
-			if transition == &"skid":
+			if transition != &"":
 				_end_transition()
 		&"skid":
 			_play_transition(&"skid", 0.08)
-		&"pivot":
+		&"pivot_left", &"pivot_right":
+			# Round on one peg; without the clip, straight into the scramble.
+			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.05) \
+					and transition != &"":
+				_end_transition()
+		&"scramble":
 			_stretch_vel += pivot_push
-			if transition == &"skid":
+			_scramble = scramble_time
+			if transition != &"":
 				_end_transition()
 
 
