@@ -44,10 +44,19 @@ me.transform(Matrix.Scale(S, 4))
 # Gentle, smooth bumps on the full-detail mesh before it's decimated, so the
 # source file stays as made. Set a size to 0 to undo it. The belly and bum get
 # their own jiggle bones below (soft, they wobble and squash in game).
-BELLY = 0.050     # how far the tummy rounds out in front (m)
-BUM = 0.075       # how far each cheek rounds out behind (m)
-BELLY_C = Vector((0.0, -0.10, 0.30))   # centre of the tummy (on the surface, roughly)
-BUM_C = Vector((0.052, 0.085, 0.215))  # centre of the left cheek
+BELLY = 0.040     # how far the tummy rounds out in front (m)
+BUM = 0.055       # how far the bum rounds out behind (m)
+# Each is one wide dome, flat-topped rather than peaked, so the low-poly mesh
+# lands on a few broad facets instead of a cone: centre height, half-width and
+# half-height (m).
+BELLY_C, BELLY_W, BELLY_H = 0.30, 0.14, 0.12
+BUM_C, BUM_W, BUM_H = 0.225, 0.13, 0.08
+
+def dome(x, z, cz, hw, hh):
+    """1 over the middle of a wide oval, easing smoothly to 0 at its rim."""
+    r = math.sqrt((x / hw) ** 2 + ((z - cz) / hh) ** 2)
+    t = max(0.0, min(1.0, (1.0 - r) / 0.75))
+    return t * t * (3 - 2 * t)
 _body_mats = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Body")]
 _bodyv = set()
 for p in me.polygons:
@@ -59,11 +68,10 @@ for v in me.vertices:
     c = v.co
     sx = 1.0 if c.x >= 0 else -1.0
     front, back = max(0.0, -v.normal.y), max(0.0, v.normal.y)
-    tummy = math.exp(-((c.x / 0.10) ** 2 + ((c.z - BELLY_C.z) / 0.085) ** 2))
-    c.y -= BELLY * tummy * front ** 0.6
-    cheek = math.exp(-(((abs(c.x) - BUM_C.x) / 0.06) ** 2 + ((c.z - BUM_C.z) / 0.06) ** 2))
-    c.y += BUM * cheek * back ** 0.6
-    c.x += sx * BUM * 0.3 * cheek * back
+    c.y -= BELLY * dome(c.x, c.z, BELLY_C, BELLY_W, BELLY_H) * front ** 0.6
+    bum = dome(c.x, c.z, BUM_C, BUM_W, BUM_H)
+    c.y += BUM * bum * back ** 0.6
+    c.x += sx * BUM * 0.2 * bum * back
 me.update()
 
 # Low-poly: the game's toon look lights each triangle flat (owner's choice),
@@ -124,17 +132,19 @@ def weights(i, co):
     mix({"head": 1.0}, smooth01((co.z - 0.56) / 0.08))  # the body's top runs into the head
     side, sx = ("L", 1) if co.x >= 0 else ("R", -1)
     m = Vector((sx, 1, 1))
-    # Legs: everything below the crotch, blending into the hips above it.
-    leg_f = smooth01((0.22 - co.z) / 0.08)
+    # Legs: everything below the crotch, blending into the hips above it;
+    # at the back they start lower, leaving the bum to the hips (one piece).
+    back = smooth01(co.y / 0.04)
+    leg_top = 0.22 + (0.155 - 0.22) * back
+    leg_f = smooth01((leg_top - co.z) / (0.08 - 0.03 * back))
     if leg_f > 0:
         k = smooth01((KNEE.z + 0.04 - co.z) / 0.08)
         f = smooth01((ANKLE + 0.02 - co.z) / 0.03)
         mix({f"thigh.{side}": 1 - k, f"shin.{side}": k * (1 - f), f"foot.{side}": k * f}, leg_f)
     # Soft tummy and bum: their own jiggle bones, fading out softly all round.
-    tummy = math.exp(-((co.x / 0.10) ** 2 + ((co.z - BELLY_C.z) / 0.085) ** 2))
-    mix({"belly": 1.0}, 0.85 * tummy * smooth01((-co.y - 0.01) / 0.05))
-    cheek = math.exp(-(((abs(co.x) - BUM_C.x) / 0.07) ** 2 + ((co.z - BUM_C.z) / 0.065) ** 2))
-    mix({"bum": 1.0}, 0.85 * cheek * smooth01((co.y - 0.0) / 0.04))
+    # One piece each: the bum rides its bone whole, not the thighs.
+    mix({"belly": 1.0}, 0.85 * dome(co.x, co.z, BELLY_C, BELLY_W * 1.1, BELLY_H * 1.1) * smooth01((-co.y - 0.01) / 0.05))
+    mix({"bum": 1.0}, 0.95 * dome(co.x, co.z, BUM_C, BUM_W * 1.1, BUM_H * 1.15) * smooth01((co.y - 0.0) / 0.04))
     # Arms: near the curve shoulder -> elbow -> wrist, outside the body; the
     # elbow bend is spread along the arm.
     d1, s1 = seg_dist(co, SHOULDER * m, ELBOW * m)
@@ -173,7 +183,7 @@ bone("chest", (0, 0, CHEST_Z), (0, 0, HEAD_BOTTOM), "hips", True)
 bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
 # Jiggle bones (soft belly and bum), pointing up; the game springs them about
 # and clips may squash them (scaling about the bone's head).
-bone("belly", (0, -0.04, BELLY_C.z), (0, -0.04, BELLY_C.z + 0.08), "hips")
+bone("belly", (0, -0.04, BELLY_C), (0, -0.04, BELLY_C + 0.08), "hips")
 bone("bum", (0, 0.04, 0.16), (0, 0.04, 0.24), "hips")
 for side, sx in (("L", 1), ("R", -1)):
     m = Vector((sx, 1, 1))
