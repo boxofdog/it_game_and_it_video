@@ -37,7 +37,7 @@ const BONE_ATTACHMENTS := {
 	"chest": ATTACH_BODY,
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
-const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide"]
+const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -321,7 +321,7 @@ func _update_follow() -> void:
 	_follow.arm_push = arm_push
 	if current == &"get_up":
 		_follow.clip_weight = 0.0  # baked into the clip already
-	elif current in [&"idle", &"walk", &"run", &"clamber"]:
+	elif current in [&"idle", &"walk", &"run", &"clamber", &"sit"]:
 		_follow.clip_weight = cycle_follow
 	else:
 		_follow.clip_weight = 1.0
