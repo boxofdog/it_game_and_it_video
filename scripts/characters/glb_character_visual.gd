@@ -68,6 +68,9 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide"]
 @export var max_slope_lean: float = 10.0
 ## Uphill steps quicken by this much per unit of incline (shorter, harder steps).
 @export var uphill_cadence: float = 0.5
+## Climbing pace (m/s) the clamber cycle is made for (about a step per stair).
+## Its steps are tiny, so it isn't synced to the ground like walk and run.
+@export var clamber_speed: float = 1.0
 ## Spring that lifts the model onto each stair step: fast and a little bouncy.
 @export var step_hz: float = 4.0
 @export_range(0.1, 1.0) var step_damping: float = 0.85
@@ -197,7 +200,7 @@ func _measure_strides() -> void:
 	if foot < 0:
 		return
 	var to_world := skeleton.global_transform.basis
-	for clip in [&"walk", &"run", &"clamber"]:
+	for clip in [&"walk", &"run"]:
 		if not has_clip(clip):
 			continue
 		var length := animation_player.get_animation(clips[clip]).length
@@ -257,7 +260,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		current = want
 	match current:
 		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2) * _climb_cadence()
-		&"clamber": animation_player.speed_scale = maxf(speed / natural_speed.get(&"clamber", walk_anim_speed), 0.3)
+		&"clamber": animation_player.speed_scale = clampf(speed / clamber_speed, 0.5, 1.3)
 		&"run":
 			var rate := maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
 			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))
@@ -337,7 +340,9 @@ func motion_event(event: StringName) -> void:
 			if not _play_transition(&"sit_slide", 0.12) and transition != &"":
 				_end_transition()
 		&"get_up":
-			if not _play_transition(&"get_up", 0.1) and transition != &"":
+			# Popping up mid-slide: a quick spring up into the stride.
+			_stretch_vel += 0.8
+			if not _play_transition(&"get_up", 0.08) and transition != &"":
 				_end_transition()
 		&"scramble":
 			_stretch_vel += pivot_push

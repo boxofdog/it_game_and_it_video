@@ -368,7 +368,7 @@ def clamber_upper(p, w):
         rots[f"hand.{side}"] = [(X, 25 - 20 * lift)]
     return rots, {"chest": 1 + 0.03 * (w - 0.5)}
 
-gait("clamber", 16, duty=0.45, reach=0.35, hop=0.02, lift=0.1, kick=1.2, upper_fn=clamber_upper,
+gait("clamber", 24, duty=0.45, reach=0.35, hop=0.02, lift=0.1, kick=1.2, upper_fn=clamber_upper,
      twist=6, hike=6, sway=0.01, tilt=22, toe=10, catch=0.5)
 
 # Braking. `brace` 1 = the skid pose: pelvis low and thrown back behind his
@@ -469,12 +469,12 @@ new_action("sit_slide", 12)
 for f in range(13):
     sit_pose(f, 1.0, math.sin(f / 12 * math.tau))
 
-# Get up: from the sit, rock forward onto the feet with a little hop, then settle.
-GETUP_FRAMES = 15
+# Get up: popped straight back up onto his feet mid-slide, without stopping.
+GETUP_FRAMES = 9
 new_action("get_up", GETUP_FRAMES)
 for f in range(GETUP_FRAMES + 1):
     t = f / GETUP_FRAMES
-    sit_pose(f, 1 - smooth01(t / 0.6), 0.0) if t < 1 else sit_pose(f, 0.0, 0.0)
+    sit_pose(f, 1 - smooth01(t / 0.8), 0.0) if t < 1 else sit_pose(f, 0.0, 0.0)
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)

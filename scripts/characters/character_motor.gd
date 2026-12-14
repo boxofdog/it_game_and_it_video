@@ -32,12 +32,11 @@ signal visual_changed(visual: CharacterVisual)
 ## Stairs are clambered up on all fours: this much of the usual pace.
 @export var stairs_climb_speed: float = 0.6
 ## Going downhill faster than this (m/s) for `trip_after` seconds trips him onto
-## his bottom: he slides, slowing by `slide_friction` once off the slope, and
-## takes `get_up_time` to get back up.
+## his bottom: he slides down without losing speed and, `slide_past` seconds
+## after the slope ends, pops back up and carries straight on.
 @export var trip_speed: float = 4.2
 @export var trip_after: float = 0.12
-@export var slide_friction: float = 5.0
-@export var get_up_time: float = 0.5
+@export var slide_past: float = 0.12
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
@@ -72,7 +71,7 @@ var _pivot_left := 0.0
 ## Tripped going downhill: sliding on his bottom (or getting up after it).
 var sliding := false
 var _too_fast := 0.0
-var _get_up_left := 0.0
+var _slide_flat := 0.0
 var _pivot_sign := 1.0
 
 @onready var _visual_slot: Node3D = $Visual
@@ -243,26 +242,16 @@ func _update_slide(ground: Vector2, delta: float) -> bool:
 		skidding = false
 		pivoting = false
 		_too_fast = 0.0
-		_get_up_left = get_up_time
+		_slide_flat = 0.0
 		_motion_event(&"trip")
 	var slope := 0.0
 	if is_on_floor():
 		var n := get_floor_normal()
 		slope = Vector2(n.x, n.z).length() / maxf(n.y, 0.1)
-	var speed := ground.length()
-	if slope > 0.2:
-		speed += 2.0 * delta  # still going down: keep sliding
-	else:
-		speed = maxf(speed - slide_friction * delta, 0.0)
-	var dir := ground.normalized() if ground.length() > 0.01 else Vector2.ZERO
-	velocity.x = dir.x * speed
-	velocity.z = dir.y * speed
-	if speed < 0.3:
-		if _get_up_left == get_up_time:
-			_motion_event(&"get_up")
-		_get_up_left -= delta
-		if _get_up_left <= 0.0:
-			sliding = false
-			_was_steering = false  # setting off again counts as a fresh start
-			return false
-	return true
+	_slide_flat = _slide_flat + delta if slope < 0.2 else 0.0
+	if _slide_flat >= slide_past or frozen:
+		# Back on his feet mid-stride, speed kept: steering takes over again.
+		sliding = false
+		_motion_event(&"get_up")
+		return false
+	return true  # velocity carries on as it was: no braking while sliding

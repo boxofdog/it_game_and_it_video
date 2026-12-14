@@ -151,6 +151,7 @@ func _initialize() -> void:
 			var cadence := 1.0
 			var hops := 0
 			var clambered := false
+			var clamber_rate := 0.0
 			var max_jump := 0.0
 			var last_model: float = own._model.position.y
 			var last_step: float = own._step_target
@@ -165,6 +166,8 @@ func _initialize() -> void:
 					hops += 1
 				last_step = own._step_target
 				clambered = clambered or own.current == &"clamber"
+				if own.current == &"clamber":
+					clamber_rate = maxf(clamber_rate, own.animation_player.speed_scale)
 				max_jump = maxf(max_jump, absf(own._model.position.y - last_model))
 				last_model = own._model.position.y
 			player.move_direction = Vector3.ZERO
@@ -185,6 +188,8 @@ func _initialize() -> void:
 				check(max_jump < 0.06, "stairs %s: rises onto steps smoothly (at most %.1f cm a frame)" % [leg[0], max_jump * 100])
 				if leg[0] == "up":
 					check(clambered, "stairs up: clambers on all fours")
+					var steps_per_s := 2.0 * clamber_rate / own.animation_player.get_animation(own.clips[&"clamber"]).length
+					check(steps_per_s < 3.5, "stairs up: a calm clamber (%.1f steps/s)" % steps_per_s)
 			else:
 				check(hops == 0 and own._model.position.y == 0.0, "ramp %s: no step hops" % leg[0])
 	print("Tripping down a slope too fast")
@@ -199,17 +204,21 @@ func _initialize() -> void:
 			tripped = true
 			break
 	check(tripped, "sprinting down the ramp trips him onto his bottom")
-	var slid_from := player.global_position
-	var got_up := false
+	var slow := INF
 	for i in 150:
 		await physics_frame
-		got_up = got_up or own.current == &"get_up"
+		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
 		if not player.sliding:
 			break
-	var slid := Vector2(player.global_position.x - slid_from.x, player.global_position.z - slid_from.z).length()
-	check(slid > 1.0 and got_up and not player.sliding, "slides %.1f m, then gets back up" % slid)
-	for i in 30: await physics_frame
-	check(own.current == &"run", "and runs on once he's up (%s)" % own.current)
+	var ramp_foot: float = grid.cell_to_world(Vector2i(38, 34)).z - 0.5
+	var past := player.global_position.z - ramp_foot
+	check(not player.sliding and own.current == &"get_up" and past > 0.0 and past < 1.0,
+		"slides down and pops back up just past the slope (%.2f m past, %s)" % [past, own.current])
+	for i in 20:
+		await physics_frame
+		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
+	check(slow > 3.5, "without losing speed (never below %.1f m/s)" % slow)
+	check(own.current == &"run", "and runs straight on (%s)" % own.current)
 	player.sprinting = false
 	player.move_direction = Vector3(0, 0, -1)
 	for i in 20: await physics_frame
