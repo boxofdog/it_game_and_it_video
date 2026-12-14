@@ -722,7 +722,7 @@ fidget("fidget_hand", 130,
               "extra": lambda f: {"twist": 45 * turn(f)}}}, slow=1.3)
 
 # Dusts himself off: looks down and brushes both hands down his front, chest to
-# hips, one after the other: a firm stroke down, a lazy lift back up. Then a
+# hips, both together: a firm stroke down, a lazy lift back up. Then a
 # little flick of the hands out to the sides.
 def brush(f, period, ph):
     u = (f / period + ph) % 1.0
@@ -736,11 +736,11 @@ def dust_arm(ph):
     return extra
 fidget("fidget_dust", 160,
        {"head_x": [(0, 0), (12, 16), (138, 16), (154, 0)], "chest_x": [(0, 0), (12, 7), (138, 7), (154, 0)],
-        "extra": lambda f: {"chest_y": 3 * math.sin(math.tau * (f - 14) / 36) * env(f, 12, 20, 126, 136),
-                            "drop": 0.006 * abs(math.sin(math.tau * (f - 14) / 36)) * env(f, 12, 20, 126, 136)}},
+        "extra": lambda f: {"chest_x": 4 * (1 - brush(f - 14, 36, 0.0)) * env(f, 12, 20, 126, 136),
+                            "drop": 0.006 * (1 - brush(f - 14, 36, 0.0)) * env(f, 12, 20, 126, 136)}},
        {side: {"out": [(0, -2), (12, -4), (138, -4), (146, 18), (150, 18), (158, -2)],
                "hand": [(0, 0), (140, 0), (146, -25), (150, -25), (158, 0)],
-               "extra": dust_arm(0.0 if side == "L" else 0.5)}
+               "extra": dust_arm(0.0)}
         for side in ("L", "R")})
 
 # Twists about like a little kid waiting: feet planted, his body swivelling
