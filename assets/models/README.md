@@ -9,8 +9,8 @@ Proposal from `CHAR-02`; confirm or change once the first Blender character exis
 - Painting in Blockbench is fine; keep the UVs and re-export the .glb from Blender.
 
 ## Rig
-- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`; `upper_arm.L/R` → `forearm.L/R` → `hand.L/R`; `thigh.L/R` → `shin.L/R` → `foot.L/R` (starting at the ankle). Optional soft parts under `hips`: `belly` and `bum` (pointing up; the game jiggles them on springs, and clips may squash them by scaling).
-- The `head` bone starts at the neck. One rig shared by all bodies lets animations be reused (`CHAR-03`).
+- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`, optionally with `lower_back` → `midsection` between `hips` and `chest` so the back curls (the template shares each `chest` move down them; `chest` is then the traps and shoulders); `upper_arm.L/R` → `forearm.L/R` → `hand.L/R`; `thigh.L/R` → `shin.L/R` → `foot.L/R` (starting at the ankle). Optional soft parts under `hips`: `belly` and `bum` (pointing up; the game jiggles them on springs, and clips may squash them by scaling).
+- The `head` bone starts at the neck. In game the head also turns on a limited gimbal (look up/down, side to side, tilt) about a point a little up inside it ([FollowThrough](../../scripts/characters/follow_through.gd)). One rig shared by all bodies lets animations be reused (`CHAR-03`).
 - Modular heads: keep the head a separate object weighted 100% to `head`. Heads exported alone use an origin at the neck and mount on `attach_neck`.
 
 ## Attachment points

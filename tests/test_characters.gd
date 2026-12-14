@@ -171,6 +171,7 @@ func _initialize() -> void:
 		var fwd := -INF
 		var up := INF
 		var peak := 0.0
+		var nodded := 0.0
 		for phase in 3:
 			player.sprinting = c[1][phase][0]
 			player.move_direction = dir * c[1][phase][1]
@@ -184,12 +185,13 @@ func _initialize() -> void:
 					fwd = maxf(fwd, rel.dot(dir) - base_fwd)
 					up = minf(up, rel.y - base_up)
 					peak = maxf(peak, own.tuck)
+					nodded = maxf(nodded, rad_to_deg(ft.look_now.x))
 		check((surges.size() == 1) == c[2] and surges.size() <= 1,
 			"%s: %d surge%s%s" % [c[0], surges.size(), "" if surges.size() == 1 else "s",
 				" at %.1f m/s" % surges[0] if surges.size() > 0 else ""])
 		if c[2]:
-			check(peak > 0.4 and fwd > 0.04 and up < -0.015,
-				"  he tucks forward (%.0f%%), head %.0f cm further forward and %.0f cm lower" % [peak * 100, fwd * 100, -up * 100])
+			check(peak > 0.4 and fwd > 0.04 and up < -0.015 and nodded > 12.0,
+				"  he tucks forward (%.0f%%), nodding his head %.0f deg: %.0f cm further forward and %.0f cm lower" % [peak * 100, nodded, fwd * 100, -up * 100])
 			check(own.tuck < 0.05, "  and unfurls once back up to speed (%.0f%% left, %.1f m/s)" % [own.tuck * 100, player.velocity.length()])
 	player.motion.disconnect(on_motion)
 	player.move_direction = Vector3.ZERO
@@ -197,6 +199,47 @@ func _initialize() -> void:
 	for i in 40: await physics_frame
 	player.teleport(spawn)
 	for i in 10: await physics_frame
+
+	print("Head gimbal and spine: he can look about, his back curls")
+	var spine_names: Array = []
+	for b in ft._spine:
+		spine_names.append(String(head_skel_of(ft).get_bone_name(b)))
+	check(spine_names.size() == 3, "his back has three parts: %s" % [spine_names])
+	var fidgets: Node = player.find_child("IdleFidgets", true, false)
+	fidgets.process_mode = Node.PROCESS_MODE_DISABLED
+	player.teleport(spawn)
+	for i in 30: await physics_frame
+	own.set_head_look(0.0, 50.0)
+	for i in 60: await physics_frame
+	var gaze := _gaze(ft)
+	check(absf(gaze.y - 50.0) < 8.0, "he turns his head to his left on its own (%.0f deg)" % gaze.y)
+	own.set_head_look(0.0, 120.0)
+	for i in 60: await physics_frame
+	gaze = _gaze(ft)
+	check(gaze.y > 55.0 and gaze.y < 72.0, "but only so far (asked 120 deg, turns %.0f)" % gaze.y)
+	own.set_head_look(0.0, 0.0)
+	for i in 60: await physics_frame
+	var base_at := _head_at(ft)
+	own.set_head_look(35.0, 0.0)
+	for i in 60: await physics_frame
+	gaze = _gaze(ft)
+	var slid := _head_at(ft) - base_at
+	check(absf(gaze.x - 35.0) < 8.0 and slid.z < -0.02,
+		"he looks down %.0f deg, nodding about a point inside his head (its base slides back %.1f cm)" % [gaze.x, -slid.z * 100])
+	own.set_head_look(0.0, 0.0, 20.0)
+	for i in 60: await physics_frame
+	gaze = _gaze(ft)
+	check(gaze.z > 12.0, "and tilts it (%.0f deg)" % gaze.z)
+	var facing := -own.global_basis.z
+	var left := -own.global_basis.x
+	own.look_at_point(own.global_position + facing * 2.0 + left * 2.0 + Vector3.UP * 2.5)
+	for i in 60: await physics_frame
+	gaze = _gaze(ft)
+	check(gaze.y > 30.0 and gaze.x < -10.0, "and looks at things: up and to his left (yaw %.0f, pitch %.0f)" % [gaze.y, gaze.x])
+	own.set_head_look()
+	for i in 60: await physics_frame
+	check(ft.look_now.length() < 0.02, "then back ahead")
+	fidgets.process_mode = Node.PROCESS_MODE_INHERIT
 
 	print("Spamming left and right: sways, then shakes it off")
 	# A couple of relaxed reversals, a second apart, are just turning round.
@@ -604,6 +647,36 @@ func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array, 
 
 
 ## Walk forward, then sprint right; return sampled positions.
+func head_skel_of(ft: FollowThrough) -> Skeleton3D:
+	return ft.get_skeleton()
+
+
+func _neck_of(ft: FollowThrough) -> Node3D:
+	for c in ft.get_skeleton().get_children():
+		if c is BoneAttachment3D and c.bone_idx == ft._head:
+			return c
+	return null
+
+
+## The head bone's origin as it's drawn this frame, in the skeleton's frame.
+func _head_at(ft: FollowThrough) -> Vector3:
+	return ft.get_skeleton().global_transform.affine_inverse() * _neck_of(ft).global_position
+
+
+## Where the head looks, from the skeleton's frame (X his left, Z his front),
+## as (pitch + down, yaw + left, roll + left) in degrees, relative to rest.
+func _gaze(ft: FollowThrough) -> Vector3:
+	var skel := ft.get_skeleton()
+	var rest := skel.get_bone_global_rest(ft._head).basis.get_rotation_quaternion()
+	# The modifier's pose only lasts the frame: read it off the bone attachment.
+	var neck := _neck_of(ft)
+	var now := (skel.global_basis.orthonormalized().inverse() * neck.global_basis.orthonormalized()).get_rotation_quaternion()
+	var turn := now * rest.inverse()
+	var front := turn * Vector3.BACK
+	var up := turn * Vector3.UP
+	return Vector3(rad_to_deg(asin(-front.y)), rad_to_deg(atan2(front.x, front.z)), rad_to_deg(atan2(up.x, up.y)))
+
+
 func _walk(player: CharacterMotor) -> Array:
 	var samples := []
 	Input.action_press("move_forward")

@@ -50,6 +50,17 @@ func motion_event(_event: StringName, _amount := 1.0) -> void:
 	pass
 
 
+## Point the head on its gimbal (within its limits), in degrees: + pitch looks
+## down, + yaw to his left, + roll tips his head to his left. Zeros: ahead.
+func set_head_look(_pitch_deg := 0.0, _yaw_deg := 0.0, _roll_deg := 0.0) -> void:
+	pass
+
+
+## Turn the head to look at a point in the world, as far as it can.
+func look_at_point(_world: Vector3) -> void:
+	pass
+
+
 ## Play a one-off action (e.g. "pray", "talk", an idle fidget), or a looped
 ## one until stopped, at `speed` x its natural rate.
 ## Returns false if unsupported.

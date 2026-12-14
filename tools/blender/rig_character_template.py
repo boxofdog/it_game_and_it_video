@@ -98,7 +98,12 @@ WRIST = FIST + (ELBOW - FIST).normalized() * FIST_R * 0.9
 KNEE = Vector((HIP.x, HIP.y, (HIP.z + ANKLE) / 2))
 THIGH_LEN = HIP.z - KNEE.z
 SHIN_LEN = KNEE.z - ANKLE
-CHEST_Z = 0.36
+# The spine, in three so it curls rather than folds: the lower back, the
+# midsection and the chest (traps and shoulders, where the arms hang). A clip's
+# "chest" move is shared down them in SPINE_SPLIT, so it bends through a curve
+# about the same middle (0.37 m) the old single hinge used.
+SPINE = (("lower_back", 0.27), ("midsection", 0.37), ("chest", 0.47))
+SPINE_SPLIT = {"lower_back": 0.3, "midsection": 0.4, "chest": 0.3}
 
 def smooth01(t):
     t = max(0.0, min(1.0, t))
@@ -127,8 +132,9 @@ def weights(i, co):
             w[k] *= 1 - f
         for k, v in into.items():
             w[k] = w.get(k, 0.0) + v * f
-    t = smooth01((co.z - 0.30) / 0.14)
-    w.update({"hips": 1 - t, "chest": t})
+    w["hips"] = 1.0
+    for name, z in SPINE:  # each joint blends over 10 cm, so the back curves smoothly
+        mix({name: 1.0}, smooth01((co.z - z + 0.05) / 0.10))
     mix({"head": 1.0}, smooth01((co.z - 0.56) / 0.08))  # the body's top runs into the head
     side, sx = ("L", 1) if co.x >= 0 else ("R", -1)
     m = Vector((sx, 1, 1))
@@ -178,12 +184,14 @@ def bone(name, head, tail, parent=None, connect=False):
         b.parent = eb[parent]
         b.use_connect = connect
     return b
-bone("hips", (0, 0, HIP.z), (0, 0, CHEST_Z))
-bone("chest", (0, 0, CHEST_Z), (0, 0, HEAD_BOTTOM), "hips", True)
+bone("hips", (0, 0, HIP.z), (0, 0, SPINE[0][1]))
+for k, (name, z) in enumerate(SPINE):
+    top = SPINE[k + 1][1] if k + 1 < len(SPINE) else HEAD_BOTTOM
+    bone(name, (0, 0, z), (0, 0, top), SPINE[k - 1][0] if k else "hips", True)
 bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
 # Jiggle bones (soft belly and bum), pointing up; the game springs them about
 # and clips may squash them (scaling about the bone's head).
-bone("belly", (0, -0.04, BELLY_C), (0, -0.04, BELLY_C + 0.08), "hips")
+bone("belly", (0, -0.04, BELLY_C), (0, -0.04, BELLY_C + 0.08), "lower_back")
 bone("bum", (0, 0.04, 0.16), (0, 0.04, 0.24), "hips")
 for side, sx in (("L", 1), ("R", -1)):
     m = Vector((sx, 1, 1))
@@ -298,18 +306,25 @@ def pose(frame, rots, offsets, stretch=None):
         if not isinstance(parts_, Quaternion):
             for axis, deg in parts_:
                 q = q @ Quaternion(axis, math.radians(deg))
-        pb = rig.pose.bones[name]
-        rest = pb.bone.matrix_local.to_3x3()
-        pb.rotation_quaternion = (rest.inverted() @ q.to_matrix() @ rest).to_quaternion()
-        pb.keyframe_insert("rotation_quaternion", frame=frame)
+        # "chest" means the whole back: shared down the spine (same rest
+        # direction, so the shares add back up to the whole turn).
+        shares = SPINE_SPLIT.items() if name == "chest" else ((name, 1.0),)
+        for bname, f in shares:
+            pb = rig.pose.bones[bname]
+            rest = pb.bone.matrix_local.to_3x3()
+            qf = Quaternion().slerp(q, f)
+            pb.rotation_quaternion = (rest.inverted() @ qf.to_matrix() @ rest).to_quaternion()
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
     for name, off in offsets.items():
         pb = rig.pose.bones[name]
         pb.location = pb.bone.matrix_local.to_3x3().inverted() @ Vector(off)
         pb.keyframe_insert("location", frame=frame)
     for name, k in (stretch or {}).items():
-        pb = rig.pose.bones[name]
-        pb.scale = (1 / math.sqrt(k), k, 1 / math.sqrt(k))
-        pb.keyframe_insert("scale", frame=frame)
+        for bname, f in (SPINE_SPLIT.items() if name == "chest" else ((name, 1.0),)):
+            kf = k ** f  # scale is inherited, so the shares multiply back to k
+            pb = rig.pose.bones[bname]
+            pb.scale = (1 / math.sqrt(kf), kf, 1 / math.sqrt(kf))
+            pb.keyframe_insert("scale", frame=frame)
 
 def new_action(name, length):
     for pb in rig.pose.bones:

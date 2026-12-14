@@ -67,12 +67,13 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 @export var scramble_rate: float = 1.8
 @export var scramble_time: float = 0.4
 ## Speeding back up after easing off (a "surge"): a little dip, then he tucks
-## forward into it, leaning in (degrees) with his chest and head curling down
-## (degrees of curl, mostly the head), held while he drives back up to speed
-## (at most `surge_hold` seconds) and then unfurling.
+## forward into it: leaning in, his back curling (degrees, shared down the
+## spine) and his head nodding down on its gimbal (degrees), held while he
+## drives back up to speed (at most `surge_hold` seconds), then unfurling.
 @export var surge_dip: float = 0.6
-@export var surge_lean: float = 7.0
-@export var surge_tuck: float = 24.0
+@export var surge_lean: float = 6.0
+@export var surge_tuck: float = 16.0
+@export var surge_nod: float = 30.0
 @export var surge_hold: float = 0.6
 @export_group("Slopes and stairs")
 ## Degrees of lean per degree of slope (forward uphill, back downhill), and the most.
@@ -133,6 +134,8 @@ var _lean := 0.0
 var _lean_vel := 0.0
 var _scramble := 0.0
 var _surge_left := 0.0
+## Where gameplay points his head (pitch, yaw, roll in degrees; see set_head_look).
+var head_look := Vector3.ZERO
 var _surge_amount := 0.0
 ## How far into the surge tuck he is (0..1, sprung so it eases in and out).
 var tuck := 0.0
@@ -379,6 +382,7 @@ func _update_springs(delta: float) -> void:
 	tuck += _tuck_vel * delta
 	if _follow:
 		_follow.tuck = deg_to_rad(surge_tuck) * tuck
+		_follow.look = Vector3(head_look.x + surge_nod * tuck, head_look.y, head_look.z) * (PI / 180.0)
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
@@ -388,6 +392,18 @@ func _update_springs(delta: float) -> void:
 	rotation.x = deg_to_rad(-_lean)
 	var k := 1.0 + _stretch
 	scale = Vector3(1.0 / sqrt(k), k, 1.0 / sqrt(k))
+
+
+func set_head_look(pitch_deg := 0.0, yaw_deg := 0.0, roll_deg := 0.0) -> void:
+	head_look = Vector3(pitch_deg, yaw_deg, roll_deg)
+
+
+func look_at_point(world: Vector3) -> void:
+	var eyes := get_attachment(ATTACH_NECK)
+	var from := eyes.global_position + Vector3.UP * 0.3 if eyes else global_position + Vector3.UP
+	var d := global_basis.orthonormalized().inverse() * (world - from)  # he faces -Z, his left is -X
+	var flat := Vector2(d.x, d.z).length()
+	head_look = Vector3(rad_to_deg(atan2(-d.y, flat)), rad_to_deg(atan2(-d.x, -d.z)), head_look.z)
 
 
 func motion_event(event: StringName, amount := 1.0) -> void:

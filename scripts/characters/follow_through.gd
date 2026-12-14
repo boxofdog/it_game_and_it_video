@@ -35,10 +35,26 @@ var soft_squash := 0.22
 ## How much the chest's motion within the clip drives the springs (1 for
 ## transitions; less for looping cycles, which already have their own sway).
 var clip_weight := 1.0
-## Curling forward (radians): the chest takes `tuck_chest` of it, the head the
-## rest on top, so he hunches over with his head forward and down.
+## Curling forward (radians) down the spine, more at the top, the way a back
+## hunches: shares for the lower back, midsection and chest. On a rig with only
+## a chest it all goes there.
 var tuck := 0.0
-var tuck_chest := 0.35
+const TUCK_SHARES := {"lowerback": 0.2, "midsection": 0.35, "chest": 0.45}
+## The head's gimbal: where he's looking relative to how the clip holds his
+## head, as (pitch, yaw, roll) in radians: + pitch looks down, + yaw to his
+## left, + roll tips his head to his left. Clamped to `look_min`..`look_max`
+## and sprung (`look_hz`, `look_damping`) so it eases there. It turns about a
+## point `look_pivot` metres up the head bone, inside the ball like a skull on
+## the top of the spine, so looking down is a nod, not the whole ball toppling.
+var look := Vector3.ZERO
+var look_min := Vector3(deg_to_rad(-30.0), deg_to_rad(-65.0), deg_to_rad(-25.0))
+var look_max := Vector3(deg_to_rad(40.0), deg_to_rad(65.0), deg_to_rad(25.0))
+var look_hz := 3.0
+var look_damping := 0.8
+var look_pivot := 0.09
+## The gimbal's actual angles right now (after clamping and the spring).
+var look_now := Vector3.ZERO
+var _look_vel := Vector3.ZERO
 
 ## Current throw of each part, as world rotation vectors (for tests and tuning).
 var head_offset := Vector3.ZERO
@@ -46,6 +62,8 @@ var arm_offsets: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var soft_offsets: Array[Vector3] = []
 
 var _chest := -1
+## Spine bones with their share of a tuck (just the chest on a simple rig).
+var _spine: Dictionary = {}
 var _head := -1
 var _arms: Array[int] = []
 var _hips := -1
@@ -68,7 +86,11 @@ func _ready() -> void:
 		return
 	for i in skeleton.get_bone_count():
 		match _key(skeleton.get_bone_name(i)):
-			"chest": _chest = i
+			"chest":
+				_chest = i
+				_spine[i] = TUCK_SHARES["chest"]
+			"lowerback", "midsection":
+				_spine[i] = TUCK_SHARES[_key(skeleton.get_bone_name(i))]
 			"head": _head = i
 			"upperarml", "upperarmr": _arms.append(i)
 			"hips": _hips = i
@@ -76,6 +98,8 @@ func _ready() -> void:
 				_soft.append(i)
 				soft_offsets.append(Vector3.ZERO)
 				_soft_vels.append(Vector3.ZERO)
+	if _spine.size() == 1:
+		_spine[_chest] = 1.0
 
 
 static func _key(bone: String) -> String:
@@ -105,6 +129,8 @@ func reset() -> void:
 	for k in _soft.size():
 		soft_offsets[k] = Vector3.ZERO
 		_soft_vels[k] = Vector3.ZERO
+	look_now = Vector3.ZERO
+	_look_vel = Vector3.ZERO
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -141,13 +167,15 @@ func _process_modification_with_delta(delta: float) -> void:
 
 	var curl := world * Vector3.RIGHT * tuck  # about his own side axis: tipping forward
 	if absf(tuck) > 1e-4:
-		_apply(skeleton, _chest, curl * tuck_chest, world)
+		for bone in _spine:  # from the hips up, so each rides the one below
+			_apply(skeleton, bone, curl * _spine[bone], world)
 	if _head >= 0:
 		var push := Vector3.UP.cross(-_accel) * head_push  # an upright weight tips against the acceleration
 		var r := _spring(head_offset, _head_vel, push, turned, head_hz, head_damping, head_max, delta)
 		head_offset = r[0]
 		_head_vel = r[1]
-		_apply(skeleton, _head, head_offset + curl * (1.0 - tuck_chest), world)
+		_apply(skeleton, _head, head_offset, world)
+		_apply_look(skeleton, delta)
 	for k in _arms.size():
 		var push := Vector3.DOWN.cross(-_accel) * arm_push  # a hanging one swings against it too
 		var r := _spring(arm_offsets[k], _arm_vels[k], push, turned, arm_hz, arm_damping, arm_max, delta)
@@ -171,6 +199,26 @@ func _process_modification_with_delta(delta: float) -> void:
 		soft_offsets[k] = off
 		_soft_vels[k] = sv
 		_apply_soft(skeleton, _soft[k], off)
+
+
+## Turn the head on its gimbal, about the pivot inside the ball.
+func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
+	var goal := look.clamp(look_min, look_max)
+	var w := TAU * look_hz
+	_look_vel += (w * w * (goal - look_now) - 2.0 * look_damping * w * _look_vel) * delta
+	look_now += _look_vel * delta
+	if look_now.length() < 1e-4:
+		return
+	# Axes in the skeleton's frame (X his left, Y up, Z his front), carried into
+	# the head bone's own frame through its rest pose, so the turn follows
+	# however the clip holds his head.
+	var q := Quaternion(Vector3.UP, look_now.y) * Quaternion(Vector3.RIGHT, look_now.x) * Quaternion(Vector3.BACK, -look_now.z)
+	var rest := skeleton.get_bone_global_rest(_head).basis.get_rotation_quaternion()
+	var rot := skeleton.get_bone_pose_rotation(_head)
+	var turned := rot * (rest.inverse() * q * rest)
+	var pivot := (rest.inverse() * Vector3(0.0, look_pivot, 0.0)) * skeleton.get_bone_pose_scale(_head)
+	skeleton.set_bone_pose_rotation(_head, turned.normalized())
+	skeleton.set_bone_pose_position(_head, skeleton.get_bone_pose_position(_head) + rot * pivot - turned * pivot)
 
 
 ## One step of a part's spring. `push` is where acceleration throws it (the
