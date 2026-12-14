@@ -331,6 +331,7 @@ for isl in islands:
         u = (v - c).dot(up)
         shut = v - up * u + up * (u * BLINK_SLIT - BLINK_DROP * half)
         blink.data[i].co = ball + (shut - ball).normalized() * (v - ball).length
+blink.value = 0.0  # open by default (the game drives it)
 print("blink: %d eye pills" % len(islands))
 
 # --- priest's collar (owner request) -------------------------------------------------
@@ -340,6 +341,7 @@ print("blink: %d eye pills" % len(islands))
 # bottom edge a little with the chest) so it stays tucked as the head moves.
 COLLAR_LOW, COLLAR_HIGH, COLLAR_SEGS = 0.585, 0.655, 16  # metres up
 COLLAR_R = (0.135, 0.115)                              # half-width, half-depth
+COLLAR_COLOR = (0.018, 0.016, 0.02, 1)  # the dark band (the coat matches it)
 COLLAR_Y = -0.02                                       # centre, a touch forward
 def collar_mat(name, color):
     m = bpy.data.materials.new(name)
@@ -359,7 +361,7 @@ for k in range(COLLAR_SEGS):
     n = (k + 1) % COLLAR_SEGS
     faces.append((k, n, COLLAR_SEGS + n, COLLAR_SEGS + k))
 cme.from_pydata(verts, [], faces)
-cme.materials.append(collar_mat("Char_Collar", (0.018, 0.016, 0.02, 1)))
+cme.materials.append(collar_mat("Char_Collar", COLLAR_COLOR))
 cme.materials.append(collar_mat("Char_CollarTab", (0.93, 0.92, 0.88, 1)))
 for p in cme.polygons:
     p.material_index = 1 if p.center.y < COLLAR_Y - COLLAR_R[1] * 0.95 else 0  # the front face is the tab
@@ -374,6 +376,43 @@ for v in cme.vertices:
     collar.vertex_groups["head"].add([v.index], t, 'REPLACE')
 collar.parent = rig
 collar.modifiers.new("Armature", 'ARMATURE').object = rig
+
+# --- priest's coat (owner request; placeholder) --------------------------------------------
+# A coat the colour of his collar, down to just below his waist, with sleeves to the wrist: his
+# own body surface over that stretch, pushed out a little. It keeps the body's
+# skin weights, so it moves with every clip exactly as he does.
+COAT_HEM = 0.22     # metres up: the hem, just below his waist
+COAT_GAP = 0.012    # how far it stands off his body
+COAT_COLOR = COLLAR_COLOR  # the same as his collar (owner's pick)
+def on_coat(co):
+    sx = 1 if co.x >= 0 else -1
+    clear_of_fist = (co - FIST * Vector((sx, 1, 1))).length > FIST_R + 0.012  # sleeves end at the wrist
+    return co.z > COAT_HEM and clear_of_fist
+coat_mesh = me.copy()
+coat_mesh.name = "Coat"
+coat = bpy.data.objects.new("Coat", coat_mesh)
+coll.objects.link(coat)
+if coat_mesh.shape_keys:
+    coat.shape_key_clear()  # (the blink belongs to the eyes)
+for g in body.vertex_groups:
+    coat.vertex_groups.new(name=g.name)
+bm = bmesh.new()
+bm.from_mesh(coat_mesh)
+body_mats = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Body")]
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in body_mats
+                           or not all(on_coat(v.co) for v in f.verts)], context='FACES')
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+for v in bm.verts:
+    v.co += v.normal * COAT_GAP
+for f in bm.faces:
+    f.material_index = 0
+bm.to_mesh(coat_mesh)
+bm.free()
+coat_mesh.materials.clear()
+coat_mesh.materials.append(collar_mat("Char_Coat", COAT_COLOR))
+coat.parent = rig
+coat.modifiers.new("Armature", 'ARMATURE').object = rig
+print("coat: %d verts, %d faces" % (len(coat_mesh.vertices), len(coat_mesh.polygons)))
 
 # Attachment empties not given by bones.
 def empty(name, parent_bone, world_pos):
@@ -1097,7 +1136,7 @@ bpy.data.actions.remove(bpy.data.actions["_rest"])
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 bpy.ops.object.select_all(action='DESELECT')
-for o in (body, collar, rig, face, back):
+for o in (body, collar, coat, rig, face, back):
     o.select_set(True)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.export_scene.gltf(filepath=OUT_GLB, export_format='GLB', use_selection=True, export_yup=True,
@@ -1116,6 +1155,7 @@ VILLAGER_SKIN = (0.82, 0.8, 0.77, 1)   # plain, uncoloured clay
 VILLAGER_EYES = (0.04, 0.035, 0.04, 1)  # dark eyes, to read on the plain head
 os.makedirs(VILLAGER_DIR, exist_ok=True)
 bpy.data.objects.remove(collar)
+bpy.data.objects.remove(coat)  # the coat is the player's
 def plain(mat, color):
     mat.diffuse_color = color
     if mat.use_nodes and "Principled BSDF" in mat.node_tree.nodes:

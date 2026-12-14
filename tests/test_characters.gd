@@ -397,6 +397,22 @@ func _initialize() -> void:
 	check(head_mat != null and head_mat.shader == VoidHead.HEAD_SHADER and head_mat.next_pass != null, "his head is the void, outline kept")
 	check(void_head.hair != null and void_head.hair.is_visible_in_tree() and void_head.strands.size() > 6, "smoke hair grows from it (%d strands)" % void_head.strands.size())
 	check(player.visual.find_child("Collar", true, false) is MeshInstance3D, "he wears his collar")
+	var body_mat := body_mesh.get_surface_override_material(void_head.body_surface) as ShaderMaterial
+	check(body_mat != null and body_mat.shader == VoidHead.HEAD_SHADER, "his body is the void too")
+	var coat: MeshInstance3D = player.visual.find_child("Coat", true, false)
+	check(coat != null, "he wears his coat (placeholder)")
+	var purple := 0
+	var outlined := 0
+	for mi: MeshInstance3D in [body_mesh, coat, player.visual.find_child("Collar", true, false)]:
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(i)
+			if m and m.next_pass is ShaderMaterial:
+				outlined += 1
+				if (m.next_pass as ShaderMaterial).get_shader_parameter("color") == void_head.outline_color:
+					purple += 1
+	check(outlined >= 5 and purple == outlined, "every outline on him is purple (%d of %d)" % [purple, outlined])
+	var coat_skin := coat.get_parent() is Skeleton3D and coat.skin != null if coat else false
+	check(coat_skin, "the coat is skinned to his rig, so it moves with every clip")
 	var swept := {}
 	var lengths := {}
 	for gait in [["walk", false], ["sprint", true]]:

@@ -26,10 +26,14 @@ const STRANDS := [
 const POINTS := 8  # per strand, root included
 const SHED_POOL := 240
 
+@export var body_surface := 0
 @export var head_surface := 1
 @export var eye_surface := 2
 @export var eye_color := Color(1.0, 0.98, 0.93)
 @export var smoke_color := Color(0.03, 0.0, 0.05)
+## His outline (every mesh on him: body, head, collar, coat): purple, so his
+## void-black limbs still read against the void of his body and the ground.
+@export var outline_color := Color(0.46, 0.2, 0.66)
 ## Head ball centre above the head bone, and its radius (metres).
 @export var head_centre := 0.29
 @export var head_radius := 0.29
@@ -155,17 +159,32 @@ func _apply(visual: CharacterVisual) -> void:
 	var head_bone := skel.find_bone("head") if skel else -1
 	if head_bone < 0 or body.mesh.get_surface_count() <= maxi(head_surface, eye_surface):
 		return  # not a body this knows how to dress
-	var head := ShaderMaterial.new()
-	head.shader = HEAD_SHADER
-	# Keep the pixel outline: WorldCurve gives his own head material one.
-	var own := body.get_surface_override_material(head_surface)
-	if own == null:
-		own = body.mesh.surface_get_material(head_surface)
+	# Head and body are the void (the body too, owner's pick), each keeping the
+	# pixel outline WorldCurve gives his own materials, turned purple; so is
+	# every other mesh on him (collar, coat). The rim glow of the void lights
+	# the edges of his limbs, so an arm still shows in front of his body.
 	var world_curve := get_node_or_null(^"/root/WorldCurve")
-	if world_curve and own is BaseMaterial3D:
-		own = world_curve.curved(own)
-	head.next_pass = own.next_pass if own else null
-	body.set_surface_override_material(head_surface, head)
+	for mi: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			if mi == body and i == eye_surface:
+				continue
+			var own := mi.get_surface_override_material(i)
+			if own == null:
+				own = mi.mesh.surface_get_material(i)
+			if world_curve and own is BaseMaterial3D:
+				own = world_curve.curved(own)
+			if own == null:
+				continue
+			var mat: Material
+			if mi == body and (i == head_surface or i == body_surface):
+				mat = ShaderMaterial.new()
+				mat.shader = HEAD_SHADER
+			else:
+				mat = own.duplicate()
+			mat.next_pass = _purple(own.next_pass)
+			mi.set_surface_override_material(i, mat)
 	var eyes := ShaderMaterial.new()
 	eyes.shader = HEAD_SHADER
 	eyes.set_shader_parameter("core", eye_color)
@@ -450,3 +469,12 @@ func _update_puffs(delta: float) -> void:
 		mm.set_instance_color(shown, Color(smoke_color, 0.95 * (1.0 - t)))
 		shown += 1
 	mm.visible_instance_count = shown
+
+
+## A copy of an outline pass in his outline colour (or null).
+func _purple(outline: Material) -> Material:
+	if not outline is ShaderMaterial:
+		return outline
+	var o := outline.duplicate() as ShaderMaterial
+	o.set_shader_parameter("color", outline_color)
+	return o
