@@ -214,7 +214,7 @@ func _initialize() -> void:
 	var past := player.global_position.z - ramp_foot
 	check(not player.sliding and own.current == &"get_up" and past > 0.0 and past < 1.0,
 		"slides down and pops back up just past the slope (%.2f m past, %s)" % [past, own.current])
-	for i in 20:
+	for i in 32:
 		await physics_frame
 		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
 	check(slow > 3.5, "without losing speed (never below %.1f m/s)" % slow)

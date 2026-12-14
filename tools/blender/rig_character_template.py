@@ -471,27 +471,63 @@ for f in range(13):
 
 # Get up: the way you'd stand up from sitting while still moving. He pulls his
 # feet in under himself, leans forward over them, and stands up into his stride.
-def getup_pose(f, low, lean, feet_in, stride):
+# The body leads; his heavy head and noodle arms follow on springs (lagging,
+# then overshooting and settling), and he squashes tucking in, stretches
+# pushing up and squashes again landing into the stride.
+def getup_pose(f, low, lean, feet_in, stride, head_lag, arm_lag, stretch):
     pelvis = Quaternion(X, math.radians(lean))
-    shift = Vector((0, 0.02 * low, -(HIP.z - 0.05) * low))
+    shift = Vector((0, 0.04 * low * (1 - feet_in) + 0.02 * low * feet_in, -(HIP.z - 0.05) * low))
     rots = {
         "hips": pelvis,
-        "chest": [(X, 8 * low)],
-        "head": [(X, -10 * low)],
+        "chest": [(X, 8 * low * feet_in)],
+        "head": [(X, -10 * low * feet_in + head_lag)],
     }
     for side, sx in (("L", 1), ("R", -1)):
-        rots[f"upper_arm.{side}"] = [(X, -40 * low + sx * 20 * stride), (Y, -sx * (8 + 20 * low))]
-        rots[f"forearm.{side}"] = [(X, -(18 + 15 * low))]
+        rots[f"upper_arm.{side}"] = [(X, -40 * low * feet_in + sx * 20 * stride + arm_lag), (Y, -sx * (8 + 20 * low))]
+        rots[f"forearm.{side}"] = [(X, -(18 + 15 * low) + 0.6 * arm_lag)]
     out = -L_SIT * 0.95 * (1 - feet_in)
     legs(rots, pelvis, shift, {"L": (out - 0.04 * stride, 0.0, 0.0), "R": (out + 0.04 * stride, 0.02 * stride, 8 * stride)})
-    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * low})
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": stretch})
 
-GETUP_FRAMES = 9
+def spring(x, v, target, hz, damping, dt):
+    w = math.tau * hz
+    v += (w * w * (target - x) - 2 * damping * w * v) * dt
+    return x + v * dt, v
+
+GETUP_FRAMES = 12
+# Body keys: (frame, low, lean, feet_in, stride). Frame 0 matches the sit.
+GETUP_KEYS = [(0, 1.0, -40, 0.0, 0.0), (3, 0.8, 24, 1.0, 0.0), (6, 0.25, 14, 1.0, 0.6),
+              (9, 0.0, 7, 1.0, 1.0), (12, 0.0, 7, 1.0, 0.6)]
+def getup_body(t):
+    for (f0, *a), (f1, *b) in zip(GETUP_KEYS, GETUP_KEYS[1:]):
+        if t <= f1:
+            u = smooth01((t - f0) / (f1 - f0))
+            return [lerp(x, y, u) for x, y in zip(a, b)]
+    return GETUP_KEYS[-1][1:]
+
 new_action("get_up", GETUP_FRAMES)
-sit_pose(0, 1.0, 0.0)
-getup_pose(3, 0.8, 24, 1.0, 0.0)   # feet tucked under, leaning over them
-getup_pose(6, 0.25, 14, 1.0, 0.6)  # rising, first stride
-getup_pose(GETUP_FRAMES, 0.0, 7, 1.0, 1.0)  # up, in the run's lean
+SUB = 8
+dt = 1 / 30 / SUB
+head = arm = None
+head_v = arm_v = 0.0
+squash, squash_v = 1.0, 0.0
+prev_z = None
+for f in range(GETUP_FRAMES + 1):
+    for k in range(SUB if f > 0 else 1):
+        t = f - 1 + (k + 1) / SUB if f > 0 else 0.0
+        low, lean, feet_in, stride = getup_body(t)
+        pitch = lean + 8 * low * feet_in       # how far the upper body tips forward
+        z = -(HIP.z - 0.05) * low              # hips height
+        if head is None:
+            head, arm, prev_z = pitch, pitch, z
+        head, head_v = spring(head, head_v, pitch, 2.6, 0.3, dt)
+        arm, arm_v = spring(arm, arm_v, pitch, 2.2, 0.25, dt)
+        rise = (z - prev_z) / dt               # m/s up
+        prev_z = z
+        squash, squash_v = spring(squash, squash_v, 1 + 0.18 * rise - 0.07 * low * feet_in, 4.0, 0.4, dt)
+    head_lag = max(-35.0, min(35.0, head - pitch))
+    arm_lag = max(-60.0, min(60.0, arm - pitch))
+    getup_pose(f, low, lean, feet_in, stride, head_lag, arm_lag, max(0.85, min(1.15, squash)))
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)
