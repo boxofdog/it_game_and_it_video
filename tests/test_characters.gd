@@ -35,9 +35,11 @@ func _initialize() -> void:
 
 	var spawn := player.global_position
 	print("Planted feet stay planted (cadence follows speed)")
-	for gait in [["walk", ["move_left"]], ["run", ["move_right", "sprint"]]]:
+	# A planted foot must stay put for [min_frames] frames. His short legs touch
+	# down only ~1/20 s at sprint speed (2 frames at 30 fps).
+	for gait in [["walk", ["move_left"], 3], ["run", ["move_right", "sprint"], 2]]:
 		player.teleport(player.global_position)
-		var result: Dictionary = await _foot_slide(player, own, gait[1])
+		var result: Dictionary = await _foot_slide(player, own, gait[1], gait[2])
 		check(own.natural_speed.has(StringName(gait[0])), "%s stride measured: %.2f m/s at 1x" % [gait[0], own.natural_speed.get(StringName(gait[0]), 0.0)])
 		check(result.clip == gait[0], "%s plays at full %s speed (%.2f m/s)" % [result.clip, gait[0], result.speed])
 		check(result.segments >= 3 and result.max_slide < 0.02, "%s: planted foot slides at most %.1f cm over %d steps (%.1f steps/s)" % [gait[0], result.max_slide * 100, result.segments, result.steps_per_s])
@@ -138,7 +140,7 @@ func _initialize() -> void:
 ## Hold the inputs until speed settles, then track the left foot in the world
 ## for two seconds, as drawn. While planted (within 1 cm of its lowest point) its
 ## horizontal position should barely move.
-func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array) -> Dictionary:
+func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array, min_frames: int) -> Dictionary:
 	var skeleton: Skeleton3D = v.find_children("*", "Skeleton3D", true, false)[0]
 	var foot := skeleton.find_bone("foot.L")
 	for a in actions: Input.action_press(a)
@@ -158,7 +160,7 @@ func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array) 
 	for i in 30: await physics_frame
 	# Planted: low (within 6 mm of ground height, the 20th-percentile foot
 	# height, robust to a landing skim) and not swinging (moving under half
-	# the body's speed) for at least 3 frames in a row. Any slide slower than
+	# the body's speed) for at least min_frames frames in a row. Any slide slower than
 	# that is measured.
 	var heights: Array = samples.map(func(p): return p.y)
 	heights.sort()
@@ -174,10 +176,14 @@ func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array) 
 		if p.y < lowest + 0.008 and moved < swing_speed:
 			run.append(p)
 			continue
-		if run.size() >= 3:
+		if run.size() >= min_frames:
 			segments += 1
-			for q in run:
-				max_slide = maxf(max_slide, Vector2(q.x - run[0].x, q.z - run[0].z).length())
+			# Slide across the frames actually touching down (the run's lowest
+			# 3 mm), not the approach and lift-off around them.
+			var floor_y: float = run.map(func(q): return q.y).min()
+			var touching := run.filter(func(q): return q.y < floor_y + 0.003)
+			for q in touching:
+				max_slide = maxf(max_slide, Vector2(q.x - touching[0].x, q.z - touching[0].z).length())
 		run = []
 	# Each planted left foot is one cycle = two steps, over two seconds.
 	return {"clip": clip, "speed": speed, "max_slide": max_slide, "segments": segments, "steps_per_s": segments}

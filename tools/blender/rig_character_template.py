@@ -1,145 +1,355 @@
-"""Auto-rig the owner's character template (the "Body" mesh in the Rig_Ready
-collection): scale to 1.2 m, build the conventional armature, bone-heat
-weights and attach_face/attach_back empties, then save a rigged .blend and
-export a .glb. tools/blender/retarget_ual.py then adds idle/walk/run.
-See assets/models/README.md.
+"""Rig and animate the owner's character model: scale it to 1.2 m, build the
+shared armature (assets/models/README.md) at joints measured from the mesh,
+skin it by position, add attach_face/attach_back empties and hand-made
+animations (idle, a bouncy peg-step walk, a scurrying run), then save a
+rigged .blend and export a .glb.
 
-Re-running overwrites hand edits made to the rigged file. Needs Blender 5.x:
-  blender --background --python tools/blender/rig_character_template.py -- \
-      <source.blend> <out.blend> <out.glb>
-(or the `bpy` Python module: python rig_character_template.py -- ...)"""
-import bpy, sys
-from mathutils import Vector, Matrix
+The source is the owner's file as made: "Body" (Char_Body / Char_Head
+materials) with "Eyes" parented to it, facing -Y, Z up, 2.087 units tall.
+Re-running overwrites hand edits made to the rigged file. Needs Blender 5.x
+(or the `bpy` module):
+  python rig_character_template.py -- <source.blend> <out.blend> <out.glb>"""
+import bpy, sys, math
+from mathutils import Vector, Quaternion, Matrix
 
-args = sys.argv[sys.argv.index("--") + 1:]
-SRC, OUT_BLEND, OUT_GLB = args
-S = 0.5  # 2.4 m tall -> 1.2 m (assets/models/README.md)
-
+SRC, OUT_BLEND, OUT_GLB = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.open_mainfile(filepath=SRC)
 scene = bpy.context.scene
-scene.render.fps = 30  # matches Godot's import sampling (animation/fps)
-body = bpy.data.objects["Body"]
-root = bpy.data.objects["Root"]
-rig_coll = bpy.data.collections["Rig_Ready"]
+scene.render.fps = 30  # matches Godot's import sampling
+coll = bpy.data.collections["Character"]
 
-# --- scale to project size (template parts follow their Root empty) ---------
-for o in (body, root):
-    o.location *= S
-    o.scale *= S
+# Drop the default scene props (cube, light, camera); keep the character.
+for o in list(bpy.data.objects):
+    if o.name not in ("Body", "Eyes"):
+        bpy.data.objects.remove(o)
+
+# --- one mesh, in project size ---------------------------------------------------
+body, eyes = bpy.data.objects["Body"], bpy.data.objects["Eyes"]
+for o in (body, eyes):
+    o.data.transform(o.matrix_world)
+for o in (eyes, body):
+    o.parent = None
+    o.matrix_world = Matrix.Identity(4)
 bpy.ops.object.select_all(action='DESELECT')
-body.hide_set(False)
+eyes.select_set(True)
 body.select_set(True)
 bpy.context.view_layer.objects.active = body
-bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-bpy.context.view_layer.update()
+bpy.ops.object.join()
+me = body.data
+S = 1.2 / max(v.co.z for v in me.vertices)
+me.transform(Matrix.Scale(S, 4))
+print("scale %.4f, verts %d" % (S, len(me.vertices)))
 
-def world_verts(name):
-    o = bpy.data.objects[name]
-    return [o.matrix_world @ v.co for v in o.data.vertices]
+# --- joints (metres; the character faces -Y) ---------------------------------------
+# Measured on the source mesh: the head is a ball on a body with no neck; the
+# legs part below the crotch; short arms curve out and down to ball fists.
+HEIGHT = 1.2
+HEAD_BOTTOM = 0.62
+CROTCH = 0.145
+HIP = Vector((0.080, -0.02, 0.18))      # hip joint (left side)
+ANKLE = 0.03
+SHOULDER = Vector((0.18, 0, 0.53))
+ELBOW = Vector((0.19, 0, 0.47))
+FIST = Vector((0.282, 0, 0.331))
+FIST_R = 0.08
+WRIST = FIST + (ELBOW - FIST).normalized() * FIST_R * 0.9
+KNEE = Vector((HIP.x, HIP.y, (HIP.z + ANKLE) / 2))
+THIGH_LEN = HIP.z - KNEE.z
+SHIN_LEN = KNEE.z - ANKLE
+CHEST_Z = 0.36
 
-def bbox(name):
-    ws = world_verts(name)
-    return Vector([min(w[i] for w in ws) for i in range(3)]), Vector([max(w[i] for w in ws) for i in range(3)])
+def smooth01(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * (3 - 2 * t)
 
-# Joint positions from the (scaled) template blockout parts.
-torso_min, torso_max = bbox("Torso")
-head_min, head_max = bbox("Head")
-leg_min, leg_max = bbox("Leg.L")
-hand_min, hand_max = bbox("Hand.L")
-arm_verts = world_verts("Arm.L")
-shoulder = max(arm_verts, key=lambda v: v.z)
-shoulder = Vector((min(v.x for v in arm_verts), 0, shoulder.z))
-hand_c = (hand_min + hand_max) / 2
-hand_r = (hand_max.x - hand_min.x) / 2
-arm_dir = (hand_c - shoulder).normalized()
-leg_x = (leg_min.x + leg_max.x) / 2
-crotch = leg_max.z - 0.02 * S
-neck = head_min.z + 0.03 * S
-print("joints: neck %.3f crotch %.3f shoulder %s hand %s leg_x %.3f" % (neck, crotch, tuple(shoulder), tuple(hand_c), leg_x))
+def seg_dist(p, a, b):
+    """Distance from p to segment ab, and how far along it (0..1)."""
+    ab = b - a
+    s = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+    return (p - (a + ab * s)).length, s
 
-# --- armature ----------------------------------------------------------------
+# --- skin weights by position ------------------------------------------------------
+head_mat = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Head")]
+eye_mat = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Eyes")]
+on_body = set()
+for p in me.polygons:
+    if p.material_index not in head_mat + eye_mat:
+        on_body.update(p.vertices)
+
+def weights(i, co):
+    if i not in on_body:
+        return {"head": 1.0}  # the head ball and the eyes
+    w = {}
+    def mix(into, f):
+        for k in w:
+            w[k] *= 1 - f
+        for k, v in into.items():
+            w[k] = w.get(k, 0.0) + v * f
+    t = smooth01((co.z - 0.30) / 0.14)
+    w.update({"hips": 1 - t, "chest": t})
+    mix({"head": 1.0}, smooth01((co.z - 0.56) / 0.08))  # the body's top runs into the head
+    side, sx = ("L", 1) if co.x >= 0 else ("R", -1)
+    m = Vector((sx, 1, 1))
+    # Legs: everything below the crotch, blending into the hips above it.
+    leg_f = smooth01((0.22 - co.z) / 0.08)
+    if leg_f > 0:
+        k = smooth01((KNEE.z + 0.04 - co.z) / 0.08)
+        f = smooth01((ANKLE + 0.02 - co.z) / 0.03)
+        mix({f"thigh.{side}": 1 - k, f"shin.{side}": k * (1 - f), f"foot.{side}": k * f}, leg_f)
+    # Arms: near the curve shoulder -> elbow -> wrist, outside the body; the
+    # elbow bend is spread along the arm.
+    d1, s1 = seg_dist(co, SHOULDER * m, ELBOW * m)
+    d2, s2 = seg_dist(co, ELBOW * m, WRIST * m)
+    len1, len2 = (ELBOW - SHOULDER).length, (WRIST - ELBOW).length
+    along = (s1 * len1 if d1 < d2 else len1 + s2 * len2) / (len1 + len2)
+    out = smooth01((abs(co.x) - 0.12) / 0.07)
+    arm_f = (1 - smooth01((min(d1, d2) - 0.05) / 0.04)) * out
+    if arm_f > 0:
+        k = smooth01((along - 0.25) / 0.5)
+        mix({f"upper_arm.{side}": 1 - k, f"forearm.{side}": k}, arm_f)
+    hand_f = 1 - smooth01(((co - FIST * m).length - FIST_R) / 0.03)
+    if hand_f > 0:
+        mix({f"hand.{side}": 1.0}, hand_f)
+    return w
+
+# --- armature (shared bone names) ---------------------------------------------------
 arm_data = bpy.data.armatures.new("Rig")
 rig = bpy.data.objects.new("Rig", arm_data)
-rig_coll.objects.link(rig)
+coll.objects.link(rig)
 rig.show_in_front = True
 bpy.ops.object.select_all(action='DESELECT')
-rig.select_set(True)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode='EDIT')
 eb = arm_data.edit_bones
-
 def bone(name, head, tail, parent=None, connect=False):
     b = eb.new(name)
     b.head, b.tail = Vector(head), Vector(tail)
+    b.roll = 0.0
     if parent:
         b.parent = eb[parent]
         b.use_connect = connect
     return b
-
-chest_z = crotch + (neck - crotch) * 0.45
-bone("hips", (0, 0, crotch), (0, 0, chest_z))
-bone("chest", (0, 0, chest_z), (0, 0, neck), "hips", True)
-bone("head", (0, 0, neck), (0, 0, head_max.z), "chest", True)
-ANKLE = 0.05 * S * 2  # ankle height above the floor (feet are the leg tips)
-hip_z = crotch - 0.04 * S
-knee_z = (hip_z + ANKLE) / 2
+bone("hips", (0, 0, HIP.z), (0, 0, CHEST_Z))
+bone("chest", (0, 0, CHEST_Z), (0, 0, HEAD_BOTTOM), "hips", True)
+bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
 for side, sx in (("L", 1), ("R", -1)):
-    m = lambda v: Vector((v.x * sx, v.y, v.z))
-    wrist = hand_c - arm_dir * hand_r
-    elbow = (shoulder + wrist) / 2
-    bone(f"upper_arm.{side}", m(shoulder), m(elbow), "chest")
-    bone(f"forearm.{side}", m(elbow), m(wrist), f"upper_arm.{side}", True)
-    bone(f"hand.{side}", m(wrist), m(hand_c + arm_dir * hand_r), f"forearm.{side}", True)
-    bone(f"thigh.{side}", (leg_x * sx, 0, hip_z), (leg_x * sx, 0, knee_z), "hips")
-    bone(f"shin.{side}", (leg_x * sx, 0, knee_z), (leg_x * sx, 0, ANKLE), f"thigh.{side}", True)
-    bone(f"foot.{side}", (leg_x * sx, 0, ANKLE), (leg_x * sx, -0.06 * S * 2, 0.0), f"shin.{side}", True)
-THIGH_LEN = hip_z - knee_z
-SHIN_LEN = knee_z - ANKLE
-for b in eb:
-    b.roll = 0.0
+    m = Vector((sx, 1, 1))
+    bone(f"upper_arm.{side}", SHOULDER * m, ELBOW * m, "chest")
+    bone(f"forearm.{side}", ELBOW * m, WRIST * m, f"upper_arm.{side}", True)
+    bone(f"hand.{side}", WRIST * m, (FIST + (FIST - WRIST)) * m, f"forearm.{side}", True)
+    bone(f"thigh.{side}", HIP * m, KNEE * m, "hips")
+    bone(f"shin.{side}", KNEE * m, (sx * HIP.x, HIP.y, ANKLE), f"thigh.{side}", True)
+    bone(f"foot.{side}", (sx * HIP.x, HIP.y, ANKLE), (sx * HIP.x, HIP.y - 0.03, 0.0), f"shin.{side}", True)
 bpy.ops.object.mode_set(mode='OBJECT')
 
-# --- skin: automatic (bone heat) weights --------------------------------------
-bpy.ops.object.select_all(action='DESELECT')
-body.select_set(True)
-rig.select_set(True)
-bpy.context.view_layer.objects.active = rig
-bpy.ops.object.parent_set(type='ARMATURE_AUTO')
-unweighted = [v.index for v in body.data.vertices if sum(g.weight for g in v.groups) < 1e-4]
-print("vertex groups:", sorted(g.name for g in body.vertex_groups), "unweighted verts:", len(unweighted))
-if unweighted:
-    raise SystemExit("automatic weights failed for %d vertices" % len(unweighted))
+for name in [b.name for b in arm_data.bones]:
+    body.vertex_groups.new(name=name)
+w = [weights(v.index, v.co) for v in me.vertices]
+# Soften the seams: average each body vertex's weights with its neighbours'.
+nbrs = [[] for _ in me.vertices]
+for e in me.edges:
+    a, b = e.vertices
+    nbrs[a].append(b)
+    nbrs[b].append(a)
+for _ in range(6):
+    nxt = []
+    for i, wi in enumerate(w):
+        if i not in on_body or not nbrs[i]:
+            nxt.append(wi)
+            continue
+        acc = {k: 0.5 * v for k, v in wi.items()}
+        for j in nbrs[i]:
+            for k, v in w[j].items():
+                acc[k] = acc.get(k, 0.0) + 0.5 * v / len(nbrs[i])
+        nxt.append(acc)
+    w = nxt
+for i, wi in enumerate(w):
+    for bname, value in wi.items():
+        if value > 1e-4:
+            body.vertex_groups[bname].add([i], value, 'REPLACE')
+body.parent = rig
+body.modifiers.new("Armature", 'ARMATURE').object = rig
 
-# --- attachment empties not given by bones (face, back) ------------------------
+# Attachment empties not given by bones.
 def empty(name, parent_bone, world_pos):
     e = bpy.data.objects.new(name, None)
     e.empty_display_type = 'ARROWS'
     e.empty_display_size = 0.08
-    rig_coll.objects.link(e)
+    coll.objects.link(e)
     e.parent = rig
     e.parent_type = 'BONE'
     e.parent_bone = parent_bone
     bpy.context.view_layer.update()
     e.matrix_world = Matrix.Translation(world_pos)
     return e
-head_c = (head_min + head_max) / 2
-face = empty("attach_face", "head", Vector((0, head_min.y, head_c.z)))
-back = empty("attach_back", "chest", Vector((0, torso_max.y, (crotch + neck) / 2)))
+head_r = (HEIGHT - HEAD_BOTTOM) / 2
+face = empty("attach_face", "head", Vector((0, -head_r, HEIGHT - head_r)))
+back = empty("attach_back", "chest", Vector((0, 0.13, 0.42)))
 
-# --- placeholder material ------------------------------------------------------
-mat = bpy.data.materials.new("Clay (placeholder)")
-mat.diffuse_color = (0.40, 0.31, 0.23, 1)  # linear; about #A89482 on screen
-bsdf = mat.node_tree.nodes.get("Principled BSDF")
-bsdf.inputs["Base Color"].default_value = mat.diffuse_color
-bsdf.inputs["Roughness"].default_value = 0.9
-body.data.materials.clear()
-body.data.materials.append(mat)
+# --- animation -------------------------------------------------------------------
+# Rotations are given in world terms (the character faces -Y) and converted
+# into each bone's local space. Positive X swings a hanging limb backward and
+# tips an upright bone forward. Legs are solved by IK from wherever the pelvis
+# puts each hip joint, so planted feet stay put (the game measures that planted
+# stride to sync cadence to speed).
+X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+rig.animation_data_create()
+for pb in rig.pose.bones:
+    pb.rotation_mode = 'QUATERNION'
 
-# Animations come from tools/blender/retarget_ual.py, run on this output.
+def pose(frame, rots, offsets, stretch=None):
+    for name, parts_ in rots.items():
+        q = parts_ if isinstance(parts_, Quaternion) else Quaternion()
+        if not isinstance(parts_, Quaternion):
+            for axis, deg in parts_:
+                q = q @ Quaternion(axis, math.radians(deg))
+        pb = rig.pose.bones[name]
+        rest = pb.bone.matrix_local.to_3x3()
+        pb.rotation_quaternion = (rest.inverted() @ q.to_matrix() @ rest).to_quaternion()
+        pb.keyframe_insert("rotation_quaternion", frame=frame)
+    for name, off in offsets.items():
+        pb = rig.pose.bones[name]
+        pb.location = pb.bone.matrix_local.to_3x3().inverted() @ Vector(off)
+        pb.keyframe_insert("location", frame=frame)
+    for name, k in (stretch or {}).items():
+        pb = rig.pose.bones[name]
+        pb.scale = (1 / math.sqrt(k), k, 1 / math.sqrt(k))
+        pb.keyframe_insert("scale", frame=frame)
 
+def new_action(name, length):
+    for pb in rig.pose.bones:
+        pb.rotation_quaternion = (1, 0, 0, 0)
+        pb.location = (0, 0, 0)
+        pb.scale = (1, 1, 1)
+    act = bpy.data.actions.new(name)
+    act.use_fake_user = True
+    act.use_frame_range = True
+    act.frame_start, act.frame_end = 0, length
+    rig.animation_data.action = act
+
+lerp = lambda a, b, t: a + (b - a) * t
+cyc = lambda p: math.cos(p * math.tau)
+
+def leg_ik(z, span):
+    """Thigh and knee angles (degrees) putting the ankle `z` behind the hip
+    (negative = ahead) and `span` below it."""
+    d = min(math.hypot(z, span), THIGH_LEN + SHIN_LEN - 1e-4)
+    c = (d * d - THIGH_LEN ** 2 - SHIN_LEN ** 2) / (2 * THIGH_LEN * SHIN_LEN)
+    knee = math.acos(max(-1.0, min(1.0, c)))
+    thigh = math.atan2(z, span) - math.atan2(SHIN_LEN * math.sin(knee), THIGH_LEN + SHIN_LEN * math.cos(knee))
+    return math.degrees(thigh), math.degrees(knee)
+
+def hermite(a, b, ma, mb, s):
+    return ((2 * s**3 - 3 * s**2 + 1) * a + (s**3 - 2 * s**2 + s) * ma
+            + (-2 * s**3 + 3 * s**2) * b + (s**3 - s**2) * mb)
+
+def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3):
+    """A hopping peg-step. Each foot is planted for `duty` of the cycle, sliding
+    back at an even speed from `reach` x leg length ahead of the hip to the same
+    distance behind, then swings forward on an arc `lift` m high (`kick` < 1
+    flicks the tip up behind first; `catch` of the ground's speed is kept at
+    lift-off and touchdown, so the foot eases on and off). The pelvis is lowest mid-step and rises
+    `hop` m between steps (a smooth wave), waddles (`hike` deg, the planted
+    side up; `sway` m over the planted foot), twists with the forward leg
+    (`twist` deg) and tilts forward (`tilt`). The chest counters the waddle and
+    twist. The right leg runs half a cycle behind the left."""
+    new_action(name, frames)
+    L = THIGH_LEN + SHIN_LEN
+    R = reach * L
+    wave = lambda p: (1 - math.cos(math.tau * 2 * (p - duty / 2))) / 2  # 0 mid-step, 1 between
+    # Lowest pelvis height that lets a planted leg still reach its foot.
+    low = min(math.sqrt((0.99 * L) ** 2 - lerp(-R, R, q / duty) ** 2) - hop * wave(q)
+              for q in (i * duty / 40 for i in range(41)))
+    low = min(low, 0.96 * L)
+    swing_tangent = catch * 2 * R * (1 - duty) / duty
+    hips_head = rig.data.bones["hips"].head_local
+    for f in range(frames + 1):
+        p = (f % frames) / frames
+        span = low + hop * wave(p)
+        yaw = -twist * cyc(p)                      # left leg forward at p = 0
+        roll = -hike * math.sin(p * math.tau)      # left planted for the first half
+        shift = Vector((sway * math.sin(p * math.tau), 0, span - L))
+        pelvis = Quaternion(Z, math.radians(yaw)) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(tilt))
+        rots, stretch = upper_fn(p, wave(p))
+        rots["hips"] = pelvis
+        rots["chest"] = [(X, -tilt), (Y, -0.7 * roll), (Z, -yaw)] + rots.get("chest", [])
+        for side, q in (("L", p), ("R", (p + 0.5) % 1.0)):
+            if q < duty:
+                z, height, toes = lerp(-R, R, q / duty), 0.0, 0.0
+            else:
+                t = (q - duty) / (1 - duty)
+                z = hermite(R, -R, swing_tangent, swing_tangent, t)
+                height = lift * math.sin(math.pi * t ** kick)
+                toes = toe * math.sin(math.pi * t)
+            thigh_bone = rig.data.bones[f"thigh.{side}"]
+            hip = hips_head + shift + pelvis @ (thigh_bone.head_local - hips_head)
+            ankle = Vector((thigh_bone.head_local.x, thigh_bone.head_local.y + z, ANKLE + height))
+            v = pelvis.inverted() @ (ankle - hip)
+            sag, knee = leg_ik(v.y, math.hypot(v.x, v.z))
+            spread = math.degrees(math.atan2(-v.x, -v.z))
+            q_thigh = Quaternion(Y, math.radians(spread)) @ Quaternion(X, math.radians(sag))
+            q_shin = Quaternion(X, math.radians(knee))
+            rots[f"thigh.{side}"] = q_thigh
+            rots[f"shin.{side}"] = q_shin
+            rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
+        pose(f, rots, {"hips": (shift.x, 0, shift.z)}, stretch)
+    print("%s: pelvis %.3f..%.3f m below rest" % (name, L - low - hop, L - low))
+
+def noodle_arms(rots, p, swing, lag, droop, out):
+    """Pendulum arms from the shoulder; the forearm trails behind the swing so
+    the arm curves like a noodle. Left arm swings back when the left leg is
+    forward."""
+    for side, sx, ph in (("L", 1, 0.0), ("R", -1, 0.5)):
+        a = cyc(p - ph)
+        trail = math.sin((p - ph - lag) * math.tau)  # + while swinging forward
+        rots[f"upper_arm.{side}"] = [(X, swing * a), (Y, sx * out)]
+        rots[f"forearm.{side}"] = [(X, -(droop + droop * 1.5 * max(0.0, trail)))]
+        rots[f"hand.{side}"] = [(X, -6 * trail)]
+
+def walk_upper(p, w):
+    s = math.sin(p * math.tau)
+    rots = {
+        "chest": [(X, 2 + 2 * (1 - w)), (Z, 3 * cyc(p))],
+        "head": [(X, -2 + 4 * (1 - w)), (Y, 4 * s), (Z, -3 * cyc(p))],  # nods on landing, wobbles side to side
+    }
+    noodle_arms(rots, p, swing=30, lag=0.1, droop=10, out=4)
+    return rots, {"chest": 1 + 0.03 * (w - 0.5)}  # squash on landing, stretch on the hop
+
+def run_upper(p, w):
+    s = math.sin(p * math.tau)
+    rots = {
+        "chest": [(X, 6 + 2 * (1 - w)), (Z, 4 * cyc(p))],
+        "head": [(X, -5 + 5 * (1 - w)), (Y, 3 * s), (Z, -4 * cyc(p))],
+    }
+    noodle_arms(rots, p, swing=50, lag=0.12, droop=16, out=10)
+    return rots, {"chest": 1 + 0.04 * (w - 0.5)}
+
+# His legs are short, so each step is a little skip (a short contact, then a
+# float) to cover ground at a calm cadence: natural speeds are close to the
+# game's walk (2 m/s) and sprint (4 m/s) at about 4 and 6 steps a second.
+gait("walk", 15, duty=0.2, reach=0.65, hop=0.03, lift=0.05, kick=0.7, upper_fn=walk_upper,
+     twist=8, hike=7, sway=0.012, tilt=2)
+gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=run_upper,
+     twist=10, hike=5, sway=0.008, tilt=7, catch=0.7)
+
+# Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
+new_action("idle", 90)
+for f in range(0, 91, 3):
+    p = f / 90
+    b = math.sin(p * math.tau)
+    rots = {
+        "chest": [(Z, 1.5 * b)],
+        "head": [(X, 2 * math.sin(p * math.tau - 0.8)), (Y, 4 * math.sin(p * math.tau - 0.6))],
+        "upper_arm.L": [(X, 3 * b), (Y, 2)], "upper_arm.R": [(X, -3 * b), (Y, -2)],
+        "forearm.L": [(X, -6 - 2 * b)], "forearm.R": [(X, -6 + 2 * b)],
+    }
+    pose(f, rots, {}, {"chest": 1 + 0.015 * math.sin(p * math.tau * 2)})
+
+rig.animation_data.action = None
+new_action("_rest", 0)
+bpy.data.actions.remove(bpy.data.actions["_rest"])
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
-# --- export -------------------------------------------------------------------
 bpy.ops.object.select_all(action='DESELECT')
 for o in (body, rig, face, back):
     o.select_set(True)
