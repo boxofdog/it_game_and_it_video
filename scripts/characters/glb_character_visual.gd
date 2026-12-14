@@ -21,7 +21,9 @@ extends CharacterVisual
 ##   moment as he scrambles off).
 ## The whole body also leans and squashes/stretches on springs: a dip before
 ## setting off, stretching as it speeds up, squashing as it brakes, with a slow
-## wobble back to rest. It banks into curves, more so at a sprint.
+## wobble back to rest. It banks into curves, more so at a sprint. On slopes it
+## leans into the climb with quicker, shorter steps and leans back going down;
+## on stairs the model hops up (or drops down) onto each step.
 
 const BONE_ATTACHMENTS := {
 	"head": ATTACH_NECK,
@@ -58,6 +60,17 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 ## over `scramble_time` seconds: a frantic first few steps.
 @export var scramble_rate: float = 1.8
 @export var scramble_time: float = 0.4
+@export_group("Slopes and stairs")
+## Degrees of lean per degree of slope (forward uphill, back downhill), and the most.
+@export var slope_lean: float = 0.35
+@export var max_slope_lean: float = 10.0
+## Uphill steps quicken by this much per unit of incline (shorter, harder steps).
+@export var uphill_cadence: float = 0.5
+## Spring that lifts the model onto each stair step: fast and a little bouncy.
+@export var step_hz: float = 9.0
+@export_range(0.1, 1.0) var step_damping: float = 0.45
+## Squash on landing each step, per metre of step.
+@export var step_squash: float = 2.0
 @export_group("Banking")
 ## Degrees of lean per m/s² of sideways (turning) acceleration.
 @export var bank_per_ms2: float = 1.2
@@ -88,6 +101,11 @@ var _bank := 0.0
 var _bank_vel := 0.0
 var _turn_rate := 0.0
 var _last_yaw := NAN
+var _incline := 0.0
+var _step_y := 0.0
+var _step_vel := 0.0
+var _step_target := 0.0
+var _model: Node3D
 
 
 ## Wrap an instantiated .glb scene.
@@ -102,6 +120,8 @@ func _ready() -> void:
 	for child in get_children():
 		if child is Node3D:
 			child.rotation.y += deg_to_rad(facing_offset_degrees)
+			if _model == null:
+				_model = child
 	var players := find_children("*", "AnimationPlayer", true, false)
 	rotation_order = EULER_ORDER_YXZ  # lean is applied after facing
 	animation_player = players.front() if not players.is_empty() else null
@@ -231,11 +251,23 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			animation_player.seek(phase * animation_player.current_animation_length)
 		current = want
 	match current:
-		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2)
+		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2) * _climb_cadence()
 		&"run":
 			var rate := maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
-			animation_player.speed_scale = maxf(rate, lerpf(1.0, scramble_rate, _scramble / scramble_time))
+			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))
 		_: animation_player.speed_scale = 1.0
+
+
+func update_ground(incline: float, step_offset: float, delta: float) -> void:
+	_incline = lerpf(_incline, incline, clampf(8.0 * delta, 0.0, 1.0))
+	if absf(step_offset - _step_target) > 0.05:
+		_stretch_vel -= absf(step_offset - _step_target) * step_squash
+	_step_target = step_offset
+	var w := TAU * step_hz
+	_step_vel += (w * w * (_step_target - _step_y) - 2.0 * step_damping * w * _step_vel) * delta
+	_step_y += _step_vel * delta
+	if _model:
+		_model.position.y = _step_y
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while
@@ -258,7 +290,8 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 ## springs so they ease in and wobble back. Volume is kept: taller is thinner.
 func _update_springs(delta: float) -> void:
 	var w := TAU * spring_hz
-	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean)
+	var slope := clampf(rad_to_deg(atan(_incline)) * slope_lean, -max_slope_lean, max_slope_lean)
+	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
 	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
@@ -317,6 +350,11 @@ func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
 	if transition == &"stop":
 		_end_transition()
+
+
+## Uphill, steps come quicker (and so shorter) than the ground speed alone.
+func _climb_cadence() -> float:
+	return 1.0 + uphill_cadence * maxf(_incline, 0.0)
 
 
 func play_action(action: StringName) -> bool:

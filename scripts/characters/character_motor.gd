@@ -26,6 +26,9 @@ signal visual_changed(visual: CharacterVisual)
 @export var skid_friction: float = 10.0
 ## How long (seconds) turning round on one peg takes after a skid.
 @export var pivot_time: float = 0.3
+## Slopes: speed changes by this fraction per unit of incline (rise over run),
+## slower uphill and faster down. A starter ramp is about 0.6.
+@export var slope_speed: float = 0.25
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
@@ -53,6 +56,8 @@ var visual: CharacterVisual
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _grid: WorldGrid
 var _was_steering := false
+## Rise over run of the ground in the direction of travel (+ uphill).
+var incline := 0.0
 var _full_sprint_time := 0.0
 var _pivot_left := 0.0
 var _pivot_sign := 1.0
@@ -130,8 +135,14 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector3.ZERO if frozen else Vector3(move_direction.x, 0, move_direction.z).limit_length(1.0)
 	var speed := sprint_speed if sprinting else walk_speed
 	speed *= lerpf(1.0, deep_water_speed, clampf(water_depth / deadly, 0.0, 1.0))
-	var target := direction * speed
 	var steering := direction.length() > 0.1
+	# Climbing is a little slower and going downhill a little faster.
+	if is_on_floor():
+		var n := get_floor_normal()
+		var d := direction.normalized() if steering else Vector3.ZERO
+		incline = -(n.x * d.x + n.z * d.z) / maxf(n.y, 0.1)
+	speed *= clampf(1.0 - slope_speed * incline, 0.6, 1.4)
+	var target := direction * speed
 	var ground := Vector2(velocity.x, velocity.z)
 	# Moments the visual can react to: setting off, letting go, skidding into
 	# a turnaround, pivoting round on one peg and scrambling off.
@@ -194,4 +205,5 @@ func _physics_process(delta: float) -> void:
 
 	if visual:
 		visual.set_facing(facing_yaw)
+		visual.update_ground(incline, _grid.get_step_offset(global_position) if _grid else 0.0, delta)
 		visual.update_locomotion(Vector2(velocity.x, velocity.z).length(), walk_speed, sprint_speed, delta)

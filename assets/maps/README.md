@@ -22,6 +22,10 @@ on the next level up. The game works out the direction itself. Two tiles long fe
 A ramp that doesn't connect two neighbouring levels is shown as flat path, and Godot prints
 a warning telling you which tile.
 
+**Stairs:** exactly like ramps, but paint the strip in the `stairs` colour (cyan). They walk
+like a ramp and are drawn as steps (about `stair_rise` tall each, set on the WorldGrid).
+The starter flight sits just east of the south ramp.
+
 ## `village_ground.png`: what's on top
 
 Transparent = grass. Paint on top with:

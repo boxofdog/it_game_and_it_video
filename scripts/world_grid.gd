@@ -7,14 +7,16 @@ extends Node3D
 ## Two layers make the world:
 ##  1. The village, hand-painted as two small images where 1 pixel = 1 tile
 ##     (see assets/maps/README.md for authoring instructions):
-##       - height_map: which level each tile is on (0, 1, 2, 3) plus ramps
+##       - height_map: which level each tile is on (0, 1, 2, 3) plus ramps and stairs
 ##       - ground_map: what's painted on top (path, sand, water), transparent = grass
 ##  2. The wilds, generated from `world_seed` (see WorldGenerator): a big lake
 ##     on one side and a looming conifer forest closing in the rest.
 ##
 ## From those it builds the terrain mesh, cliffs, water, trees and collision.
-## Cliffs and the forest get invisible barriers; ramps are the only way between
-## levels. The lake can be waded into, but past `deadly_depth` it kills you.
+## Cliffs and the forest get invisible barriers; ramps and stairs are the only
+## ways between levels. Stairs collide as a smooth slope (like a ramp) but are
+## drawn as steps; get_step_offset() says how far the step under a point sits
+## above that slope, so characters can hop up them. The lake can be waded into, but past `deadly_depth` it kills you.
 ##
 ## Game code can change tiles at runtime (terraforming, placing a pond...):
 ##     grid.set_kind(cell, WorldGrid.Kind.WATER)
@@ -23,7 +25,7 @@ extends Node3D
 
 signal rebuilt
 
-enum Kind { GRASS, PATH, SAND, WATER, RAMP, LAKE, FOREST }
+enum Kind { GRASS, PATH, SAND, WATER, RAMP, LAKE, FOREST, STAIRS }
 enum Dir { NORTH, EAST, SOUTH, WEST }  # North is -Z, i.e. "up" in the map image
 
 const TILE_SIZE := 1.0
@@ -37,6 +39,7 @@ const HEIGHT_LEGEND := {
 	"level_2": Color8(140, 200, 100),
 	"level_3": Color8(180, 240, 130),
 	"ramp": Color8(255, 0, 255),
+	"stairs": Color8(0, 255, 255),
 }
 const GROUND_LEGEND := {
 	Kind.PATH: Color8(200, 170, 120),
@@ -120,6 +123,11 @@ const GROUND_LEGEND := {
 	set(value):
 		level_height = value
 		_queue_rebuild()
+## Roughly how tall each stair step is (a flight climbs one level in whole steps).
+@export var stair_rise: float = 0.25:
+	set(value):
+		stair_rise = value
+		_queue_rebuild()
 ## How far below the surrounding ground painted water (ponds, rivers) sits.
 @export var water_drop: float = 0.3:
 	set(value):
@@ -159,6 +167,10 @@ const GROUND_LEGEND := {
 @export var ramp_color := Color(0.46, 0.38, 0.30):
 	set(value):
 		ramp_color = value
+		_queue_rebuild()
+@export var stairs_color := Color(0.56, 0.54, 0.50):
+	set(value):
+		stairs_color = value
 		_queue_rebuild()
 @export var cliff_color := Color(0.47, 0.47, 0.44):
 	set(value):
@@ -274,17 +286,51 @@ func set_kind(cell: Vector2i, kind: Kind) -> void:
 		_kind[_i(cell)] = kind
 
 
-## Make a tile part of a ramp. `uphill` is the direction you walk to go up,
-## `index` counts from the bottom tile (0) and `length` is the ramp's length in tiles.
-func set_ramp(cell: Vector2i, base_level: int, uphill: Dir, index: int = 0, length: int = 1) -> void:
+## Make a tile part of a ramp (or a flight of stairs). `uphill` is the direction
+## you walk to go up, `index` counts from the bottom tile (0) and `length` is
+## the ramp's length in tiles.
+func set_ramp(cell: Vector2i, base_level: int, uphill: Dir, index: int = 0, length: int = 1, stairs: bool = false) -> void:
 	if not in_bounds(cell):
 		return
 	var i := _i(cell)
-	_kind[i] = Kind.RAMP
+	_kind[i] = Kind.STAIRS if stairs else Kind.RAMP
 	_level[i] = base_level
 	_ramp_dir[i] = uphill
 	_ramp_idx[i] = index
 	_ramp_len[i] = length
+
+
+## Ramps and stairs: the tiles that climb between levels.
+static func is_incline(kind: Kind) -> bool:
+	return kind == Kind.RAMP or kind == Kind.STAIRS
+
+
+## Steps in a flight of stairs (the whole run climbs one level).
+func stair_count() -> int:
+	return maxi(1, roundi(level_height / maxf(stair_rise, 0.01)))
+
+
+## On stairs: how far the tread under this point sits above the smooth slope
+## that is used for collision (0 to one step). 0 anywhere else.
+func get_step_offset(world_pos: Vector3) -> float:
+	var cell := world_to_cell(world_pos)
+	if not in_bounds(cell) or get_kind(cell) != Kind.STAIRS:
+		return 0.0
+	var p := global_transform.affine_inverse() * world_pos
+	var origin := _origin()
+	var fx := (p.x - origin.x) / TILE_SIZE - cell.x
+	var fz := (p.z - origin.y) / TILE_SIZE - cell.y
+	var i := _i(cell)
+	var s: float
+	match _ramp_dir[i]:
+		Dir.NORTH: s = 1.0 - fz
+		Dir.SOUTH: s = fz
+		Dir.EAST: s = fx
+		_: s = 1.0 - fx
+	var u := clampf((_ramp_idx[i] + clampf(s, 0.0, 1.0)) / _ramp_len[i], 0.0, 1.0)
+	var n := stair_count()
+	var tread := float(mini(floori(u * n), n - 1) + 1) / n
+	return (tread - u) * level_height
 
 
 ## How deep the lakebed is under the lake's surface at this tile, in metres.
@@ -367,12 +413,15 @@ func load_from_maps() -> void:
 			push_warning("WorldGrid: ground_map is %s but height_map is %s. They should match." % [gimg.get_size(), himg.get_size()])
 
 	var ramp_cells: Array[Vector2i] = []
+	var stair_cells: Array[Vector2i] = []
 	for z in depth:
 		for x in width:
 			var cell := Vector2i(x, z)
 			var key: String = _closest(himg.get_pixel(x, z), HEIGHT_LEGEND)
 			if key == "ramp":
 				ramp_cells.append(cell)
+			elif key == "stairs":
+				stair_cells.append(cell)
 			else:
 				_level[_i(cell)] = int(key.trim_prefix("level_"))
 			if gimg and x < gimg.get_width() and z < gimg.get_height():
@@ -382,11 +431,13 @@ func load_from_maps() -> void:
 
 	for cell in ramp_cells:
 		_detect_ramp(cell, ramp_cells)
+	for cell in stair_cells:
+		_detect_ramp(cell, stair_cells, true)
 
 
-## A ramp tile works out which way it goes by looking for a run of ramp tiles
-## with a lower level at one end and the next level up at the other.
-func _detect_ramp(cell: Vector2i, ramp_cells: Array[Vector2i]) -> void:
+## A ramp (or stairs) tile works out which way it goes by looking for a run of
+## such tiles with a lower level at one end and the next level up at the other.
+func _detect_ramp(cell: Vector2i, ramp_cells: Array[Vector2i], stairs: bool = false) -> void:
 	for axis in [Vector2i(1, 0), Vector2i(0, 1)]:
 		var start := cell
 		while (start - axis) in ramp_cells:
@@ -410,9 +461,9 @@ func _detect_ramp(cell: Vector2i, ramp_cells: Array[Vector2i]) -> void:
 		else:
 			uphill = Dir.SOUTH if b > a else Dir.NORTH
 		var index := from_start if b > a else length - 1 - from_start
-		set_ramp(cell, mini(a, b), uphill, index, length)
+		set_ramp(cell, mini(a, b), uphill, index, length, stairs)
 		return
-	push_warning("WorldGrid: ramp tile at %s doesn't connect two neighbouring levels, so it's treated as flat." % cell)
+	push_warning("WorldGrid: ramp/stairs tile at %s doesn't connect two neighbouring levels, so it's treated as flat." % cell)
 	_kind[_i(cell)] = Kind.PATH
 
 
@@ -459,7 +510,7 @@ func _corners(x: int, z: int) -> PackedFloat32Array:
 			# Each corner averages the tiles around it, so the lakebed is a smooth
 			# slope. Corners touching dry land stay at shore height: no seams.
 			return PackedFloat32Array([_lake_corner(x, z), _lake_corner(x + 1, z), _lake_corner(x + 1, z + 1), _lake_corner(x, z + 1)])
-		Kind.RAMP:
+		Kind.RAMP, Kind.STAIRS:
 			var lo := (level + float(_ramp_idx[i]) / _ramp_len[i]) * level_height
 			var hi := (level + float(_ramp_idx[i] + 1) / _ramp_len[i]) * level_height
 			match _ramp_dir[i]:
@@ -532,8 +583,11 @@ func rebuild() -> void:
 			var se := Vector3(x1, c[2], z1)
 			var sw := Vector3(x0, c[3], z1)
 
-			# The tile's top surface
-			terrain.quad(nw, ne, se, sw, _top_color(cell, kind), Vector3.UP)
+			# The tile's top surface (stairs draw steps but collide as a slope)
+			if kind == Kind.STAIRS and inside:
+				_build_steps(terrain, cell, x0, z0)
+			else:
+				terrain.quad(nw, ne, se, sw, _top_color(cell, kind), Vector3.UP)
 			if inside:
 				collision.append_array([nw, ne, se, nw, se, sw])
 
@@ -615,6 +669,52 @@ func rebuild() -> void:
 	rebuilt.emit()
 
 
+## Treads, risers and side faces of one stairs tile. Each tread sits at the
+## top of its stretch of the slope, so the slope (collision) is never above it.
+func _build_steps(terrain: _Builder, cell: Vector2i, x0: float, z0: float) -> void:
+	var i := _i(cell)
+	var dir: int = _ramp_dir[i]
+	var base := _level[i] * level_height
+	var n := stair_count()
+	var u_lo := float(_ramp_idx[i]) / _ramp_len[i]
+	var u_hi := float(_ramp_idx[i] + 1) / _ramp_len[i]
+	var up := Vector3(DIR_OFFSETS[dir].x, 0, DIR_OFFSETS[dir].y)
+	var across := Vector3(-up.z, 0, up.x).abs()
+	# Point on this tile: s along the uphill run (0..1), t across it (0..1).
+	var at := func(s: float, t: float, h: float) -> Vector3:
+		var fx := s if dir == Dir.EAST else (1.0 - s if dir == Dir.WEST else t)
+		var fz := s if dir == Dir.SOUTH else (1.0 - s if dir == Dir.NORTH else t)
+		return Vector3(x0 + fx * TILE_SIZE, h, z0 + fz * TILE_SIZE)
+	var s_of := func(u: float) -> float: return (u - u_lo) / (u_hi - u_lo)
+	var cuts: Array[float] = [u_lo]
+	for j in range(ceili(u_lo * n + EPS), n):
+		if float(j) / n < u_hi - EPS:
+			cuts.append(float(j) / n)
+	cuts.append(u_hi)
+	var tread_col := stairs_color
+	var riser_col := stairs_color.darkened(0.25)
+	var side_col := cliff_color
+	for c in cuts.size() - 1:
+		var ua: float = cuts[c]
+		var ub: float = cuts[c + 1]
+		var k := mini(floori((ua + ub) * 0.5 * n), n - 1)
+		var y := base + float(k + 1) / n * level_height
+		var sa: float = s_of.call(ua)
+		var sb: float = s_of.call(ub)
+		var col := tread_col if (k % 2 == 0) else tread_col.darkened(0.04)
+		terrain.quad(at.call(sa, 0.0, y), at.call(sb, 0.0, y), at.call(sb, 1.0, y), at.call(sa, 1.0, y), col, Vector3.UP)
+		# Riser at the front of this tread, from the tread below (or the ground).
+		if absf(ua * n - roundf(ua * n)) < EPS * n:
+			var below := base + float(k) / n * level_height
+			terrain.quad(at.call(sa, 0.0, below), at.call(sa, 1.0, below), at.call(sa, 1.0, y), at.call(sa, 0.0, y), riser_col, -up)
+		# Sides: from the slope up to the tread.
+		for t in [0.0, 1.0]:
+			var ya := base + ua * level_height
+			var yb := base + ub * level_height
+			terrain.quad(at.call(sa, t, ya), at.call(sb, t, yb), at.call(sb, t, y), at.call(sa, t, y), side_col,
+				across * (1.0 if t > 0.5 else -1.0))
+
+
 func _build_trees() -> void:
 	var transforms: Array[Transform3D] = []
 	for child in _tree_body.get_children():
@@ -678,6 +778,7 @@ func _top_color(cell: Vector2i, kind: Kind) -> Color:
 		Kind.PATH: col = path_color
 		Kind.SAND: col = shore_color
 		Kind.RAMP: col = ramp_color
+		Kind.STAIRS: col = stairs_color
 		Kind.WATER, Kind.LAKE: col = lakebed_color
 		Kind.FOREST: col = forest_floor_color
 		_: col = grass_color.lightened(0.06 * get_level(cell))  # higher ground is a touch lighter

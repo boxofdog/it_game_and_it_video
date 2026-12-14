@@ -42,7 +42,7 @@ static func _protected_cells(grid: WorldGrid) -> PackedByteArray:
 	for z in grid.depth:
 		for x in w:
 			var k := grid.get_kind(Vector2i(x, z))
-			if k == WorldGrid.Kind.PATH or k == WorldGrid.Kind.RAMP or k == WorldGrid.Kind.WATER:
+			if k == WorldGrid.Kind.PATH or WorldGrid.is_incline(k) or k == WorldGrid.Kind.WATER:
 				prot[z * w + x] = 1
 	if grid.is_inside_tree():
 		for node in grid.get_tree().get_nodes_in_group(KEEP_CLEAR_GROUP):
@@ -74,7 +74,7 @@ static func _make_lake(grid: WorldGrid, rng: RandomNumberGenerator, noise: FastN
 			for dz in range(-2, 3):
 				for dx in range(-2, 3):
 					var c := Vector2i(x + dx, z + dz)
-					if grid.in_bounds(c) and (grid.get_level(c) != 0 or grid.get_kind(c) == WorldGrid.Kind.RAMP):
+					if grid.in_bounds(c) and (grid.get_level(c) != 0 or WorldGrid.is_incline(grid.get_kind(c))):
 						ok = false
 			allowed[z * w + x] = 1 if ok else 0
 
@@ -247,7 +247,7 @@ static func _scatter_lone_trees(grid: WorldGrid, rng: RandomNumberGenerator, pro
 					var n := cell + Vector2i(dx, dz)
 					if not grid.in_bounds(n) or grid.has_tree(n) or grid.get_level(n) != grid.get_level(cell):
 						clear = false
-					elif grid.get_kind(n) in [WorldGrid.Kind.PATH, WorldGrid.Kind.RAMP, WorldGrid.Kind.WATER, WorldGrid.Kind.LAKE]:
+					elif grid.get_kind(n) in [WorldGrid.Kind.PATH, WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.WATER, WorldGrid.Kind.LAKE]:
 						clear = false
 			if clear:
 				grid.set_tree(cell, true)

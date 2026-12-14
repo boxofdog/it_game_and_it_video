@@ -136,6 +136,52 @@ func _initialize() -> void:
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
+	print("Slopes and stairs")
+	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
+	var controller: Node = player.get_node("Controller")
+	controller.process_mode = Node.PROCESS_MODE_DISABLED
+	for course in [["stairs", Vector2i(42, 34)], ["ramp", Vector2i(38, 34)]]:
+		var start := grid.cell_to_world(course[1]) + Vector3(0.5, 0.05, 0.0)
+		check(grid.get_kind(course[1] + Vector2i(0, -1)) == (WorldGrid.Kind.STAIRS if course[0] == "stairs" else WorldGrid.Kind.RAMP), "%s are painted in the village map" % course[0])
+		player.teleport(start)
+		for i in 20: await physics_frame
+		for leg in [["up", Vector3(0, 0, -1)], ["down", Vector3(0, 0, 1)]]:
+			var lean := 0.0
+			var speeds: Array[float] = []
+			var cadence := 1.0
+			var hops := 0
+			var last_step: float = own._step_target
+			player.move_direction = leg[1]
+			for i in 150:
+				await physics_frame
+				if absf(player.incline) > 0.3:
+					lean = own._lean if absf(own._lean) > absf(lean) else lean
+					speeds.append(Vector2(player.velocity.x, player.velocity.z).length())
+					cadence = maxf(cadence, own._climb_cadence())
+				if absf(own._step_target - last_step) > 0.1:
+					hops += 1
+				last_step = own._step_target
+			player.move_direction = Vector3.ZERO
+			for i in 20: await physics_frame
+			var y := player.global_position.y - grid.global_position.y
+			speeds.sort()
+			var pace: float = speeds[speeds.size() / 2] if not speeds.is_empty() else 0.0
+			if leg[0] == "up":
+				check(lean > 5.0 and cadence > 1.15 and pace < player.walk_speed * 0.92,
+					"%s up: leans in %.1f deg, steps %.2fx quicker, slows to %.2f m/s" % [course[0], lean, cadence, pace])
+				check(absf(y - grid.level_height) < 0.1, "%s up: reaches the next level (%.2f m)" % [course[0], y])
+			else:
+				check(lean < -4.0 and pace > player.walk_speed * 1.08,
+					"%s down: leans back %.1f deg, speeds up to %.2f m/s" % [course[0], lean, pace])
+				check(absf(y) < 0.1, "%s down: back at the bottom (%.2f m)" % [course[0], y])
+			if course[0] == "stairs":
+				check(hops >= grid.stair_count() - 1, "stairs %s: hops onto each step (%d of %d)" % [leg[0], hops, grid.stair_count()])
+			else:
+				check(hops == 0 and own._model.position.y == 0.0, "ramp %s: no step hops" % leg[0])
+	controller.process_mode = Node.PROCESS_MODE_INHERIT
+	player.teleport(spawn)
+	for i in 10: await physics_frame
+
 	print("TECH-01: swapping visuals leaves gameplay unchanged")
 	var start := player.global_position
 	var paths := {}
@@ -210,7 +256,6 @@ func _initialize() -> void:
 	check(glb.current == &"idle", "returns to locomotion after the action")
 
 	print("Drowning still handled by the controller")
-	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
 	var deep := _find_deep_water(grid)
 	var drowned := [false]
 	player.drowned.connect(func(): drowned[0] = true)
