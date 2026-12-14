@@ -209,13 +209,15 @@ func _initialize() -> void:
 	fidgets.process_mode = Node.PROCESS_MODE_DISABLED
 	player.teleport(spawn)
 	for i in 30: await physics_frame
+	own.set_head_look()
+	for i in 60: await physics_frame
 	own.set_head_look(0.0, 50.0)
 	for i in 5: await physics_frame
 	var lead := [rad_to_deg(ft.eyes_now.y), _gaze(ft).y]
 	for i in 60: await physics_frame
 	var gaze := _gaze(ft)
 	check(ft._eyes >= 0 and lead[0] > lead[1], "his eyes dart ahead of his head (eyes %.0f, head %.0f deg after 1/12 s)" % lead)
-	check(absf(gaze.y + rad_to_deg(ft.eyes_now.y) - 50.0) < 8.0 and gaze.y > 25.0,
+	check(absf(gaze.y + rad_to_deg(ft.eyes_now.y) - 50.0) < 8.0 and gaze.y > 20.0,
 		"then he looks 50 deg to his left: head %.0f, eyes the rest (%.0f)" % [gaze.y, rad_to_deg(ft.eyes_now.y)])
 	own.set_head_look(0.0, 120.0)
 	for i in 60: await physics_frame
@@ -242,6 +244,31 @@ func _initialize() -> void:
 	for i in 60: await physics_frame
 	gaze = _gaze(ft) + Vector3(rad_to_deg(ft.eyes_now.x), rad_to_deg(ft.eyes_now.y), 0.0)
 	check(gaze.y > 30.0 and gaze.x < -10.0, "and looks at things: up and to his left (yaw %.0f, pitch %.0f)" % [gaze.y, gaze.x])
+	check(rad_to_deg(ft.eye_aim_error) < 3.0, "  his eyes right on it (%.1f deg off)" % rad_to_deg(ft.eye_aim_error))
+	# Eyes hold a point while he walks (his head bobbing about under them).
+	var spot := own.global_position + facing * 3.0 + left * 1.5 + Vector3.UP * 0.6
+	own.look_at_point(spot)
+	player.move_direction = facing * 0.5
+	var worst := 0.0
+	for i in 90:
+		own.look_at_point(spot)
+		await physics_frame
+		if i > 30: worst = maxf(worst, rad_to_deg(ft.eye_aim_error))
+	player.move_direction = Vector3.ZERO
+	check(worst < 6.0, "his eyes stay locked on a point while he walks, head bobbing (at most %.1f deg off)" % worst)
+	for i in 60: await physics_frame
+	# A target that jumps from one side to the other: the eyes glide over.
+	var here := own.global_position
+	own.look_at_point(here + facing * 3.0 + left * 2.5 + Vector3.UP * 0.6)
+	for i in 60: await physics_frame
+	own.look_at_point(here + facing * 3.0 - left * 2.5 + Vector3.UP * 0.6)
+	var step := 0.0
+	var last := ft.eyes_now
+	for i in 40:
+		await physics_frame
+		step = maxf(step, rad_to_deg((ft.eyes_now - last).length()))
+		last = ft.eyes_now
+	check(step < 4.0, "and when it jumps across, they glide over rather than snap (at most %.1f deg a frame)" % step)
 	own.set_head_look()
 	for i in 60: await physics_frame
 	check(ft.look_now.length() < 0.02 and ft.eyes_now.length() < 0.02, "then back ahead")

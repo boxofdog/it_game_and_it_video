@@ -53,15 +53,29 @@ const TUCK_SHARES := {"lowerback": 0.2, "midsection": 0.35, "chest": 0.45}
 ## eyes go along with it (a tuck, not a stare).
 var look := Vector3.ZERO
 var nod := 0.0
-var head_share := 0.75
+var head_share := 0.55
+## A point in the world (global) the eyes stay on, or null to just follow
+## `look`. With one, the eyes aim each frame from where the head actually is
+## (its clip, wobble, nod and turn included), so they stay locked on it the
+## way real eyes do. The point glides (`target_glide` per second) rather than
+## jumping when, say, the cursor slips off a roof onto the ground behind.
+var look_target = null
+var target_glide := 10.0
 var eye_min := Vector2(deg_to_rad(-25.0), deg_to_rad(-35.0))
 var eye_max := Vector2(deg_to_rad(25.0), deg_to_rad(35.0))
-var eye_hz := 8.0
-var eye_damping := 0.9
-## The eyes' angles right now (pitch, yaw).
+## The eyes ease after their aim (smooth pursuit, not a snap), never faster
+## than `eye_max_speed` (radians a second), so even a big swing glides.
+var eye_hz := 4.5
+var eye_damping := 1.0
+var eye_max_speed := deg_to_rad(240.0)
+## The eyes' angles right now (pitch, yaw), and how far (radians) they're off
+## the target after this frame (for tests and tuning).
 var eyes_now := Vector2.ZERO
+var eye_aim_error := 0.0
 var _eyes_vel := Vector2.ZERO
 var _eyes := -1
+var _target := Vector3.ZERO
+var _has_target := false
 var look_min := Vector3(deg_to_rad(-30.0), deg_to_rad(-65.0), deg_to_rad(-25.0))
 var look_max := Vector3(deg_to_rad(40.0), deg_to_rad(65.0), deg_to_rad(25.0))
 var look_hz := 3.0
@@ -149,6 +163,7 @@ func reset() -> void:
 	_look_vel = Vector3.ZERO
 	eyes_now = Vector2.ZERO
 	_eyes_vel = Vector2.ZERO
+	_has_target = false
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -221,25 +236,65 @@ func _process_modification_with_delta(delta: float) -> void:
 
 ## Turn the head on its gimbal, about the pivot inside the ball.
 func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
-	var share := head_share if _eyes >= 0 else 1.0
-	var goal := (Vector3(look.x * share + nod, look.y * share, look.z)).clamp(look_min, look_max)
+	var goal := look
+	if _eyes >= 0:
+		# The head goes `head_share` of the way, and further when the eyes
+		# would run out of room.
+		goal.x = _head_part(look.x, eye_max.x)
+		goal.y = _head_part(look.y, eye_max.y)
+	goal = (goal + Vector3(nod, 0.0, 0.0)).clamp(look_min, look_max)
 	var w := TAU * look_hz
 	_look_vel += (w * w * (goal - look_now) - 2.0 * look_damping * w * _look_vel) * delta
 	look_now += _look_vel * delta
-	if _eyes >= 0:
-		# The eyes cover what the head hasn't (yet), not counting the nod.
-		var still := Vector2(look.x - (look_now.x - nod), look.y - look_now.y).clamp(eye_min, eye_max)
-		var ew := TAU * eye_hz
-		_eyes_vel += (ew * ew * (still - eyes_now) - 2.0 * eye_damping * ew * _eyes_vel) * delta
-		eyes_now += _eyes_vel * delta
-		if eyes_now.length() > 1e-4:
-			_turn_bone(skeleton, _eyes, Quaternion(Vector3.UP, eyes_now.y) * Quaternion(Vector3.RIGHT, eyes_now.x), 0.0)
-	if look_now.length() < 1e-4:
-		return
 	# Axes in the skeleton's frame (X his left, Y up, Z his front), carried into
 	# the head bone's own frame through its rest pose, so the turn follows
 	# however the clip holds his head.
-	_turn_bone(skeleton, _head, Quaternion(Vector3.UP, look_now.y) * Quaternion(Vector3.RIGHT, look_now.x) * Quaternion(Vector3.BACK, -look_now.z), look_pivot)
+	if look_now.length() > 1e-4:
+		_turn_bone(skeleton, _head, Quaternion(Vector3.UP, look_now.y) * Quaternion(Vector3.RIGHT, look_now.x) * Quaternion(Vector3.BACK, -look_now.z), look_pivot)
+	if _eyes < 0:
+		return
+	var aim: Vector2
+	var frame := Quaternion.IDENTITY
+	var centre := Vector3.ZERO
+	if look_target is Vector3:
+		_target = look_target if not _has_target else _target.lerp(look_target, 1.0 - exp(-target_glide * delta))
+		_has_target = true
+		# Where the target is from the eyes, in the head's upright frame as
+		# it's posed right now (X his left, Y up, Z his front).
+		var rest := skeleton.get_bone_global_rest(_head).basis.get_rotation_quaternion()
+		var head_rot := skeleton.get_bone_global_pose(_head).basis.orthonormalized().get_rotation_quaternion()
+		frame = skeleton.global_basis.orthonormalized().get_rotation_quaternion() * head_rot * rest.inverse()
+		centre = skeleton.global_transform * skeleton.get_bone_global_pose(_eyes).origin
+		var d := frame.inverse() * (_target - centre)
+		aim = Vector2(atan2(-d.y, Vector2(d.x, d.z).length()), atan2(d.x, d.z))
+		if absf(aim.y) > deg_to_rad(120.0):
+			# Round behind: go the way the head is turning (or stay put).
+			var side := look_now.y if absf(look_now.y) > deg_to_rad(5.0) else eyes_now.y
+			if side != 0.0:
+				aim.y = signf(side) * absf(aim.y)
+	else:
+		_has_target = false
+		# No point to hold: cover what the head hasn't (yet), nod aside.
+		aim = Vector2(look.x - (look_now.x - nod), look.y - look_now.y)
+	aim = aim.clamp(eye_min, eye_max)
+	var ew := TAU * eye_hz
+	_eyes_vel += (ew * ew * (aim - eyes_now) - 2.0 * eye_damping * ew * _eyes_vel) * delta
+	_eyes_vel = _eyes_vel.limit_length(eye_max_speed)
+	eyes_now += _eyes_vel * delta
+	var q := Quaternion(Vector3.UP, eyes_now.y) * Quaternion(Vector3.RIGHT, eyes_now.x)
+	if eyes_now.length() > 1e-4:
+		_turn_bone(skeleton, _eyes, q, 0.0)
+	if _has_target:
+		eye_aim_error = (frame * q * Vector3.BACK).angle_to(_target - centre)
+
+
+## How much of a look the head takes: its share, or more if the eyes alone
+## couldn't make up the rest.
+func _head_part(want: float, eye_room: float) -> float:
+	var part := want * head_share
+	if absf(want - part) > eye_room * 0.85:
+		part = want - signf(want) * eye_room * 0.85
+	return part
 
 
 ## Turn a bone by `q` (axes in the skeleton's frame) on top of its pose, about

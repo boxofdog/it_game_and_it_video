@@ -136,6 +136,8 @@ var _scramble := 0.0
 var _surge_left := 0.0
 ## Where gameplay points his head (pitch, yaw, roll in degrees; see set_head_look).
 var head_look := Vector3.ZERO
+## The point he's looking at (his eyes stay on it), or null.
+var _look_point = null
 var _surge_amount := 0.0
 ## How far into the surge tuck he is (0..1, sprung so it eases in and out).
 var tuck := 0.0
@@ -383,6 +385,7 @@ func _update_springs(delta: float) -> void:
 	if _follow:
 		_follow.tuck = deg_to_rad(surge_tuck) * tuck
 		_follow.look = head_look * (PI / 180.0)
+		_follow.look_target = _look_point
 		_follow.nod = deg_to_rad(surge_nod) * tuck
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
@@ -397,9 +400,11 @@ func _update_springs(delta: float) -> void:
 
 func set_head_look(pitch_deg := 0.0, yaw_deg := 0.0, roll_deg := 0.0) -> void:
 	head_look = Vector3(pitch_deg, yaw_deg, roll_deg)
+	_look_point = null
 
 
 func look_at_point(world: Vector3) -> void:
+	_look_point = world
 	var eyes := get_attachment(ATTACH_NECK)
 	var from := eyes.global_position + Vector3.UP * 0.3 if eyes else global_position + Vector3.UP
 	var d := global_basis.orthonormalized().inverse() * (world - from)  # he faces -Z, his left is -X

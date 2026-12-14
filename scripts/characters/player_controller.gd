@@ -15,8 +15,15 @@ const DROWN_MESSAGE := "You went too deep..."
 ## He looks this high (m) above the ground under the cursor, so a cursor
 ## close by doesn't have him staring at his toes.
 @export var look_height := 0.5
-## With the cursor this close to him (m, along the ground) he just looks ahead.
-@export var look_dead_zone := 0.7
+## He'd rather look ahead the way he's going than crane for the cursor when
+## it's (each a range he eases across, so nothing ever snaps):
+## - close by him on the ground (metres),
+## - over his head on screen, right in front of it or just behind, where
+##   "what's under the cursor" is ambiguous (head radii from its middle),
+## - round behind him (degrees off where he's facing).
+@export var look_dead_zone := Vector2(0.4, 0.9)
+@export var head_zone := Vector2(1.1, 2.4)
+@export var behind_zone := Vector2(120.0, 150.0)
 
 @onready var motor: CharacterMotor = get_parent()
 
@@ -55,15 +62,36 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		v.look_at_point(motor.global_position + out * stick_look_distance + Vector3.UP * look_height)
 		return
 	var target = null if motor.frozen or _stick_last or not mouse_look or cam == null else _point_under_mouse(cam)
-	if target == null or Vector2(target.x - motor.global_position.x, target.z - motor.global_position.z).length() < look_dead_zone:
+	if target == null:
 		v.set_head_look()
-	else:
-		v.look_at_point(target + Vector3.UP * look_height)
+		return
+	var facing := Basis(Vector3.UP, motor.facing_yaw) * Vector3.FORWARD
+	var to := Vector2(target.x - motor.global_position.x, target.z - motor.global_position.z)
+	var keen := _cursor_off_head(cam, v) * smoothstep(look_dead_zone.x, look_dead_zone.y, to.length())
+	keen *= 1.0 - smoothstep(behind_zone.x, behind_zone.y, rad_to_deg(absf(Vector2(facing.x, facing.z).angle_to(to))))
+	var head := v.get_attachment(CharacterVisual.ATTACH_NECK)
+	var eyes: Vector3 = head.global_position + Vector3.UP * 0.3 if head else motor.global_position + Vector3.UP
+	var ahead := eyes + facing * 3.0
+	v.look_at_point(ahead.lerp(target + Vector3.UP * look_height, keen))
+
+
+## 0 with the cursor over his head on screen, rising to 1 clear of it.
+func _cursor_off_head(cam: Camera3D, v: CharacterVisual) -> float:
+	var head := v.get_attachment(CharacterVisual.ATTACH_NECK)
+	if head == null:
+		return 1.0
+	var centre: Vector3 = head.global_position + Vector3.UP * 0.3
+	var at := cam.unproject_position(centre)
+	var radius := at.distance_to(cam.unproject_position(centre + cam.global_basis.x * 0.3))
+	var off := motor.get_viewport().get_mouse_position().distance_to(at) / maxf(radius, 1.0)
+	return smoothstep(head_zone.x, head_zone.y, off)
 
 
 ## The point in the world under the cursor (what it's over, else the ground
 ## at his feet' height), or null with the cursor off the game view.
 func _point_under_mouse(cam: Camera3D):
+	if DisplayServer.get_name() == "headless":
+		return null  # no screen, no cursor (tests, servers)
 	var vp := motor.get_viewport()
 	var at := vp.get_mouse_position()
 	if not vp.get_visible_rect().has_point(at) or not get_window().has_focus():
