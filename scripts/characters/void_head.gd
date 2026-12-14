@@ -53,11 +53,19 @@ const SHED_POOL := 240
 @export var sway := 0.5
 ## Strands are this fraction of their length while he stands still, growing
 ## to full length at `full_length_speed` (m/s) and while he shakes.
-@export var rest_length := 0.45
+@export var rest_length := 0.36
 @export var full_length_speed := 4.0
 @export var length_rate := 3.0
-@export var root_width := 0.18
-@export var tip_width := 0.07
+@export var root_width := 0.15
+@export var tip_width := 0.05
+@export var smoke_density := 0.85
+## How much of his head's own motion (wobbles, nods, shakes, turns) the
+## strand tips are dragged along by at once; the rest they catch up on, with
+## momentum, so they lag, overshoot and settle like the rest of him. His
+## body's travel always carries the hair whole (the wind handles that).
+@export var head_carry_tip := 0.25
+## How quickly that momentum dies away (per second): lower is wobblier.
+@export var hair_damping := 5.0
 
 @export_group("Shake off")
 ## Puffs flung off per second while he shakes, and how much of the head's
@@ -82,6 +90,8 @@ var puffs_flung := 0
 ## The smoke hair mesh, and each strand's points in world space (for tests).
 var hair: MeshInstance3D
 var strands: Array[PackedVector3Array] = []
+var _prev: Array[PackedVector3Array] = []  # last frame's points, for momentum
+var _last_body := Vector3.ZERO
 
 var _motor: CharacterMotor
 var _visual: CharacterVisual
@@ -189,6 +199,7 @@ func _apply(visual: CharacterVisual) -> void:
 	_smoke_mat = ShaderMaterial.new()
 	_smoke_mat.shader = SMOKE_SHADER
 	_smoke_mat.set_shader_parameter("smoke", smoke_color)
+	_smoke_mat.set_shader_parameter("density", smoke_density)
 	hair.material_override = _smoke_mat
 	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hair.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -314,6 +325,8 @@ func _reset_strands(xform: Transform3D) -> void:
 		for i in POINTS:
 			pts.append(root + (out + Vector3.UP).normalized() * _seg[k] * _length * i)
 		strands.append(pts)
+	_prev = strands.duplicate()
+	_last_body = _motor.global_position if _motor else xform.origin
 
 
 ## Each strand: the root rides the head; each point after it heads for a
@@ -334,16 +347,30 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	_length = lerpf(_length, lerpf(rest_length, 1.0, grow), 1.0 - exp(-length_rate * delta))
 	var centre := xform.origin
 	var min_r := head_radius * 1.02
+	# His body's travel carries the hair whole, so how far it sweeps back
+	# comes from the wind (his speed), not from catching up.
+	var body := _motor.global_position if _motor else centre
+	var body_moved := body - _last_body
+	_last_body = body
+	var keep := exp(-hair_damping * delta)
 	for k in strands.size():
 		var pts := strands[k]
-		# Carry the strand along with the head, so how far it sweeps back comes
-		# from the wind (his speed), not from catching up.
-		var moved := _root(xform, k) - pts[0]
+		var prev := _prev[k]
 		for i in POINTS:
-			pts[i] += moved
+			pts[i] += body_moved
+			prev[i] += body_moved
+		# The head's own motion: the root goes with it, the rest only partly
+		# (less toward the tip) and catches up with momentum.
+		var root := _root(xform, k)
+		var head_moved := root - pts[0]
+		pts[0] = root
 		var phase := float(k) * 1.7
 		for i in range(1, POINTS):
 			var s := float(i) / (POINTS - 1)
+			var carried := head_moved * lerpf(1.0, head_carry_tip, s)
+			var momentum := (pts[i] - prev[i]) * keep
+			prev[i] = pts[i] + carried
+			pts[i] += carried + momentum
 			var out := pts[i - 1] - centre
 			var pull := Vector3.UP * buoyancy + back * back_lean + wind
 			pull += out.normalized() * bloom / maxf(1.0, out.length() / head_radius)
@@ -357,6 +384,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 			if from_centre.length() < min_r:
 				pts[i] = centre + from_centre.normalized() * min_r
 		strands[k] = pts
+		_prev[k] = prev
 
 
 ## Each strand as a ribbon facing the camera, wide at the root, thin at the

@@ -232,7 +232,16 @@ func _initialize() -> void:
 	for clip in [&"fidget_sneeze", &"fidget_scratch"]:
 		var before := void_head.fidget_puffs
 		fid._play(own, clip)
-		for i in 150: await physics_frame
+		var tip_local: Array[Vector3] = []
+		for i in 150:
+			await physics_frame
+			var head_inv := void_head._attach.global_transform.affine_inverse()
+			tip_local.append(head_inv * void_head.strands[0][VoidHead.POINTS - 1])
+		if clip == &"fidget_sneeze":
+			var lag := 0.0
+			for q in tip_local:
+				lag = maxf(lag, q.distance_to(tip_local[0]))
+			check(lag > 0.06, "the smoke hair trails his head's moves, not stuck rigid (tip shifts %.2f m)" % lag)
 		check(void_head.fidget_puffs - before > 10, "%s lets off void (%d puffs)" % [clip, void_head.fidget_puffs - before])
 		for i in 30: await physics_frame
 	fid.wave_after = 1.5
