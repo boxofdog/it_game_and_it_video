@@ -10,6 +10,13 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 - Character emotes and expressive animations for social interactions.
 - Praise as a distinct positive interaction; details TBD under the broader social systems.
 
+- Villager-initiated grievances and requests: a villager dislikes a newly placed bridge's appearance or distance from home, leads the player to a preferred site, and specifies a bridge type. Refuse and disappoint them, or agree to a remembered commitment with a possible deadline and anger if broken.
+- Player-written letters/notes: recipients recognize insults (e.g. "fuck you") as insults rather than thanking the sender; reactions reflect the message and villager state. Detection method TBD.
+
+## Patron interference
+- Patrons actively obstruct benevolent play: demand that a follower be zombified; if the player refuses, the patron may drag a villager into its lair at night in a cutscene and forcibly zombify them.
+- Preferentially target the villager the player talks to most. Restoring the victim to normal costs payment or additional debt; exact conditions and costs TBD.
+
 ## Movement transitions (proposed list; hard stops, turnarounds, start-offs, banking, slopes, stairs and idle fidgets are built, see [DESIGN](DESIGN.md))
 Suggestions:
 - **Wading:** high knees and arms up as the water deepens; flailing near drowning.
