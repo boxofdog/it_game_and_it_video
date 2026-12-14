@@ -386,11 +386,14 @@ func _initialize() -> void:
 	var past := player.global_position.z - ramp_foot
 	check(not player.sliding and own.current == &"get_up" and past > 0.0 and past < 1.0,
 		"slides down and pops back up just past the slope (%.2f m past, %s)" % [past, own.current])
-	for i in 32:
+	var gather := 0
+	while gather < 90 and own.current != &"run":
 		await physics_frame
+		gather += 1
 		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
 	check(slow > 3.5, "without losing speed (never below %.1f m/s)" % slow)
-	check(own.current == &"run", "and runs straight on (%s)" % own.current)
+	check(own.current == &"run" and gather > 15,
+		"gathers his feet, then runs straight on (%s after %.2f s)" % [own.current, gather / 60.0])
 	player.sprinting = false
 	player.move_direction = Vector3(0, 0, -1)
 	for i in 20: await physics_frame

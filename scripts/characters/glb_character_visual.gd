@@ -268,6 +268,9 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	_update_springs(delta)
 	_scramble = maxf(_scramble - delta, 0.0)
 	_jostles = maxf(_jostles - 1.2 * delta, 0.0)
+	if animation_player != null and transition == &"get_up":
+		# Gather steps: played at his speed so the planted feet keep to the ground.
+		animation_player.speed_scale = clampf(speed / natural_speed.get(&"run", run_anim_speed), 0.6, 1.8)
 	if animation_player == null or _action_playing or transition != &"":
 		return  # a transition clip is in charge until it ends or is cut short
 	var want: StringName = &"idle"

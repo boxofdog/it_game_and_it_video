@@ -607,26 +607,53 @@ for f in range(0, 91, 3):
     sit_pose(f, 1.0, 0.25 * math.sin(p * math.tau * 2) * max(0.0, math.sin(p * math.tau)), flail=False,
              breathe=math.sin(p * math.tau))
 
-# Get up: the way you'd stand up from sitting while still moving. He pulls his
-# feet in under himself, leans forward over them, and stands up into his stride.
-# The body leads; his heavy head and noodle arms follow on springs (lagging,
-# then overshooting and settling), and he squashes tucking in, stretches
-# pushing up and squashes again landing into the stride.
-def getup_pose(f, low, lean, feet_in, stride, head_lag, arm_lag, stretch):
+# Get up: popping up out of the slide while still moving fast. He folds up out
+# of it, swinging his legs in from in front, then scurries a few quick little
+# gather steps (shorter and quicker than his run) as he rises and leans into
+# his stride; the last frame is the run's first, so it hands straight over.
+# The planted feet move back at the run's own ground speed (the game plays the
+# clip at his speed), so they don't skate. The body leads; his heavy head and
+# noodle arms follow on springs, and he squashes tucking in, stretches pushing
+# up and squashes again landing into the stride.
+GATHER_START, GATHER_CYCLE = 4, 8      # frames: first gather step; two steps
+GATHER_DUTY, GATHER_REACH = 0.14, 0.5  # foot planted for this much; reach x leg
+GATHER_HOP, GATHER_LIFT = 0.025, 0.045
+_GL = THIGH_LEN + SHIN_LEN
+_GR = GATHER_REACH * _GL
+_gwave = lambda q: (1 - math.cos(math.tau * 2 * (q - GATHER_DUTY / 2))) / 2
+_GLOW = min(min(math.sqrt((0.99 * _GL) ** 2 - lerp(-_GR, _GR, q / GATHER_DUTY) ** 2) - GATHER_HOP * _gwave(q)
+                for q in (i * GATHER_DUTY / 40 for i in range(41))), 0.96 * _GL)
+
+def gather_ankle(q):
+    """A run-style peg step, quicker and shorter: (behind, height, toes)."""
+    q %= 1.0
+    if q < GATHER_DUTY:
+        return lerp(-_GR, _GR, q / GATHER_DUTY), 0.0, 0.0
+    t = (q - GATHER_DUTY) / (1 - GATHER_DUTY)
+    tangent = 0.7 * 2 * _GR * (1 - GATHER_DUTY) / GATHER_DUTY
+    return hermite(_GR, -_GR, tangent, tangent, t), GATHER_LIFT * math.sin(math.pi * t ** 0.6), 20 * math.sin(math.pi * t)
+
+def getup_pose(f, low, lean, feet_in, head_lag, arm_lag, stretch):
+    p = (f - GATHER_START) / GATHER_CYCLE
+    g_in = smooth01(f / (GATHER_START + 1))   # legs: slide pose -> gather steps
     pelvis = Quaternion(X, math.radians(lean))
+    stand = _GLOW + GATHER_HOP * _gwave(p % 1.0) - _GL
     # Frame 0 matches the slide.
-    shift = Vector((0, 0.03 * low * (1 - feet_in) + 0.02 * low * feet_in, -SIT_DROP * low))
+    shift = Vector((0, 0.03 * low * (1 - feet_in) + 0.02 * low * feet_in, lerp(stand, -SIT_DROP, low)))
     rots = {
         "hips": pelvis,
         "chest": [(X, SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in)],
         "head": [(X, SLIDE_HEAD * low * (1 - feet_in) - 10 * low * feet_in + head_lag)],
     }
+    pump = cyc(p) * g_in
     for side, sx in (("L", 1), ("R", -1)):
-        rots[f"upper_arm.{side}"] = [(X, -40 * low * feet_in + sx * 20 * stride + arm_lag), (Y, -sx * (8 + 20 * low))]
-        rots[f"forearm.{side}"] = [(X, -(18 + 15 * low) + 0.6 * arm_lag)]
-    out = -L_SIT * 0.95 * (1 - feet_in)
-    toes, apart = -40 * (1 - feet_in), 0.025 * (1 - feet_in)
-    legs(rots, pelvis, shift, {"L": (out - 0.04 * stride, 0.0, toes, apart), "R": (out + 0.04 * stride, 0.02 * stride, toes + 8 * stride, -apart)})
+        rots[f"upper_arm.{side}"] = [(X, -40 * low * feet_in + sx * 24 * pump + arm_lag), (Y, -sx * (8 + 20 * low))]
+        rots[f"forearm.{side}"] = [(X, -(30 + 10 * low) + 0.6 * arm_lag)]
+    ankles = {}
+    for side, q, sx in (("L", p, 1), ("R", p + 0.5, -1)):
+        gz, gh, gt = gather_ankle(q)
+        ankles[side] = (lerp(-L_SIT * 0.95, gz, g_in), lerp(0.012, gh, g_in), lerp(-40, gt, g_in), sx * 0.025 * (1 - g_in))
+    legs(rots, pelvis, shift, ankles)
     # The squashed bum recovers as he gets up.
     soft = low * (1 - feet_in * 0.7)
     pose(f, rots, {"hips": tuple(shift), "bum": (0, 0.01 * soft, 0.008 * soft)},
@@ -637,10 +664,10 @@ def spring(x, v, target, hz, damping, dt):
     v += (w * w * (target - x) - 2 * damping * w * v) * dt
     return x + v * dt, v
 
-GETUP_FRAMES = 12
-# Body keys: (frame, low, lean, feet_in, stride). Frame 0 matches the sit.
-GETUP_KEYS = [(0, 1.0, SLIDE_TILT, 0.0, 0.0), (3, 0.8, 24, 1.0, 0.0), (6, 0.25, 14, 1.0, 0.6),
-              (9, 0.0, 7, 1.0, 1.0), (12, 0.0, 7, 1.0, 0.6)]
+GETUP_FRAMES = GATHER_START + 2 * GATHER_CYCLE  # ends on the run's first frame
+# Body keys: (frame, low, lean, feet_in). Frame 0 matches the slide.
+GETUP_KEYS = [(0, 1.0, SLIDE_TILT, 0.0), (4, 0.75, 22, 1.0), (9, 0.3, 14, 1.0),
+              (13, 0.0, 9, 1.0), (GETUP_FRAMES, 0.0, 7, 1.0)]
 def getup_body(t):
     for (f0, *a), (f1, *b) in zip(GETUP_KEYS, GETUP_KEYS[1:]):
         if t <= f1:
@@ -658,7 +685,7 @@ prev_z = None
 for f in range(GETUP_FRAMES + 1):
     for k in range(SUB if f > 0 else 1):
         t = f - 1 + (k + 1) / SUB if f > 0 else 0.0
-        low, lean, feet_in, stride = getup_body(t)
+        low, lean, feet_in = getup_body(t)
         pitch = lean + SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in  # how far the upper body tips forward
         z = -SIT_DROP * low                    # hips height
         if head is None:
@@ -670,7 +697,7 @@ for f in range(GETUP_FRAMES + 1):
         squash, squash_v = spring(squash, squash_v, 1 + 0.18 * rise - 0.07 * low * feet_in, 4.0, 0.4, dt)
     head_lag = max(-35.0, min(35.0, head - pitch))
     arm_lag = max(-60.0, min(60.0, arm - pitch))
-    getup_pose(f, low, lean, feet_in, stride, head_lag, arm_lag, max(0.85, min(1.15, squash)))
+    getup_pose(f, low, lean, feet_in, head_lag, arm_lag, max(0.85, min(1.15, squash)))
 
 # Shake off: too much frantic back-and-forth. He scrunches up, shakes his head
 # side to side like a dog shaking off water (body twisting against it, a
