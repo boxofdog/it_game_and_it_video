@@ -9,7 +9,7 @@ Proposal from `CHAR-02`; confirm or change once the first Blender character exis
 - Painting in Blockbench is fine; keep the UVs and re-export the .glb from Blender.
 
 ## Rig
-- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`; `upper_arm.L/R` → `forearm.L/R` → `hand.L/R`; `thigh.L/R` → `shin.L/R` → `foot.L/R` (starting at the ankle).
+- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`; `upper_arm.L/R` → `forearm.L/R` → `hand.L/R`; `thigh.L/R` → `shin.L/R` → `foot.L/R` (starting at the ankle). Optional soft parts under `hips`: `belly` and `bum` (pointing up; the game jiggles them on springs, and clips may squash them by scaling).
 - The `head` bone starts at the neck. One rig shared by all bodies lets animations be reused (`CHAR-03`).
 - Modular heads: keep the head a separate object weighted 100% to `head`. Heads exported alone use an origin at the neck and mount on `attach_neck`.
 

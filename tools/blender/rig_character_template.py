@@ -40,6 +40,32 @@ bpy.ops.object.join()
 me = body.data
 S = 1.2 / max(v.co.z for v in me.vertices)
 me.transform(Matrix.Scale(S, 4))
+# --- shaping (owner request: a soft belly and bum, same cute bean) -----------------
+# Gentle, smooth bumps on the full-detail mesh before it's decimated, so the
+# source file stays as made. Set a size to 0 to undo it. The belly and bum get
+# their own jiggle bones below (soft, they wobble and squash in game).
+BELLY = 0.050     # how far the tummy rounds out in front (m)
+BUM = 0.075       # how far each cheek rounds out behind (m)
+BELLY_C = Vector((0.0, -0.10, 0.30))   # centre of the tummy (on the surface, roughly)
+BUM_C = Vector((0.052, 0.085, 0.215))  # centre of the left cheek
+_body_mats = [i for i, m in enumerate(me.materials) if m.name.startswith("Char_Body")]
+_bodyv = set()
+for p in me.polygons:
+    if p.material_index in _body_mats:
+        _bodyv.update(p.vertices)
+for v in me.vertices:
+    if v.index not in _bodyv:
+        continue
+    c = v.co
+    sx = 1.0 if c.x >= 0 else -1.0
+    front, back = max(0.0, -v.normal.y), max(0.0, v.normal.y)
+    tummy = math.exp(-((c.x / 0.10) ** 2 + ((c.z - BELLY_C.z) / 0.085) ** 2))
+    c.y -= BELLY * tummy * front ** 0.6
+    cheek = math.exp(-(((abs(c.x) - BUM_C.x) / 0.06) ** 2 + ((c.z - BUM_C.z) / 0.06) ** 2))
+    c.y += BUM * cheek * back ** 0.6
+    c.x += sx * BUM * 0.3 * cheek * back
+me.update()
+
 # Low-poly: the game's toon look lights each triangle flat (owner's choice),
 # so keep few, big facets. Normals stay smooth for the outline pass.
 LOW_POLY = 0.08
@@ -104,6 +130,11 @@ def weights(i, co):
         k = smooth01((KNEE.z + 0.04 - co.z) / 0.08)
         f = smooth01((ANKLE + 0.02 - co.z) / 0.03)
         mix({f"thigh.{side}": 1 - k, f"shin.{side}": k * (1 - f), f"foot.{side}": k * f}, leg_f)
+    # Soft tummy and bum: their own jiggle bones, fading out softly all round.
+    tummy = math.exp(-((co.x / 0.10) ** 2 + ((co.z - BELLY_C.z) / 0.085) ** 2))
+    mix({"belly": 1.0}, 0.85 * tummy * smooth01((-co.y - 0.01) / 0.05))
+    cheek = math.exp(-(((abs(co.x) - BUM_C.x) / 0.07) ** 2 + ((co.z - BUM_C.z) / 0.065) ** 2))
+    mix({"bum": 1.0}, 0.85 * cheek * smooth01((co.y - 0.0) / 0.04))
     # Arms: near the curve shoulder -> elbow -> wrist, outside the body; the
     # elbow bend is spread along the arm.
     d1, s1 = seg_dist(co, SHOULDER * m, ELBOW * m)
@@ -140,6 +171,10 @@ def bone(name, head, tail, parent=None, connect=False):
 bone("hips", (0, 0, HIP.z), (0, 0, CHEST_Z))
 bone("chest", (0, 0, CHEST_Z), (0, 0, HEAD_BOTTOM), "hips", True)
 bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
+# Jiggle bones (soft belly and bum), pointing up; the game springs them about
+# and clips may squash them (scaling about the bone's head).
+bone("belly", (0, -0.04, BELLY_C.z), (0, -0.04, BELLY_C.z + 0.08), "hips")
+bone("bum", (0, 0.04, 0.16), (0, 0.04, 0.24), "hips")
 for side, sx in (("L", 1), ("R", -1)):
     m = Vector((sx, 1, 1))
     bone(f"upper_arm.{side}", SHOULDER * m, ELBOW * m, "chest")
@@ -505,7 +540,8 @@ def sit_pose(f, sit, wag):
         "L": (-L_SIT * 0.95 * sit, 0.02 * sit, -25 * sit),
         "R": (-L_SIT * 0.95 * sit, 0.02 * sit, -25 * sit),
     })
-    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.04 * sit})
+    # Sat on his soft bum, it squashes flat and spreads; his tummy squishes too.
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.04 * sit, "bum": 1 - 0.38 * sit, "belly": 1 - 0.12 * sit})
 
 new_action("sit_slide", 12)
 for f in range(13):

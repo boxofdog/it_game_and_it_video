@@ -119,19 +119,28 @@ func _initialize() -> void:
 		await physics_frame
 		trail = maxf(trail, ft.arm_offsets[0].length())
 	check(trail > 0.15, "setting off throws the arms back (%.0f deg)" % rad_to_deg(trail))
-	for i in 70: await physics_frame
+	check(ft._soft.size() == 2, "he has a soft belly and bum (jiggle bones)")
+	var jiggle := 0.0
+	for i in 70:
+		await physics_frame
+		jiggle = maxf(jiggle, ft.soft_offsets[0].length())
+	check(jiggle > 0.004, "his belly jiggles as he runs (%.1f cm)" % (jiggle * 100.0))
 	var heading := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
 	Input.action_release("move_left")
 	var nod := 0.0
 	var back := 0.0
+	var slosh := 0.0
 	for i in 40:
 		await physics_frame
+		slosh = maxf(slosh, ft.soft_offsets[1].length())
 		var tip := ft.head_offset.cross(Vector3.UP).dot(heading)  # + = head thrown forward
 		nod = maxf(nod, tip)
 		back = minf(back, tip)
 	check(nod > 0.1 and back < -0.02, "a hard stop flops the head forward (%.0f deg), then it rocks back (%.0f deg)" % [rad_to_deg(nod), rad_to_deg(back)])
+	check(slosh > 0.008, "and his bum sloshes (%.1f cm)" % (slosh * 100.0))
 	for i in 40: await physics_frame
 	check(ft.head_offset.length() < 0.03 and ft.arm_offsets[0].length() < 0.05, "and settles (%.1f deg)" % rad_to_deg(ft.head_offset.length()))
+	check(ft.soft_offsets[0].length() < 0.004 and ft.soft_offsets[1].length() < 0.004, "belly and bum settle too (%.2f cm)" % (ft.soft_offsets[1].length() * 100.0))
 	Input.action_release("sprint")
 	for i in 20: await physics_frame
 
