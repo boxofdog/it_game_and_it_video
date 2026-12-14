@@ -9,6 +9,9 @@ extends CharacterBody3D
 
 signal drowned
 signal visual_changed(visual: CharacterVisual)
+## A transition happened (start, hard_stop, pivot_left, trip, shake_off, ...;
+## see CharacterVisual.motion_event). Sent after the visual has been told.
+signal motion(event: StringName)
 
 @export_group("Movement")
 @export var walk_speed: float = 2.0
@@ -136,6 +139,7 @@ func teleport(pos: Vector3) -> void:
 func _motion_event(event: StringName) -> void:
 	if visual:
 		visual.motion_event(event)
+	motion.emit(event)
 
 
 ## Water depth at the character's feet (0 when dry).

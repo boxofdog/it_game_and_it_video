@@ -3,7 +3,6 @@
 [ext_resource type="Script" path="res://scripts/pixel_display.gd" id="1_display"]
 [ext_resource type="PackedScene" path="res://scenes/levels/test_level.tscn" id="2_level"]
 [ext_resource type="Script" path="res://scripts/death_screen.gd" id="3_death"]
-[ext_resource type="Script" path="res://scripts/debug/void_head_swapper.gd" id="4_void"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -63,6 +62,3 @@ theme_override_colors/font_color = Color(0.75, 0.82, 0.85, 1)
 theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="VoidHeadSwapper" type="Node" parent="."]
-script = ExtResource("4_void")

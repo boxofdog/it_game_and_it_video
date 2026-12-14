@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/characters/character_motor.gd" id="1_motor"]
 [ext_resource type="Script" path="res://scripts/characters/player_controller.gd" id="2_ctrl"]
 [ext_resource type="PackedScene" path="res://assets/models/character_template/character_template.glb" id="3_vis"]
+[ext_resource type="Script" path="res://scripts/characters/void_head.gd" id="4_void"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_body"]
 radius = 0.35
@@ -21,3 +22,6 @@ shape = SubResource("Shape_body")
 
 [node name="Controller" type="Node" parent="."]
 script = ExtResource("2_ctrl")
+
+[node name="VoidHead" type="Node" parent="."]
+script = ExtResource("4_void")

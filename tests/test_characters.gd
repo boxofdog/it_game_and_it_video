@@ -143,6 +143,8 @@ func _initialize() -> void:
 		player.move_direction = Vector3(1 if k % 2 == 0 else -1, 0, 0)
 		for i in 60: await physics_frame
 	check(not player.shaking, "turning round now and then is fine")
+	var void_head: VoidHead = player.get_node("VoidHead")
+	var flung_before := void_head.puffs_flung
 	var sway := 0.0
 	var shook_at := -1
 	for i in 240:
@@ -169,11 +171,29 @@ func _initialize() -> void:
 	for i in range(1, yaws.size()):
 		if signf(yaws[i]) != signf(yaws[i - 1]) and absf(yaws[i]) > 0.1: swings += 1
 	check(swings >= 4 and top_speed < 0.3, "he stands still shaking his head (%d swings, %.2f m/s)" % [swings, top_speed])
+	check(void_head.puffs_flung - flung_before > 40, "and shakes a cloud of smoke off his head (%d puffs)" % (void_head.puffs_flung - flung_before))
 	for i in 20: await physics_frame
 	check(not player.shaking, "then he's back in your hands")
 	player.move_direction = Vector3.ZERO
 	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
 	for i in 30: await physics_frame
+
+	print("Void head and collar")
+	var body_mesh: MeshInstance3D = player.visual.find_child("Body", true, false)
+	var head_mat := body_mesh.get_surface_override_material(void_head.head_surface) as ShaderMaterial
+	check(head_mat != null and head_mat.shader == VoidHead.HEAD_SHADER and head_mat.next_pass != null, "his head is the void, outline kept")
+	check(void_head.plume != null and void_head.plume.is_visible_in_tree(), "smoke flows off it")
+	check(player.visual.find_child("Collar", true, false) is MeshInstance3D, "he wears his collar")
+	Input.action_press("sprint")
+	Input.action_press("move_left")
+	for i in 60: await physics_frame
+	await process_frame
+	var drag: Vector3 = (void_head.plume.material_override as ShaderMaterial).get_shader_parameter("drag")
+	var run_dir := Vector3(player.velocity.x, 0, player.velocity.z).normalized()
+	check(drag.dot(-run_dir) > 0.15, "the plume streams out behind him at a sprint (%.2f m)" % drag.dot(-run_dir))
+	Input.action_release("move_left")
+	Input.action_release("sprint")
+	for i in 60: await physics_frame
 
 	print("Banking into curves")
 	var banks := {}
