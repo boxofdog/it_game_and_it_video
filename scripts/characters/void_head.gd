@@ -6,13 +6,13 @@ extends Node
 ## made of smoke: strands rooted over the crown, sides and back, each a little
 ## chain of world-space points that floats up, blooms out from the head and is
 ## held back by the air, so it drifts up when he stands, sweeps back as he
-## walks and streams out behind at a sprint. Shaking himself
+## walks and streams out behind at a sprint. The strands themselves are
+## unseen: soft dithered puffs of smoke ride along them. Shaking himself
 ## off whips the strands about and flings smoke off his swinging head;
 ## scratching his head lets a little void off-gas where he scratches, and a
 ## sneeze blasts a puff of it out of his face (see IdleFidgets).
 
 const HEAD_SHADER := preload("res://shaders/void_head.gdshader")
-const SMOKE_SHADER := preload("res://shaders/void_smoke.gdshader")
 const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
 
 ## Smoke hair roots: degrees down from the crown, degrees round from the back
@@ -53,12 +53,16 @@ const SHED_POOL := 240
 @export var sway := 0.5
 ## Strands are this fraction of their length while he stands still, growing
 ## to full length at `full_length_speed` (m/s) and while he shakes.
-@export var rest_length := 0.36
+@export var rest_length := 0.5
 @export var full_length_speed := 4.0
 @export var length_rate := 3.0
-@export var root_width := 0.15
-@export var tip_width := 0.05
-@export var smoke_density := 0.85
+## The smoke itself: soft dithered puffs that bubble out of his head and
+## ride each strand outward, swelling then shrinking and fading as they go.
+@export var wisps_per_strand := 6
+@export var wisp_size := 0.25
+## Strand lengths travelled per second (faster when he shakes or sneezes).
+@export var wisp_flow := 0.8
+@export var wisp_drift := 0.05
 ## How much of his head's own motion (wobbles, nods, shakes, turns) the
 ## strand tips are dragged along by at once; the rest they catch up on, with
 ## momentum, so they lag, overshoot and settle like the rest of him. His
@@ -88,7 +92,7 @@ const SHED_POOL := 240
 ## Smoke puffs flung off by shakes so far (for tests).
 var puffs_flung := 0
 ## The smoke hair mesh, and each strand's points in world space (for tests).
-var hair: MeshInstance3D
+var hair: MultiMeshInstance3D
 var strands: Array[PackedVector3Array] = []
 var _prev: Array[PackedVector3Array] = []  # last frame's points, for momentum
 var _last_body := Vector3.ZERO
@@ -101,8 +105,6 @@ var _roots: Array[Vector3] = []  # in the head attachment's space
 var _wind := Vector3.ZERO
 var _seg: Array[float] = []
 var _length := 1.0  # current fraction of full strand length
-var _mesh: ImmediateMesh
-var _smoke_mat: ShaderMaterial
 var _puffs: MultiMeshInstance3D
 var _puffs_pos: Array[Vector3] = []
 var _puffs_vel: Array[Vector3] = []
@@ -120,6 +122,7 @@ var _to_bone := Basis()  # character frame -> head bone frame
 var fidget_puffs := 0
 var _puff_debt := 0.0
 var _time := 0.0
+var _flow_time := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -191,16 +194,11 @@ func _apply(visual: CharacterVisual) -> void:
 		_roots.append(to_bone * dir)
 		_seg.append(s[2] / (POINTS - 1))
 
-	hair = MeshInstance3D.new()
+	hair = MultiMeshInstance3D.new()
 	hair.name = "SmokeHair"
 	hair.top_level = true
-	_mesh = ImmediateMesh.new()
-	hair.mesh = _mesh
-	_smoke_mat = ShaderMaterial.new()
-	_smoke_mat.shader = SMOKE_SHADER
-	_smoke_mat.set_shader_parameter("smoke", smoke_color)
-	_smoke_mat.set_shader_parameter("density", smoke_density)
-	hair.material_override = _smoke_mat
+	hair.multimesh = _puff_multimesh(STRANDS.size() * wisps_per_strand)
+	hair.custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4))
 	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hair.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(hair)
@@ -210,18 +208,7 @@ func _apply(visual: CharacterVisual) -> void:
 	_puffs = MultiMeshInstance3D.new()
 	_puffs.name = "LooseSmoke"
 	_puffs.top_level = true
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.22, 0.22)
-	var puff_mat := ShaderMaterial.new()
-	puff_mat.shader = PUFF_SHADER
-	quad.material = puff_mat
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = quad
-	mm.instance_count = SHED_POOL
-	mm.visible_instance_count = 0
-	_puffs.multimesh = mm
+	_puffs.multimesh = _puff_multimesh(SHED_POOL)
 	_puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_puffs.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # simulated per frame
 	_puffs.custom_aabb = AABB(Vector3(-1e4, -1e4, -1e4), Vector3(2e4, 2e4, 2e4))
@@ -296,8 +283,7 @@ func _process(delta: float) -> void:
 			_add_puff(xform.origin + at * head_radius * 1.05, (at * 0.9 + Vector3.UP * 0.45) * _rng.randf_range(0.6, 1.2), _rng.randf_range(0.6, 0.9))
 			fidget_puffs += 1
 	_simulate(xform, delta, agitation)
-	_smoke_mat.set_shader_parameter("agitation", agitation)
-	_draw_strands()
+	_draw_wisps(delta, agitation)
 
 	if shaking and _has_last:
 		_puff_debt += shake_puffs_per_second * (0.4 + 0.6 * agitation) * delta
@@ -387,35 +373,45 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 		_prev[k] = prev
 
 
-## Each strand as a ribbon facing the camera, wide at the root, thin at the
-## tip. UV.x runs root to tip; COLOR.r is the strand's seed for the shader.
-func _draw_strands() -> void:
-	_mesh.clear_surfaces()
-	var cam := hair.get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var view := cam.global_basis.z
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+## A pool of camera-facing dithered puffs (0.22 m across before scaling).
+func _puff_multimesh(count: int) -> MultiMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.22, 0.22)
+	var mat := ShaderMaterial.new()
+	mat.shader = PUFF_SHADER
+	quad.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	return mm
+
+
+## The smoke: each strand carries a stream of puffs from root to tip, evenly
+## staggered, drifting a little as they go. They swell over the first third,
+## then shrink and fade out, so the strand itself never shows.
+func _draw_wisps(delta: float, agitation: float) -> void:
+	var mm := hair.multimesh
+	_flow_time += delta * wisp_flow * (1.0 + 1.5 * agitation)
+	var shown := 0
 	for k in strands.size():
 		var pts := strands[k]
-		var seed := Color(fmod(float(k) * 0.618, 1.0), 0, 0)
-		var left := PackedVector3Array()
-		var right := PackedVector3Array()
-		for i in POINTS:
-			var tangent := pts[mini(i + 1, POINTS - 1)] - pts[maxi(i - 1, 0)]
-			var side := tangent.cross(view).normalized()
-			var width := lerpf(root_width, tip_width, float(i) / (POINTS - 1)) * 0.5
-			left.append(pts[i] - side * width)
-			right.append(pts[i] + side * width)
-		for i in POINTS - 1:
-			var u0 := float(i) / (POINTS - 1)
-			var u1 := float(i + 1) / (POINTS - 1)
-			for v in [[left[i], u0, 0.0], [right[i], u0, 1.0], [right[i + 1], u1, 1.0],
-					[left[i], u0, 0.0], [right[i + 1], u1, 1.0], [left[i + 1], u1, 0.0]]:
-				_mesh.surface_set_color(seed)
-				_mesh.surface_set_uv(Vector2(v[1], v[2]))
-				_mesh.surface_add_vertex(v[0])
-	_mesh.surface_end()
+		var seed := fmod(float(k) * 0.618, 1.0)
+		var size_k := wisp_size * lerpf(0.8, 1.15, seed) / 0.22
+		for j in wisps_per_strand:
+			var u := fposmod(_flow_time + (float(j) + seed) / wisps_per_strand, 1.0)
+			var x := u * (POINTS - 1)
+			var i := mini(int(x), POINTS - 2)
+			var ph := float(k) * 7.1 + float(j) * 3.3
+			var drift := Vector3(sin(_time * 1.3 + ph), 0.5 * sin(_time * 1.7 + ph * 2.0), cos(_time * 1.1 + ph * 3.0)) * wisp_drift * u
+			var pos := pts[i].lerp(pts[i + 1], x - i) + drift
+			var grow := lerpf(0.5, 1.0, u / 0.3) if u < 0.3 else lerpf(1.0, 0.15, (u - 0.3) / 0.7)
+			mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * size_k * grow), pos))
+			mm.set_instance_color(shown, Color(smoke_color, 0.9 * (1.0 - u) * smoothstep(0.0, 0.06, u)))
+			shown += 1
+	mm.visible_instance_count = shown
 
 
 func _add_puff(pos: Vector3, vel: Vector3, scale: float) -> void:
