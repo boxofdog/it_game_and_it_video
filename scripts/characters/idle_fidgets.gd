@@ -1,39 +1,36 @@
 class_name IdleFidgets
 extends Node
 ## What the player character gets up to when you leave him alone (owner's
-## list). A child of the CharacterMotor. Every so often he fidgets (scratches
-## his head, sneezes, looks at his hand, wipes his hands, shifts his weight,
-## crouches to stretch his legs); after a while he sits down on his bottom; and
-## after a long wait he gets up, turns to the camera and waves, then waves
-## harder, then waves both arms to get your attention. Moving cuts a fidget
-## short; moving while he's sat down first plays him getting up.
+## list). A child of the CharacterMotor. Every so often he fidgets, slowly,
+## since he's only waiting (scratches his head, sneezes, admires his nails,
+## dusts himself off, twists about like a little kid); after a long wait he
+## turns to the camera and waves, then waves harder, then waves both arms to
+## get your attention. Moving cuts any of it short.
 ##
 ## Moments the void head reacts to go out as the motor's `motion` signal:
 ## &"scratch_start" / &"scratch_end" and &"sneeze".
 
-const FIDGETS := [&"fidget_scratch", &"fidget_sneeze", &"fidget_hand", &"fidget_wipe", &"fidget_sway", &"fidget_crouch"]
+const FIDGETS := [&"fidget_scratch", &"fidget_sneeze", &"fidget_hand", &"fidget_dust", &"fidget_sway"]
 const WAVES := [&"wave", &"wave_big", &"wave_both"]
-## Seconds into a clip at which to send a motion event.
+## Seconds into a clip at which to send a motion event (in step with the rig's
+## clips in tools/blender/rig_character_template.py).
 const EVENTS := {
-	&"fidget_scratch": [[0.4, &"scratch_start"], [1.47, &"scratch_end"]],
-	&"fidget_sneeze": [[0.87, &"sneeze"]],
+	&"fidget_scratch": [[0.75, &"scratch_start"], [3.5, &"scratch_end"]],
+	&"fidget_sneeze": [[1.73, &"sneeze"]],
 }
 
-enum State { STANDING, SITTING_DOWN, SITTING, GETTING_UP, TURNING, WAVING }
+enum State { STANDING, TURNING, WAVING }
 
 ## Seconds standing still before the first fidget, and between fidgets.
 @export var first_fidget := 6.0
 @export var fidget_gap_min := 7.0
 @export var fidget_gap_max := 13.0
-## Seconds of standing still before he sits down, and before he waves.
-@export var sit_after := 45.0
+## Seconds of standing still before he waves at the camera.
 @export var wave_after := 100.0
 ## Pause between the three waves.
 @export var wave_gap := 1.2
 ## How fast he turns to face the camera (radians per second, eased).
 @export var turn_rate := 5.0
-## Standing up when you move is a bit quicker than when he gets up himself.
-@export var hurried_get_up := 1.5
 
 var state := State.STANDING
 var idle_time := 0.0
@@ -46,7 +43,6 @@ var _clip_time := 0.0
 var _sent := 0
 var _wave := 0
 var _wave_wait := 0.0
-var _then_wave := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -65,26 +61,6 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_events(delta)
 	var wants_move := Vector2(_motor.move_direction.x, _motor.move_direction.z).length() > 0.1
-	match state:
-		State.SITTING_DOWN, State.SITTING:
-			if wants_move:
-				_get_up(visual, hurried_get_up, false)
-			elif state == State.SITTING_DOWN and not visual.is_playing_action():
-				_play(visual, &"sit_idle")
-				state = State.SITTING
-			elif state == State.SITTING:
-				idle_time += delta
-				if idle_time >= wave_after:
-					_get_up(visual, 1.0, true)
-			return
-		State.GETTING_UP:
-			if not visual.is_playing_action():
-				_motor.held = false
-				state = State.TURNING if _then_wave and not wants_move else State.STANDING
-				if state == State.STANDING:
-					_reset()
-			return
-
 	var busy := _motor.shaking or _motor.sliding or _motor.frozen or not _motor.is_on_floor() \
 			or Vector2(_motor.velocity.x, _motor.velocity.z).length() > 0.1
 	if wants_move or busy:
@@ -97,10 +73,8 @@ func _physics_process(delta: float) -> void:
 		State.STANDING:
 			if visual.is_playing_action():
 				return
-			if idle_time >= sit_after and visual.play_action(&"sit_down"):
-				_started(&"sit_down")
-				state = State.SITTING_DOWN
-				_motor.held = true  # sat down, he has to get up before going anywhere
+			if idle_time >= wave_after:
+				state = State.TURNING
 			elif idle_time >= _next_fidget:
 				var pick: StringName = FIDGETS[_rng.randi() % FIDGETS.size()]
 				if pick == _last_fidget:
@@ -130,17 +104,6 @@ func _physics_process(delta: float) -> void:
 			_play(visual, WAVES[_wave])
 			_wave += 1
 			_wave_wait = wave_gap
-
-
-func _get_up(visual: CharacterVisual, speed: float, then_wave: bool) -> void:
-	_then_wave = then_wave
-	_motor.held = true
-	if visual.play_action(&"sit_up", speed):
-		_started(&"sit_up")
-		state = State.GETTING_UP
-	else:
-		_motor.held = false
-		_reset()
 
 
 func _play(visual: CharacterVisual, clip: StringName) -> void:
@@ -183,6 +146,3 @@ func _reset() -> void:
 	idle_time = 0.0
 	state = State.STANDING
 	_next_fidget = first_fidget
-	_then_wave = false
-	if _motor:
-		_motor.held = false

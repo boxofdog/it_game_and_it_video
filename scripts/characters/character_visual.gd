@@ -50,7 +50,7 @@ func motion_event(_event: StringName) -> void:
 
 
 ## Play a one-off action (e.g. "pray", "talk", an idle fidget), or a looped
-## one (e.g. "sit_idle") until stopped, at `speed` x its natural rate.
+## one until stopped, at `speed` x its natural rate.
 ## Returns false if unsupported.
 func play_action(_action: StringName, _speed := 1.0) -> bool:
 	return false

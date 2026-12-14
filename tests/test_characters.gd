@@ -211,7 +211,6 @@ func _initialize() -> void:
 	fid.first_fidget = 0.5
 	fid.fidget_gap_min = 0.5
 	fid.fidget_gap_max = 0.6
-	fid.sit_after = 1000.0
 	fid.wave_after = 2000.0
 	fid._reset()
 	var fidgeted := &""
@@ -233,29 +232,14 @@ func _initialize() -> void:
 	for clip in [&"fidget_sneeze", &"fidget_scratch"]:
 		var before := void_head.fidget_puffs
 		fid._play(own, clip)
-		for i in 110: await physics_frame
+		for i in 150: await physics_frame
 		check(void_head.fidget_puffs - before > 10, "%s lets off void (%d puffs)" % [clip, void_head.fidget_puffs - before])
 		for i in 30: await physics_frame
-	fid.sit_after = 0.5
-	fid._reset()
-	for i in 90: await physics_frame
-	check(fid.state == IdleFidgets.State.SITTING and own.current == &"sit_idle", "after a while he sits down (%s)" % own.current)
-	player.move_direction = Vector3(1, 0, 0)
-	var held_speed := 0.0
-	for i in 20:
-		await physics_frame
-		held_speed = maxf(held_speed, Vector2(player.velocity.x, player.velocity.z).length())
-	check(own.current == &"sit_up" and held_speed < 0.2, "moving makes him get up first, staying put (%.2f m/s)" % held_speed)
-	for i in 50: await physics_frame
-	check(Vector2(player.velocity.x, player.velocity.z).length() > 1.0 and not player.held, "then he walks off")
-	player.move_direction = Vector3.ZERO
-	for i in 60: await physics_frame
-	fid.sit_after = 0.3
 	fid.wave_after = 1.5
 	fid._reset()
 	var waves: Array[StringName] = []
 	var facing_err := 180.0
-	for i in 900:
+	for i in 1500:
 		await physics_frame
 		if own.current in IdleFidgets.WAVES and (waves.is_empty() or waves[-1] != own.current):
 			waves.append(own.current)
@@ -263,14 +247,13 @@ func _initialize() -> void:
 			facing_err = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-cam_back.x, -cam_back.z))))
 		if waves.size() == 3:
 			break
-	check(waves == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "after a long wait he gets up, faces you and waves, harder, then both arms (%s, %.0f deg off)" % [waves, facing_err])
+	check(waves == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "after a long wait he faces you and waves, harder, then both arms (%s, %.0f deg off)" % [waves, facing_err])
 	player.move_direction = Vector3(1, 0, 0)
 	for i in 10: await physics_frame
 	player.move_direction = Vector3.ZERO
 	fid.first_fidget = 6.0
 	fid.fidget_gap_min = 7.0
 	fid.fidget_gap_max = 13.0
-	fid.sit_after = 45.0
 	fid.wave_after = 100.0
 	fid._reset()
 	fctrl.process_mode = Node.PROCESS_MODE_INHERIT
