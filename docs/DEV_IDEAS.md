@@ -17,6 +17,9 @@ Suggestions:
 - **Cliff edge teeter:** windmilling arms when stopped at a drop.
 - **Idle fidgets:** looking around, scratching his head; sitting down after a long idle.
 
+## Trials in game
+- **Void head** (owner request): keys 0-7 swap looks, Z zooms ([void_head_swapper.gd](../scripts/debug/void_head_swapper.gd)). Remove the node from main.tscn once a look is picked.
+
 ## Open design questions
 
 - What does a "day" look like? Real-time clock like *AC*, or in-game days like *Stardew*? *(undecided)*
