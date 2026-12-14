@@ -985,7 +985,7 @@ def env(f, a, b, c, d):
 
 REST = dict(pelvis_x=0.0, pelvis_y=0.0, pelvis_z=0.0, drop=0.0, shift_x=0.0, shift_y=0.0,
             chest_x=0.0, chest_y=0.0, chest_z=0.0, head_x=0.0, head_y=0.0, head_z=0.0, stretch=1.0,
-            sit=0.0, feet_in=1.0, hop=0.0)
+            sit=0.0, feet_in=1.0, hop=0.0, jiggle=0.0)
 ARM_REST = dict(fwd=0.0, out=-2.0, swing=0.0, bend=6.0, fold=0.0, up=0.0, hand=0.0, twist=0.0)
 
 def fidget_pose(f, p, arms):
@@ -1008,7 +1008,8 @@ def fidget_pose(f, p, arms):
     out = -L_SIT * 0.95 * sit * (1 - (p["feet_in"] if sit < 1 else 0.0)) if sit > 0 else 0.0
     legs(rots, pelvis, shift, {"L": (out, p["hop"] + 0.02 * sit, -25 * sit),
                                "R": (out, p["hop"] + 0.02 * sit, -25 * sit)})
-    pose(f, rots, {"hips": tuple(shift)}, {"chest": p["stretch"]})
+    # jiggle: + squashes his belly and bum down (landing), - lifts them
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": p["stretch"], "belly": 1 - p["jiggle"], "bum": 1 - 0.8 * p["jiggle"]})
 
 def fidget(name, frames, body, arms, slow=1.0):
     """`body` and each `arms[side]` map a parameter to a value or to keys
@@ -1112,8 +1113,8 @@ fidget("fidget_sway", 184,
 
 # Waving at the camera after a long wait (the game turns him to face it): he
 # looks up and waves his whole arm, straight, side to side from the shoulder;
-# then waves it harder, bouncing on his toes; then both arms in big slow
-# sweeps, like flagging down a plane.
+# then waves it harder, bouncing on his toes; then both arms, hopping about,
+# like flagging down a plane.
 def waving(f, a, b, period):
     return math.sin(math.tau * (f - a) / period) * env(f, a, a + 8, b - 8, b)
 fidget("wave", 120,
@@ -1134,15 +1135,47 @@ fidget("wave_big", 126,
               "extra": lambda f: {"out": 30 * waving(f, 10, 114, 26), "hand": 16 * waving(f, 10, 114, 26)}},
         "L": {"out": [(0, -2), (10, 16), (114, 16), (126, -2)],
               "extra": lambda f: {"out": 8 * waving(f, 10, 114, 26), "fwd": 6 * waving(f, 10, 114, 13)}}})
-plane = lambda f: math.sin(math.tau * (f - 12) / 44) * env(f, 12, 22, 148, 160)
+# Both arms (owner: as wiggly and jiggly as the rest of him): an excited
+# "OVER HERE!" flag-down. Both arms wipe side to side together overhead, the
+# forearms whipping round a beat behind and the fists flopping after them; he
+# hops at each end of the swing and squashes landing (belly and bum too),
+# leaning into each swing with his hips swaying the other way and his head
+# tilting after it, late. It builds to frantic, with one big excited jump,
+# then his arms drop and he wobbles to a stop.
+FLAG_BEAT = 22  # frames per side-to-side wave
+def flag(f, lag=0.0):
+    return math.sin(math.tau * (f - 14 - lag) / FLAG_BEAT)
+def flag_k(f):  # how into it he is: waving, frantic, then winding down
+    return env(f, 12, 22, 148, 160) * (0.65 + 0.35 * env(f, 30, 70, 110, 140))
+def flag_body(f):
+    k = flag_k(f)
+    up = abs(flag(f, 3)) ** 1.5  # off his toes at each end of the swing
+    land = (1 - abs(flag(f, 5))) ** 4  # just after touching down
+    jump = env(f, 84, 92, 92, 100)  # the big one
+    jump_land = env(f, 99, 101, 101, 110)
+    settle = math.sin(math.tau * (f - 152) / 12) * env(f, 150, 154, 160, 172)
+    return {"hop": 0.022 * k * up + 0.07 * jump,
+            "stretch": 0.05 * k * up - 0.06 * k * land + 0.08 * jump - 0.12 * jump_land,
+            "jiggle": 0.12 * k * land + 0.2 * jump_land - 0.06 * jump,
+            "chest_y": 11 * k * flag(f, 2), "pelvis_y": -4 * k * flag(f), "shift_x": -0.01 * k * flag(f, 1),
+            "chest_z": 6 * k * flag(f, 5), "chest_x": -5 * k * up - 6 * jump,
+            "head_y": 13 * k * flag(f, 7) + 6 * settle, "head_z": 7 * k * flag(f, 9),
+            "head_x": 6 * k * land - 8 * jump + 4 * settle}
+def flag_arm(sx):
+    def extra(f):
+        k = flag_k(f)
+        jump = env(f, 84, 92, 92, 100)
+        return {"out": sx * 34 * k * flag(f) + 14 * jump,  # both arms tip the same way: a wipe
+                "up": 20 * k + sx * 30 * k * flag(f, 4),       # the forearm whips round after it
+                "hand": sx * 30 * k * flag(f, 7),              # and the fist flops after that
+                "swing": 10 * k * abs(flag(f, 2))}
+    return extra
 fidget("wave_both", 172,
-       {"head_x": [(0, -8), (12, -20), (160, -20), (172, 0)],
-        "extra": lambda f: {"hop": 0.025 * max(0.0, plane(f)) ** 2, "stretch": 0.04 * plane(f),
-                            "chest_x": -4 * max(0.0, plane(f)), "head_x": -4 * max(0.0, plane(f)),
-                            "chest_z": 4 * math.sin(math.tau * (f - 12) / 88) * env(f, 12, 22, 148, 160)}},
-       {side: {"out": [(0, -2), (12, 92), (160, 92), (172, -2)], "swing": [(0, 0), (12, 18), (160, 18), (172, 0)],
-               "bend": [(0, 6), (12, 3), (160, 3), (172, 6)],
-               "extra": lambda f: {"out": 46 * plane(f), "hand": 14 * plane(f)}}
+       {"head_x": [(0, -8), (12, -22), (160, -22), (172, 0)], "extra": flag_body},
+       {side: {"out": [(0, -2), (12, 112), (160, 112), (166, 20), (172, -2)],
+               "swing": [(0, 0), (12, 14), (160, 14), (172, 0)],
+               "bend": [(0, 6), (12, 4), (160, 4), (166, 20), (172, 6)],
+               "extra": flag_arm(1 if side == "L" else -1)}
         for side in ("L", "R")})
 
 rig.animation_data.action = None
