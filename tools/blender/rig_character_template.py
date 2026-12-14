@@ -377,13 +377,15 @@ for f in range(9):
     brake_pose(f, 1.0, 0.0, shake=1.5 * math.sin(f / 8 * math.tau * 2))
 
 # Stop: the skid, then rocking upright and settling, head lagging behind.
-STOP_FRAMES = 24
+# Kept gentler than the skid: a brief brace and a small rock, not a full sit-back.
+STOP_FRAMES = 20
+STOP_STRENGTH = 0.55
 new_action("stop", STOP_FRAMES)
 for f in range(STOP_FRAMES + 1):
-    brace = 1 - smooth01((f - 3) / 8)
-    t = max(0.0, f - 7)
-    wob = math.sin(t / 13 * math.tau) * math.exp(-t / 7) if f < STOP_FRAMES else 0.0
-    brake_pose(f, brace, wob)
+    brace = 1 - smooth01((f - 2) / 7)
+    t = max(0.0, f - 6)
+    wob = math.sin(t / 12 * math.tau) * math.exp(-t / 5) if f < STOP_FRAMES else 0.0
+    brake_pose(f, STOP_STRENGTH * brace, STOP_STRENGTH * wob)
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)

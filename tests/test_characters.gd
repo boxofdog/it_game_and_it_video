@@ -50,19 +50,29 @@ func _initialize() -> void:
 	var dips := [false, false]  # squashed, then stretched
 	Input.action_press("sprint")
 	Input.action_press("move_left")
+	var early_speed := 0.0
 	for i in 40:
 		await physics_frame
+		if i == 19: early_speed = player.velocity.length()
 		dips[0] = dips[0] or own.scale.y < 0.985
-		dips[1] = dips[1] or (dips[0] and own.scale.y > 1.015)
+		dips[1] = dips[1] or (dips[0] and own.scale.y > 1.008)
 	check(dips[0] and dips[1], "setting off dips, then stretches")
+	check(early_speed > player.walk_speed and early_speed < player.sprint_speed * 0.8, "a sprint builds up rather than snapping to speed (%.1f m/s after 1/3 s)" % early_speed)
 	Input.action_release("move_left")
 	await physics_frame
 	await physics_frame
-	check(own.transition == &"stop" and own.current == &"stop", "letting go of a sprint plays the hard stop")
+	check(own.transition == &"", "letting go of a short sprint just eases to a halt")
+	for i in 30: await physics_frame
+	Input.action_press("move_left")
+	for i in 100: await physics_frame
+	Input.action_release("move_left")
+	await physics_frame
+	await physics_frame
+	check(own.transition == &"stop" and own.current == &"stop", "letting go of a long sprint plays the hard stop")
 	for i in 60: await physics_frame
 	check(own.current == &"idle" and absf(own.scale.y - 1.0) < 0.01, "the hard stop settles to idle, back to shape (%.3f)" % own.scale.y)
 	Input.action_press("move_left")
-	for i in 40: await physics_frame
+	for i in 60: await physics_frame
 	var yaw_before := player.facing_yaw
 	Input.action_release("move_left")
 	Input.action_press("move_right")

@@ -16,6 +16,10 @@ signal visual_changed(visual: CharacterVisual)
 @export var acceleration: float = 14.0
 @export var air_control: float = 0.4
 @export var turn_speed: float = 14.0
+## How quickly a sprint builds up past walking pace (m/s per second).
+@export var sprint_ramp: float = 4.0
+## Letting go after sprinting flat out this long (seconds) is a hard stop.
+@export var hard_stop_after: float = 0.6
 ## Reversing faster than this (m/s) skids to a halt before turning around.
 @export var skid_speed: float = 3.0
 ## How hard a skid brakes (like acceleration; lower slides further).
@@ -45,6 +49,7 @@ var visual: CharacterVisual
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _grid: WorldGrid
 var _was_steering := false
+var _full_sprint_time := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
 
@@ -127,7 +132,7 @@ func _physics_process(delta: float) -> void:
 	if steering and not _was_steering:
 		_motion_event(&"start_sprint" if sprinting else &"start")
 	elif _was_steering and not steering:
-		_motion_event(&"stop")
+		_motion_event(&"hard_stop" if _full_sprint_time >= hard_stop_after else &"stop")
 	_was_steering = steering
 	if not skidding and steering and ground.length() > skid_speed \
 			and Vector2(direction.x, direction.z).normalized().dot(ground.normalized()) < -0.5:
@@ -141,8 +146,20 @@ func _physics_process(delta: float) -> void:
 	if skidding:
 		target = Vector3.ZERO  # brake to a halt first, still facing the old way
 	var weight := clampf((rate if is_on_floor() else rate * air_control) * delta, 0.0, 1.0)
+	var was_speed := ground.length()
 	velocity.x = lerpf(velocity.x, target.x, weight)
 	velocity.z = lerpf(velocity.z, target.z, weight)
+	# Past walking pace a sprint builds up gradually instead of snapping to speed.
+	var now := Vector2(velocity.x, velocity.z)
+	var cap := maxf(walk_speed, was_speed + sprint_ramp * delta)
+	if now.length() > cap:
+		now = now.limit_length(cap)
+		velocity.x = now.x
+		velocity.z = now.y
+	if sprinting and steering and now.length() > sprint_speed * 0.9:
+		_full_sprint_time += delta
+	else:
+		_full_sprint_time = 0.0
 
 	if steering and not skidding:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))

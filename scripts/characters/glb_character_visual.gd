@@ -38,12 +38,12 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 @export var walk_anim_speed: float = 4.0
 @export var run_anim_speed: float = 7.0
 ## Lean forward when speeding up and back when stopping (degrees at most).
-@export var max_accel_lean: float = 7.0
+@export var max_accel_lean: float = 5.0
 @export var accel_lean_per_ms2: float = 0.35
 @export_group("Squash and stretch")
 ## Height change per m/s² of acceleration (+ stretches, braking squashes).
 @export var stretch_per_ms2: float = 0.0012
-@export var max_stretch: float = 0.06
+@export var max_stretch: float = 0.045
 ## Spring for lean and squash: wobble frequency (Hz) and damping (1 = none).
 @export var spring_hz: float = 2.5
 @export_range(0.1, 1.0) var spring_damping: float = 0.45
@@ -53,8 +53,6 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid"]
 ## Stretch when pushing off out of a turnaround (per second).
 @export var pivot_push: float = 0.7
 @export_group("")
-## Letting go above this speed (m/s) is a hard stop: plays `stop`.
-@export var hard_stop_speed: float = 2.5
 
 var animation_player: AnimationPlayer
 ## Maps our names (idle, walk, run, or any action) to the clip's real name.
@@ -241,9 +239,13 @@ func motion_event(event: StringName) -> void:
 			_stretch_vel -= sprint_start_dip if event == &"start_sprint" else start_dip
 			if transition == &"stop":
 				_end_transition()
+		&"hard_stop":
+			# After a proper sprint (the motor decides) he skids and settles.
+			if not _play_transition(&"stop", 0.12) and transition == &"skid":
+				_end_transition()
 		&"stop":
-			# A hard stop from a run skids and settles; slower ones just ease.
-			if not (_last_speed > hard_stop_speed and _play_transition(&"stop", 0.1)) and transition == &"skid":
+			# Anything gentler just eases to a halt.
+			if transition == &"skid":
 				_end_transition()
 		&"skid":
 			_play_transition(&"skid", 0.08)
