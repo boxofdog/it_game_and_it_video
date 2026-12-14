@@ -15,6 +15,7 @@ extends CharacterVisual
 ## - Attachment points: empties named attach_head etc. parented to bones, or
 ##   else they are made from bones named head (neck end) / hand.L / hand.R /
 ##   chest. Without an attach_head empty, hats go on top of the mesh.
+## - Optional `shake_off` (stopping to shake himself out, ending at rest).
 ## - Optional `clamber` (looped, climbing stairs on all fours), `sit_slide`
 ##   (looped, sliding on his bottom after tripping) and `get_up`.
 ## - Optional transition clips: `stop` (a hard stop from a run, ending at rest),
@@ -92,6 +93,10 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide"]
 ## How much the chest's own motion in looping cycles (walk, run, idle, clamber)
 ## drives it; transitions use all of theirs. The get-up has it baked in.
 @export_range(0.0, 1.0) var cycle_follow: float = 0.3
+## Reversing direction jolts the head and arms the way he was going: this hard
+## (rad/s), growing by `jostle_growth` for each recent reversal.
+@export var jostle_kick: float = 3.0
+@export var jostle_growth: float = 0.35
 @export_group("Banking")
 ## Degrees of lean per m/s² of sideways (turning) acceleration.
 @export var bank_per_ms2: float = 1.2
@@ -129,6 +134,7 @@ var _step_target := 0.0
 var _model: Node3D
 var _on_stairs := false
 var _follow: FollowThrough
+var _jostles := 0.0
 
 
 ## Wrap an instantiated .glb scene.
@@ -261,6 +267,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
 	_scramble = maxf(_scramble - delta, 0.0)
+	_jostles = maxf(_jostles - 1.2 * delta, 0.0)
 	if animation_player == null or _action_playing or transition != &"":
 		return  # a transition clip is in charge until it ends or is cut short
 	var want: StringName = &"idle"
@@ -384,6 +391,15 @@ func motion_event(event: StringName) -> void:
 			_stretch_vel += 0.8
 			if not _play_transition(&"get_up", 0.08) and transition != &"":
 				_end_transition()
+		&"jostle":
+			# Thrown the way he was going (his facing hasn't come round yet).
+			if _follow:
+				_follow.kick(-global_basis.z, jostle_kick * (1.0 + jostle_growth * _jostles))
+			_jostles += 1.0
+		&"shake_off":
+			_jostles = 0.0
+			if not _play_transition(&"shake_off", 0.1) and transition != &"":
+				_end_transition()
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time
@@ -408,7 +424,7 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
-	if transition in [&"stop", &"get_up"]:
+	if transition in [&"stop", &"get_up", &"shake_off"]:
 		_end_transition()
 
 

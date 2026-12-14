@@ -135,6 +135,46 @@ func _initialize() -> void:
 	Input.action_release("sprint")
 	for i in 20: await physics_frame
 
+	print("Spamming left and right: sways, then shakes it off")
+	var ctrl: Node = player.get_node("Controller")
+	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	# A couple of relaxed reversals, a second apart, are just turning round.
+	for k in 3:
+		player.move_direction = Vector3(1 if k % 2 == 0 else -1, 0, 0)
+		for i in 60: await physics_frame
+	check(not player.shaking, "turning round now and then is fine")
+	var sway := 0.0
+	var shook_at := -1
+	for i in 240:
+		if i % 8 == 0:
+			player.move_direction = Vector3(1 if (i / 8) % 2 == 0 else -1, 0, 0)
+		await physics_frame
+		if not player.shaking:
+			sway = maxf(sway, ft.head_offset.length())
+		elif shook_at < 0:
+			shook_at = i
+			break
+	check(sway > 0.15, "frantic back-and-forth sways his head (%.0f deg)" % rad_to_deg(sway))
+	check(shook_at > 0 and own.current == &"shake_off", "too much and he stops to shake it off (after %.1f s)" % (shook_at / 60.0))
+	var head_bone: int = ft._head
+	var head_skel: Skeleton3D = ft.get_skeleton()
+	var yaws: Array[float] = []
+	var top_speed := 0.0
+	for i in 70:
+		await physics_frame
+		await process_frame
+		yaws.append(head_skel.get_bone_pose_rotation(head_bone).get_euler().y)
+		if i > 12 and player.shaking: top_speed = maxf(top_speed, Vector2(player.velocity.x, player.velocity.z).length())
+	var swings := 0
+	for i in range(1, yaws.size()):
+		if signf(yaws[i]) != signf(yaws[i - 1]) and absf(yaws[i]) > 0.1: swings += 1
+	check(swings >= 4 and top_speed < 0.3, "he stands still shaking his head (%d swings, %.2f m/s)" % [swings, top_speed])
+	for i in 20: await physics_frame
+	check(not player.shaking, "then he's back in your hands")
+	player.move_direction = Vector3.ZERO
+	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
+	for i in 30: await physics_frame
+
 	print("Banking into curves")
 	var banks := {}
 	for gait in [["walk", false], ["sprint", true]]:

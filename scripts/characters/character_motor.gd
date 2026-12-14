@@ -37,6 +37,13 @@ signal visual_changed(visual: CharacterVisual)
 @export var trip_speed: float = 4.2
 @export var trip_after: float = 0.12
 @export var slide_past: float = 0.12
+## Spamming direction changes: each reversal jostles him (his head and arms
+## sway), and too many too fast (an internal tally that each reversal adds 1 to
+## and that drains at `jostle_recovery` a second) make him stop and shake it
+## off for `shake_time` seconds.
+@export var shake_after: float = 6.0
+@export var jostle_recovery: float = 1.2
+@export var shake_time: float = 1.2
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
 
@@ -72,6 +79,12 @@ var _pivot_left := 0.0
 var sliding := false
 var _too_fast := 0.0
 var _slide_flat := 0.0
+## Stopped, shaking off a spell of frantic back-and-forth.
+var shaking := false
+## Hidden tally of recent direction reversals (drains over time).
+var jostled := 0.0
+var _shake_left := 0.0
+var _last_steer := Vector3.ZERO
 var _pivot_sign := 1.0
 
 @onready var _visual_slot: Node3D = $Visual
@@ -159,6 +172,9 @@ func _physics_process(delta: float) -> void:
 		speed *= stairs_climb_speed
 	var target := direction * speed
 	var ground := Vector2(velocity.x, velocity.z)
+	if _update_shake(direction, steering, delta):
+		_finish_move(on_stairs, delta)
+		return
 	if _update_slide(ground, delta):
 		_finish_move(on_stairs, delta)
 		return
@@ -228,6 +244,39 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 		visual.set_facing(facing_yaw)
 		visual.update_ground(incline, on_stairs, _grid.get_step_offset(global_position) if _grid else 0.0, delta)
 		visual.update_locomotion(Vector2(velocity.x, velocity.z).length(), walk_speed, sprint_speed, delta)
+
+
+## Reversals jostle him; too many too fast and he stops to shake it off.
+## Returns true while shaking (steering is ignored and he brakes to a halt).
+func _update_shake(direction: Vector3, steering: bool, delta: float) -> bool:
+	if not shaking:
+		jostled = maxf(jostled - jostle_recovery * delta, 0.0)
+		if not steering or frozen or sliding:
+			return false
+		var d := direction.normalized()
+		if _last_steer != Vector3.ZERO and d.dot(_last_steer) < -0.5:
+			jostled += 1.0
+			_motion_event(&"jostle")
+			if jostled >= shake_after:
+				shaking = true
+				skidding = false
+				pivoting = false
+				_shake_left = shake_time
+				_motion_event(&"shake_off")
+		_last_steer = d
+		if not shaking:
+			return false
+	var weight := clampf(acceleration * delta, 0.0, 1.0)
+	velocity.x = lerpf(velocity.x, 0.0, weight)
+	velocity.z = lerpf(velocity.z, 0.0, weight)
+	_shake_left -= delta
+	if _shake_left <= 0.0:
+		shaking = false
+		jostled = 0.0
+		_last_steer = Vector3.ZERO
+		_was_steering = false  # moving again counts as a fresh start
+		return false
+	return true
 
 
 ## Tripping and sliding on his bottom after going downhill too fast. Returns

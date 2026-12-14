@@ -529,6 +529,32 @@ for f in range(GETUP_FRAMES + 1):
     arm_lag = max(-60.0, min(60.0, arm - pitch))
     getup_pose(f, low, lean, feet_in, stride, head_lag, arm_lag, max(0.85, min(1.15, squash)))
 
+# Shake off: too much frantic back-and-forth. He scrunches up, shakes his head
+# side to side like a dog shaking off water (body twisting against it, a
+# shiver running through him, arms flapping), then relaxes with a stretch.
+SHAKE_FRAMES = 36
+new_action("shake_off", SHAKE_FRAMES)
+for f in range(SHAKE_FRAMES + 1):
+    hunch = smooth01(f / 4) * (1 - smooth01((f - 25) / 6))
+    env = smooth01((f - 3) / 3) * (1 - smooth01((f - 20) / 8))
+    osc = math.sin(math.tau * f / 5)            # ~6 shakes a second
+    shiver = math.sin(math.tau * f / 2.5) * env  # faster, smaller, all over
+    relief = math.sin(math.pi * min(1.0, max(0.0, (f - 26) / 10)))
+    pelvis = Quaternion(Z, math.radians(5 * env * osc)) @ Quaternion(Y, math.radians(2.5 * shiver)) @ Quaternion(X, math.radians(6 * hunch))
+    shift = Vector((0, 0, -0.02 * hunch))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, 6 * hunch - 3 * relief), (Z, -12 * env * osc), (Y, -2.5 * shiver)],
+        "head": [(X, 8 * hunch - 6 * relief), (Z, 38 * env * osc), (Y, 8 * env * math.sin(math.tau * f / 5 - 0.6))],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        flap = 0.5 + 0.5 * math.sin(math.tau * f / 5 + (0.0 if sx > 0 else 1.2))
+        rots[f"upper_arm.{side}"] = [(X, -8 * hunch + 6 * env * osc), (Y, -sx * (6 + 30 * env * flap + 10 * relief))]
+        rots[f"forearm.{side}"] = [(X, -(12 + 18 * env * flap))]
+        rots[f"hand.{side}"] = [(X, -12 * env * flap)]
+    legs(rots, pelvis, shift, {"L": (0.0, 0.0, 0.0), "R": (0.0, 0.0, 0.0)})
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.07 * hunch + 0.05 * relief + 0.015 * shiver})
+
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)
 for f in range(0, 91, 3):

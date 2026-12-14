@@ -60,6 +60,15 @@ static func _key(bone: String) -> String:
 	return out
 
 
+## Fling the head and arms toward world direction `toward` (a jolt; they then
+## swing back and wobble). `strength` is in radians per second.
+func kick(toward: Vector3, strength: float) -> void:
+	var d := Vector3(toward.x, 0, toward.z).normalized()
+	_head_vel += Vector3.UP.cross(d) * strength
+	for k in _arm_vels.size():
+		_arm_vels[k] += Vector3.DOWN.cross(d) * strength * 1.5
+
+
 ## Forget all motion (after a teleport, say).
 func reset() -> void:
 	_primed = false
