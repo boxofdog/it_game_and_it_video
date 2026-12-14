@@ -469,12 +469,29 @@ new_action("sit_slide", 12)
 for f in range(13):
     sit_pose(f, 1.0, math.sin(f / 12 * math.tau))
 
-# Get up: popped straight back up onto his feet mid-slide, without stopping.
+# Get up: the way you'd stand up from sitting while still moving. He pulls his
+# feet in under himself, leans forward over them, and stands up into his stride.
+def getup_pose(f, low, lean, feet_in, stride):
+    pelvis = Quaternion(X, math.radians(lean))
+    shift = Vector((0, 0.02 * low, -(HIP.z - 0.05) * low))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, 8 * low)],
+        "head": [(X, -10 * low)],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        rots[f"upper_arm.{side}"] = [(X, -40 * low + sx * 20 * stride), (Y, -sx * (8 + 20 * low))]
+        rots[f"forearm.{side}"] = [(X, -(18 + 15 * low))]
+    out = -L_SIT * 0.95 * (1 - feet_in)
+    legs(rots, pelvis, shift, {"L": (out - 0.04 * stride, 0.0, 0.0), "R": (out + 0.04 * stride, 0.02 * stride, 8 * stride)})
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * low})
+
 GETUP_FRAMES = 9
 new_action("get_up", GETUP_FRAMES)
-for f in range(GETUP_FRAMES + 1):
-    t = f / GETUP_FRAMES
-    sit_pose(f, 1 - smooth01(t / 0.8), 0.0) if t < 1 else sit_pose(f, 0.0, 0.0)
+sit_pose(0, 1.0, 0.0)
+getup_pose(3, 0.8, 24, 1.0, 0.0)   # feet tucked under, leaning over them
+getup_pose(6, 0.25, 14, 1.0, 0.6)  # rising, first stride
+getup_pose(GETUP_FRAMES, 0.0, 7, 1.0, 1.0)  # up, in the run's lean
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)
