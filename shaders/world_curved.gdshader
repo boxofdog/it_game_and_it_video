@@ -71,7 +71,10 @@ void fragment() {
 	EMISSION = emission * emission_energy;
 	// Low-poly toon look: each triangle lit flat...
 	vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	facet = dot(facet, VIEW) < 0.0 ? -facet : facet;
+	// Orthographic rays are parallel. A vector to the camera position
+	// flips grazing facets at the horizon into the darkest toon band.
+	vec3 toward_eye = PROJECTION_MATRIX[3][3] == 1.0 ? vec3(0.0, 0.0, 1.0) : VIEW;
+	facet = dot(facet, toward_eye) < 0.0 ? -facet : facet;
 	// ...as if the world were flat: undo the bend's tilt (view space).
 	NORMAL = rotate_about(facet, normalize(mat3(VIEW_MATRIX) * bend_axis), bend);
 }

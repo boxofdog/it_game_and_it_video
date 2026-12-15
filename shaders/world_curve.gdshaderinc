@@ -37,7 +37,15 @@ vec3 curve_point(vec3 p, out float theta, out vec3 right) {
 	vec3 lateral = rel - fwd * s - up * h;
 	theta = s / curve_radius;         // how far round the globe we are
 	float r = curve_radius + h;
-	return curve_origin + lateral + fwd * (sin(theta) * r) + up * (cos(theta) * r - curve_radius);
+	vec3 radial = fwd * sin(theta) + up * cos(theta);
+	// A flat tile can straddle the crest without any vertex touching it.
+	// Raise vertices within half a 1 m tile diagonal to the exact silhouette,
+	// tapering back to the circle over the next half diagonal. Keep depth.
+	vec3 screen_up = cross(camera_back, right);
+	float gap = max(0.0, 1.0 - dot(radial, screen_up));
+	float distance_sq = 2.0 * curve_radius * curve_radius * gap;
+	float lift = r * gap * (1.0 - smoothstep(0.5, 2.0, distance_sq));
+	return curve_origin + lateral + radial * r - up * curve_radius + screen_up * lift;
 }
 
 bool is_main_view(vec3 camera_position_world) {
