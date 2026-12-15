@@ -763,7 +763,7 @@ func _initialize() -> void:
 	var blob := player.blob
 	check(blob != null and blob.visible, "he has a visible contact shadow")
 	for i in 5: await physics_frame
-	var under := blob.global_position - player.global_position
+	var under: Vector3 = blob.material_override.get_shader_parameter("centre") - player.global_position
 	check(Vector2(under.x, under.z).length() < 0.05 and absf(under.y) < 0.1, "it lies right under his feet (%s)" % under)
 	var casting := own.find_children("*", "GeometryInstance3D", true, false).filter(
 		func(g): return g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)

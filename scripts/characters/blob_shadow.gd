@@ -6,15 +6,18 @@ extends MeshInstance3D
 ## behind him or fell a metre off as a thin streak (his big head on peg legs),
 ## and didn't read as his. The world keeps its real shadows.
 ##
-## It lies on whatever is under him (a ray straight down: slopes, stair
-## treads, a lakebed), and shrinks and fades as he rises off it.
+## It's projected straight down onto whatever is drawn under him, so it drapes
+## over stair edges and risers, slopes and the water like a real shadow, and
+## shrinks and fades as he rises off it.
 
 ## Radius on the ground (m).
 @export var radius := 0.32
 ## How high above the ground it still shows, shrinking and fading on the way.
 @export var fade_height := 1.2
-## Lifted off the ground this far, so the ground doesn't cover it.
-@export var lift := 0.015
+## The column of shade: from this far above the ground under him...
+@export var rise := 0.06
+## ...to this far below it (a few stair treads).
+@export var drop := 0.9
 ## How far down to look for ground.
 @export var reach := 3.0
 
@@ -25,12 +28,10 @@ var _grid: WorldGrid
 
 
 func _ready() -> void:
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	quad.orientation = PlaneMesh.FACE_Y
-	quad.subdivide_width = 3  # a few vertices, so it bends with the globe
-	quad.subdivide_depth = 3
-	mesh = quad
+	var box := BoxMesh.new()  # drawn from the inside: the column it shades
+	box.subdivide_width = 2  # a few vertices, so it bends with the globe
+	box.subdivide_depth = 2
+	mesh = box
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
 	_mat.render_priority = 10  # after other see-through things (water), or they cover it
@@ -47,14 +48,12 @@ func _physics_process(_delta: float) -> void:
 		visible = false
 		return
 	visible = true
-	var n: Vector3 = hit.normal
 	var ground: Vector3 = hit.position
 	var grid := _find_grid(body)
 	if grid and grid.stair_run_at(ground):
-		# Stairs collide as a smooth ramp under the visible steps: lie flat on
-		# the highest tread under the shadow, hovering over the lower ones
-		# rather than sinking into the next riser.
-		n = Vector3.UP
+		# Stairs collide as a smooth ramp under the visible steps: start the
+		# column at the highest tread under the shadow, so it drapes down over
+		# the lower ones.
 		var top := -INF
 		for k in 7:
 			var a := TAU * k / 6.0
@@ -67,11 +66,16 @@ func _physics_process(_delta: float) -> void:
 	var water: float = body.call("get_water_depth") if body.has_method("get_water_depth") else 0.0
 	if water > 0.0:  # wading: on the water's surface, not the lakebed under it
 		ground.y = body.global_position.y + water  # (measured from his feet)
-		n = Vector3.UP
 	var height := maxf(0.0, body.global_position.y - ground.y)
 	var t := clampf(1.0 - height / fade_height, 0.0, 1.0)
-	var b := Basis(Quaternion(Vector3.UP, n)).scaled(Vector3.ONE * radius * 2.0 * lerpf(0.6, 1.0, t))
-	global_transform = Transform3D(b, ground + n * lift)
+	var r := radius * lerpf(0.6, 1.0, t)
+	var side := r * 2.0 + 0.1  # a margin, for the globe's bend
+	global_transform = Transform3D(Basis.from_scale(Vector3(side, rise + drop, side)),
+			ground + Vector3.UP * (rise - drop) * 0.5)
+	_mat.set_shader_parameter("centre", ground)
+	_mat.set_shader_parameter("radius", r)
+	_mat.set_shader_parameter("rise", rise)
+	_mat.set_shader_parameter("drop", drop)
 	_mat.set_shader_parameter("strength", t)
 
 
