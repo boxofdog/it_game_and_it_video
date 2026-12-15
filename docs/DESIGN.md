@@ -10,7 +10,7 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 ## Look & feel
 
 - **Camera:** isometric, cozy-game framing (refs: *A Short Hike*, *Animal Crossing*, *Lil Gator Game*).
-- **Render:** low-poly toon 3D, rendered at low resolution and scaled up for a pixelly look. Everything is lit flat per facet in three hard bands, and characters and props get a dark one-pixel outline, closed under the feet (terrain and water don't).
+- **Render:** low-poly toon 3D, rendered at low resolution and scaled up for a pixelly look. Everything is lit flat per facet in three hard bands, and characters and props get a dark one-pixel outline, closed under the feet (terrain and water don't). Characters (proposal, awaiting owner review) cast no sun shadow; each gets a round contact shadow right under the feet instead (warm shade, dithered pixel rim) that reads as theirs from every camera angle, lying on the highest stair tread under them and on the water when wading; the world keeps its real shadows.
 - **World shape:** a "tiny globe" like *Animal Crossing*: the world rolls away over a horizon
   as you walk up the screen, so heading north feels a little like walking downhill.
 - **Setting:** Pacific Northwest. A village in a clearing, hemmed in by a **looming conifer

@@ -759,6 +759,16 @@ func _initialize() -> void:
 		check(guard.deepest_before > 0.1 and guard.deepest_after < 0.002,
 			"%s: a fist that would sink %.2f m into the head rests on it (%.4f m)" % [clip, guard.deepest_before, guard.deepest_after])
 
+	print("A round contact shadow under him, in place of his cast shadow")
+	var blob := player.blob
+	check(blob != null and blob.visible, "he has a visible contact shadow")
+	for i in 5: await physics_frame
+	var under := blob.global_position - player.global_position
+	check(Vector2(under.x, under.z).length() < 0.05 and absf(under.y) < 0.1, "it lies right under his feet (%s)" % under)
+	var casting := own.find_children("*", "GeometryInstance3D", true, false).filter(
+		func(g): return g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check(casting.is_empty(), "his own meshes cast no sun shadow (%s)" % [casting.map(func(g): return g.name)])
+
 	print("Villager template: the same body and clips, a plain orb head")
 	var vil := GlbCharacterVisual.wrap(load(VILLAGER).instantiate())
 	main.add_child(vil)

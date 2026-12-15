@@ -13,6 +13,8 @@ signal visual_changed(visual: CharacterVisual)
 ## see CharacterVisual.motion_event). Sent after the visual has been told.
 signal motion(event: StringName)
 
+## A round contact shadow under his feet (see BlobShadow) in place of his cast shadow.
+@export var contact_shadow := true
 @export_group("Movement")
 @export var walk_speed: float = 2.0
 @export var sprint_speed: float = 4.0
@@ -119,9 +121,14 @@ var _pivot_sign := 1.0
 var _pace := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
+var blob: BlobShadow
 
 
 func _ready() -> void:
+	if contact_shadow:
+		blob = BlobShadow.new()
+		blob.name = "ContactShadow"
+		add_child(blob)
 	if visual_scene:
 		set_visual(visual_scene)
 	else:
@@ -149,6 +156,9 @@ func set_visual(scene: PackedScene) -> CharacterVisual:
 
 func _attach_visual(v: CharacterVisual) -> void:
 	visual = v
+	if contact_shadow:  # the contact shadow stands in for his cast one
+		for mesh: GeometryInstance3D in v.find_children("*", "GeometryInstance3D", true, false):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visual.set_facing(facing_yaw)
 	visual_changed.emit(visual)
 
