@@ -88,9 +88,6 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 ## Climbing pace (m/s) the clamber cycle is made for (about a step per stair).
 ## Its steps are tiny, so it isn't synced to the ground like walk and run.
 @export var clamber_speed: float = 1.0
-## Spring that lifts the model onto each stair step: fast and a little bouncy.
-@export var step_hz: float = 4.0
-@export_range(0.1, 1.0) var step_damping: float = 0.85
 ## Squash on landing each step, per metre of step.
 @export var step_squash: float = 0.8
 @export_group("Follow-through")
@@ -154,7 +151,7 @@ var _turn_rate := 0.0
 var _last_yaw := NAN
 var _incline := 0.0
 var _step_y := 0.0
-var _step_vel := 0.0
+var _contacts: StairContacts
 var _step_target := 0.0
 var _model: Node3D
 var _on_stairs := false
@@ -197,6 +194,9 @@ func _ready() -> void:
 		_follow = FollowThrough.new()
 		_follow.name = "FollowThrough"
 		skeletons.front().add_child(_follow)
+	if not skeletons.is_empty():
+		_contacts = StairContacts.new()
+		skeletons.front().add_child(_contacts)
 	if head_guard and not skeletons.is_empty():
 		guard = HeadGuard.new()  # added last, so it runs after FollowThrough
 		guard.name = "HeadGuard"
@@ -333,17 +333,28 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		_: animation_player.speed_scale = 1.0
 
 
-func update_ground(incline: float, on_stairs: bool, step_offset: float, delta: float) -> void:
+func update_ground(incline: float, on_stairs: bool, run: WorldGrid.StairRun, delta: float) -> void:
 	_incline = lerpf(_incline, incline, clampf(8.0 * delta, 0.0, 1.0))
 	_on_stairs = on_stairs
+	var step_offset := run.offset(global_position) if run else 0.0
 	if absf(step_offset - _step_target) > 0.05:
 		_stretch_vel -= absf(step_offset - _step_target) * step_squash
 	_step_target = step_offset
-	var w := TAU * step_hz
-	_step_vel += (w * w * (_step_target - _step_y) - 2.0 * step_damping * w * _step_vel) * delta
-	_step_y += _step_vel * delta
+	var lift := 0.0
+	if run:
+		var sliding := transition == &"sit_slide"
+		# The seated body spans two edges. Ride higher and spread each
+		# bump over more of the tread, keeping the same downhill speed.
+		var width := run.depth * (0.83 if sliding else 0.70)
+		var lead := width * 0.5 + (0.245 if sliding else 0.065)
+		lift = run.height(global_position, lead, width) - global_position.y
+		lift = clampf(lift, 0.0, run.rise * 1.45)
+	if _contacts:
+		_contacts.run = run
+		_contacts.climbing = current == &"clamber"
+	_step_y = move_toward(_step_y, lift, 3.0 * delta)
 	if _model:
-		_model.position.y = _step_y
+		_model.position = global_basis.inverse() * (Vector3.UP * _step_y)
 
 
 func _update_follow() -> void:

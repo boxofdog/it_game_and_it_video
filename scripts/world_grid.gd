@@ -310,27 +310,65 @@ func stair_count() -> int:
 	return maxi(1, roundi(level_height / maxf(stair_rise, 0.01)))
 
 
-## On stairs: how far the tread under this point sits above the smooth slope
-## that is used for collision (0 to one step). 0 anywhere else.
-func get_step_offset(world_pos: Vector3) -> float:
-	var cell := world_to_cell(world_pos)
+## Profile of the visible treads, extended onto the landings. The collision
+## shape remains a continuous ramp. Distances increase uphill, in metres.
+class StairRun:
+	var bottom: Vector3
+	var uphill: Vector3
+	var depth: float
+	var rise: float
+	var count: int
+
+	func distance(point: Vector3) -> float:
+		return (point - bottom).dot(uphill)
+
+	func offset(point: Vector3) -> float:
+		var d := distance(point) / depth
+		return (floorf(d) + 1.0 - d) * rise if d >= 0.0 and d < count else 0.0
+
+	## Round each riser over a distance, so contact follows travel even if
+	## the character stops or changes speed halfway through a step.
+	func height(point: Vector3, lead: float, width: float) -> float:
+		var d := distance(point) + lead
+		var step := floorf(d / depth)
+		var fraction := smoothstep(0.0, minf(width, depth), d - step * depth)
+		return bottom.y + rise * clampf(step + fraction, 0.0, count)
+
+
+func stair_support(point: Vector3) -> StairRun:
+	var run := stair_run_at(point)
+	if run:
+		return run
+	# A reaching hand or foot can be on the stairs before the body.
+	for offset in DIR_OFFSETS:
+		var direction := Vector3(offset.x, 0, offset.y)
+		var nearby := stair_run_at(point + direction * 0.5)
+		if nearby and nearby.uphill == direction:
+			return nearby
+	return null
+
+
+func stair_run_at(point: Vector3) -> StairRun:
+	var cell := world_to_cell(point)
 	if not in_bounds(cell) or get_kind(cell) != Kind.STAIRS:
-		return 0.0
-	var p := global_transform.affine_inverse() * world_pos
-	var origin := _origin()
-	var fx := (p.x - origin.x) / TILE_SIZE - cell.x
-	var fz := (p.z - origin.y) / TILE_SIZE - cell.y
+		return null
 	var i := _i(cell)
-	var s: float
-	match _ramp_dir[i]:
-		Dir.NORTH: s = 1.0 - fz
-		Dir.SOUTH: s = fz
-		Dir.EAST: s = fx
-		_: s = 1.0 - fx
-	var u := clampf((_ramp_idx[i] + clampf(s, 0.0, 1.0)) / _ramp_len[i], 0.0, 1.0)
-	var n := stair_count()
-	var tread := float(mini(floori(u * n), n - 1) + 1) / n
-	return (tread - u) * level_height
+	var dir: Vector2i = DIR_OFFSETS[_ramp_dir[i]]
+	var run := StairRun.new()
+	run.uphill = Vector3(dir.x, 0, dir.y)
+	run.bottom = cell_to_world(cell) - run.uphill * ((_ramp_idx[i] + 0.5) * TILE_SIZE)
+	run.bottom.y = global_position.y + _level[i] * level_height
+	run.count = stair_count()
+	run.depth = _ramp_len[i] * TILE_SIZE / run.count
+	run.rise = level_height / run.count
+	return run
+
+
+func get_step_offset(world_pos: Vector3) -> float:
+	var run := stair_run_at(world_pos)
+	if run == null:
+		return 0.0
+	return run.offset(world_pos)
 
 
 ## How deep the lakebed is under the lake's surface at this tile, in metres.

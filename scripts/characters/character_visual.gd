@@ -34,8 +34,8 @@ func update_locomotion(_speed: float, _walk_speed: float, _sprint_speed: float, 
 
 ## Called every physics frame before update_locomotion with the incline of the
 ## ground along the direction of travel (rise over run, + uphill), whether he
-## is on stairs and how far the step underfoot sits above the collision slope.
-func update_ground(_incline: float, _on_stairs: bool, _step_offset: float, _delta: float) -> void:
+## is on stairs and the tread profile within reach.
+func update_ground(_incline: float, _on_stairs: bool, _run: WorldGrid.StairRun, _delta: float) -> void:
 	pass
 
 

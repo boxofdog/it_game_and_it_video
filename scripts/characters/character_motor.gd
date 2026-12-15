@@ -211,7 +211,7 @@ func _physics_process(delta: float) -> void:
 		_pace = 0.0
 		_finish_move(on_stairs, delta)
 		return
-	if _update_slide(ground, delta):
+	if _update_slide(ground, delta, on_stairs):
 		_finish_move(on_stairs, delta)
 		return
 	# Moments the visual can react to: setting off, letting go, skidding into
@@ -327,7 +327,7 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 	move_and_slide()
 	if visual:
 		visual.set_facing(facing_yaw)
-		visual.update_ground(incline, on_stairs, _grid.get_step_offset(global_position) if _grid else 0.0, delta)
+		visual.update_ground(incline, on_stairs, _grid.stair_support(global_position) if _grid else null, delta)
 		visual.update_locomotion(Vector2(velocity.x, velocity.z).length(), walk_speed, sprint_speed, delta)
 
 
@@ -366,11 +366,13 @@ func _update_shake(direction: Vector3, steering: bool, delta: float) -> bool:
 
 ## Tripping and sliding on his bottom after going downhill too fast. Returns
 ## true while it has control of the body (steering is ignored).
-func _update_slide(ground: Vector2, delta: float) -> bool:
+func _update_slide(ground: Vector2, delta: float, on_stairs: bool) -> bool:
 	if not sliding:
 		var downhill := is_on_floor() and incline < -0.25 and ground.length() > trip_speed
 		_too_fast = _too_fast + delta if downhill else 0.0
-		if _too_fast < trip_after or frozen:
+		# A short flight would be half over by the usual trip delay.
+		var delay := minf(trip_after, 0.035) if on_stairs else trip_after
+		if not downhill or _too_fast < delay or frozen:
 			return false
 		sliding = true
 		skidding = false
