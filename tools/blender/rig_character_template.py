@@ -1365,6 +1365,23 @@ bpy.data.actions.remove(bpy.data.actions["_rest"])
 # and the game hide those instead (assets/models/README.md).
 CUT_UNDER_COAT = True
 COAT_TUCK = 0.0  # how far inside the hem and cuffs the body is kept (the faces crossing them overlap enough)
+# Finish all anatomy before the templates split. Only clothing may hide
+# vertices on the player. Keep the single soft bone and its sit squash.
+def round_seat(mesh, start):
+    for v in mesh.vertices:
+        excess = v.co.y - start
+        if excess <= 0 or v.co.z >= 0.36:
+            continue
+        fade = 1 - smooth01((v.co.z - 0.30) / 0.06)
+        fullness = 0.030 + 0.011 * smooth01((v.co.z - COAT_HEM) / 0.035)
+        trim = fade * (excess - fullness * math.tanh(excess / fullness))
+        v.co.y -= trim
+        if mesh.shape_keys:
+            for key in mesh.shape_keys.key_blocks:
+                key.data[v.index].co.y -= trim
+    mesh.update()
+
+round_seat(me, 0.098)
 full_body = me.copy()
 def under_coat(co):
     if co.z <= COAT_HEM + COAT_TUCK:
@@ -1384,24 +1401,6 @@ bmesh.ops.delete(bm, geom=hidden, context='FACES')
 bmesh.update_edit_mesh(me)
 bpy.ops.object.mode_set(mode='OBJECT')
 print("under the coat: %d body faces cut" % len(hidden))
-# Round off the player's seat after saving the plain villager body. The coat
-# flares right at the widest part of the bum. Compress just the rear tip,
-# leaving room for the hem and keeping the original weights and sit squash.
-def round_seat(mesh, start):
-    for v in mesh.vertices:
-        excess = v.co.y - start
-        if excess <= 0 or v.co.z >= 0.36:
-            continue
-        fade = 1 - smooth01((v.co.z - 0.30) / 0.06)
-        fullness = 0.030 + 0.011 * smooth01((v.co.z - COAT_HEM) / 0.035)
-        trim = fade * (excess - fullness * math.tanh(excess / fullness))
-        v.co.y -= trim
-        if mesh.shape_keys:
-            for key in mesh.shape_keys.key_blocks:
-                key.data[v.index].co.y -= trim
-    mesh.update()
-
-round_seat(me, 0.098)
 round_seat(coat_mesh, 0.119)
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
