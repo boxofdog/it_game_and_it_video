@@ -5,11 +5,9 @@ extends Camera3D
 ## Uses an orthographic (no perspective) projection at a fixed angle, follows a
 ## target smoothly, and rotates in steps; bindings live in project.godot.
 ##
-## Pixel snapping: the camera only ever moves in whole-pixel steps of the
-## low-res render, which stops the "shimmering" you'd otherwise get on edges
-## when the camera moves. The leftover sub-pixel amount is exposed as
-## `snap_offset`, and the PixelDisplay slides the final image by that much
-## so camera motion still looks perfectly smooth.
+## Snap the camera's lag behind the target in low-resolution pixels. This
+## keeps the character on a consistent pixel grid while the world scrolls.
+## PixelDisplay applies the remaining fraction to the upscaled image.
 
 @export var target: Node3D
 @export var follow_speed: float = 6.0
@@ -80,15 +78,15 @@ func _update_transform() -> void:
 	if pixel_snap:
 		# Size of one low-res pixel, in world metres
 		var texel := size / float(get_viewport().get_visible_rect().size.y)
-		# Work in the camera's own right/up/back frame, snap right & up to the pixel grid
-		var local := b.inverse() * cam_pos
-		var snapped_local := Vector3(snappedf(local.x, texel), snappedf(local.y, texel), local.z)
-		snap_offset = Vector2(local.x - snapped_local.x, local.y - snapped_local.y) / texel
-		cam_pos = b * snapped_local
+		# Use the same interpolated anchor as the follow calculation. Snapping
+		# in world space instead shifts the target's sampling grid every frame.
+		var lag := _focus - _target_position() if target else _focus
+		var pixels := Vector2(lag.dot(b.x), lag.dot(b.y)) / texel
+		snap_offset = pixels - pixels.round()
+		cam_pos -= (b.x * snap_offset.x + b.y * snap_offset.y) * texel
 
 	global_transform = Transform3D(b, cam_pos)
-	# Bend the world about the snapped focus, so it only changes when the
-	# camera steps a whole pixel (a smoothly moving bend makes edges crawl).
+	# Keep the bend centred on the rendered view.
 	_update_world_curve(b, cam_pos - b.z * distance)
 
 
