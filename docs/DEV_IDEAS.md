@@ -35,6 +35,12 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 - Reusable animations with personality-dependent variations.
 - Prioritize small authored interactions and reactions that make characters feel alive, even when they serve no progression-related purpose.
 
+## Shared and answered prayers
+- Villagers can initiate shared prayer and lead it themselves: elaborate, ominous patron invocations followed by mundane personal wishes (e.g. a bike for Christmas).
+- A small white prayer wisp bubbles out of the villager's head and flies offscreen; the debt HUD immediately reflects the prayer credit (e.g. 5 prayers).
+- Wishes can reference actual item IDs, displaying the item's exact name in distinct blue text (e.g. *Black and White Parquet Flooring* for a birthday). Fulfilling a wish through ordinary village activities yields a larger prayer credit (e.g. 100), potentially affecting devotion and relationships.
+- Wishes may also concern relationships, reconciliation or other villagers; competing wishes can create conflicts. Exact rewards and rules TBD.
+
 ## Patron interference
 - Patrons actively obstruct benevolent play: demand that a follower be zombified; if the player refuses, the patron may drag a villager into its lair at night in a cutscene and forcibly zombify them.
 - Preferentially target the villager the player talks to most. Restoring the victim to normal costs payment or additional debt; exact conditions and costs TBD.
