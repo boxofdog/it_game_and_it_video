@@ -42,7 +42,7 @@ const BONE_ATTACHMENTS := {
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
 ## Motion events he blinks at.
-const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip", &"shake_off"]
+const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
 const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
@@ -329,6 +329,13 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		var step := reach * _balance.balance_weight()
 		position.x = step.x
 		position.z = step.z
+	# Hold a narrow slit through the swings, then relax with the clip.
+	if blinker:
+		blinker.squint = 0.0
+		if transition == &"shake_off" and animation_player:
+			var elapsed := animation_player.current_animation_position
+			var remaining := animation_player.current_animation_length - elapsed
+			blinker.squint = 0.82 * smoothstep(0.0, 0.08, elapsed) * smoothstep(0.0, 0.18, remaining)
 	_update_follow()
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)

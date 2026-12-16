@@ -19,6 +19,8 @@ const SHAPE := &"blink"
 @export var hold_time := 0.05
 @export var open_time := 0.12
 
+## Minimum closure driven by a facial expression. A full blink can still overlap it.
+var squint := 0.0
 ## How shut the eyes are now (0 open .. 1 shut).
 var amount := 0.0
 ## Blinks so far (for tests).
@@ -75,7 +77,8 @@ func close_eyes(seconds: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _t < 0.0:
+	amount = squint
+	if _t < 0.0 and squint == 0.0:
 		_wait -= delta
 		if _wait <= 0.0:
 			blink()
@@ -98,6 +101,7 @@ func _process(delta: float) -> void:
 				_again = false
 				_t = 0.0
 				count += 1
+		amount = maxf(amount, squint)
 	_apply()
 
 

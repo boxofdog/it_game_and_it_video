@@ -375,9 +375,12 @@ func _initialize() -> void:
 	var head_skel: Skeleton3D = ft.get_skeleton()
 	var yaws: Array[float] = []
 	var top_speed := 0.0
+	var squinting := true
 	for i in 70:
 		await physics_frame
 		await process_frame
+		if i >= 16 and i <= 36:
+			squinting = squinting and own.blinker.amount > 0.75 and own.blinker.amount < 0.95
 		yaws.append(head_skel.get_bone_pose_rotation(head_bone).get_euler().y)
 		if i > 12 and player.shaking: top_speed = maxf(top_speed, Vector2(player.velocity.x, player.velocity.z).length())
 	var swings := 0
@@ -386,6 +389,7 @@ func _initialize() -> void:
 	check(swings >= 4 and top_speed < 0.3, "he stands still shaking his head (%d swings, %.2f m/s)" % [swings, top_speed])
 	check(void_head.puffs_flung - flung_before > 40, "and shakes a cloud of smoke off his head (%d puffs)" % (void_head.puffs_flung - flung_before))
 	for i in 20: await physics_frame
+	check(squinting and own.blinker.squint == 0.0, "eyes stay almost shut through the swings and release on recovery")
 	check(not player.shaking, "then he's back in your hands")
 	player.move_direction = Vector3.ZERO
 	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
@@ -722,6 +726,7 @@ func _initialize() -> void:
 	check(not player.frozen and player.global_position.distance_to(start) < 1.0, "respawns at spawn and regains control")
 
 	print("Blinking (any mesh with a \"blink\" shape)")
+	fidgets.process_mode = Node.PROCESS_MODE_DISABLED  # A random sneeze can also shut the eyes.
 	own = player.set_visual(load(TEMPLATE)) as GlbCharacterVisual  # earlier checks swapped it out
 	for i in 5: await process_frame
 	var bl := own.blinker
@@ -749,6 +754,7 @@ func _initialize() -> void:
 		if at > 100 and at < 400: held[0] += 1 if bl.amount > 0.99 else -1000
 		if at > 750: held[1] += 1 if bl.amount < 0.01 else -1000
 	check(held[0] > 0 and held[1] > 0, "close_eyes holds them shut (a sneeze), then they open")
+	fidgets.process_mode = Node.PROCESS_MODE_INHERIT
 
 	print("Hands and arms stay out of the head (HeadGuard)")
 	var guard := own.guard
