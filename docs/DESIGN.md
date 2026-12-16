@@ -25,6 +25,19 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 
 Technical implementation details live in [TECHNICAL.md](TECHNICAL.md).
 
+## Villager continuity and housing
+
+- **One identity per save.** Once you meet a villager, every future encounter or invitation
+  brings back that same individual, however long they've been away. Their identity survives
+  changes in residence, appearance, physical condition and cult membership.
+- **Shared history lasts.** Moving away, returning or reloading a save never resets a
+  villager's memories or relationships with you or other villagers. Friendships and grudges
+  can evolve through play. Inviting someone back doesn't erase why they left.
+- **Every villager can have their ideal home.** You can move a villager, upgrade or replace
+  their house, and change its furnishings while they live in the village. A first arrival
+  in a starter cabin can eventually have the same home and interior options they'd have
+  had arriving late in the game, without moving away and coming back.
+
 ## Patrons
 
 You choose a starting patron. Each one has its own demands, home, personality and voice.
