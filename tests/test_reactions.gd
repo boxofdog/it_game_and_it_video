@@ -8,6 +8,8 @@ var intrusion := -INF
 var forward := INF
 var spine_min := INF
 var spine_max := -INF
+var tuck := 0.0
+var tip_back := 0.0
 var swings := 0
 var forward_lean := false
 var planted := 0.0
@@ -114,7 +116,8 @@ func _initialize() -> void:
 				await physics_frame
 				low = minf(low, visual.scale.y)
 				high = maxf(high, visual.scale.y)
-			check(low < 0.92 and high > 1.04, "squashes and stretches (%.2f to %.2f)" % [low, high])
+			check(low > 0.99 and high < 1.01, "steady body scale (%.3f to %.3f)" % [low, high])
+			check(tuck > 12.0 and tip_back > 12.0, "head tucks %.1f and tips back %.1f degrees relative to chest" % [tuck, tip_back])
 			check(swings >= 5 and swings <= 7, "slow balance (%d half swings in 7 seconds)" % swings)
 			check(player.ledge_direction != Vector3.ZERO and visual.global_position.z > -0.15 and player.position.z <= -0.349,
 				"pushing in holds the closer stance after letting go")
@@ -178,6 +181,16 @@ func _measure(sk: Skeleton3D, visual: GlbCharacterVisual) -> void:
 		if absf(lean) > 0.09 and forward_lean != (lean > 0.0):
 			forward_lean = lean > 0.0
 			swings += 1
+		if visual._balance.perch >= 1.0:
+			var head := sk.find_bone("head")
+			var chest := sk.find_bone("chest")
+			var head_turn := sk.get_bone_global_pose(head).basis * sk.get_bone_global_rest(head).basis.inverse()
+			var chest_turn := sk.get_bone_global_pose(chest).basis * sk.get_bone_global_rest(chest).basis.inverse()
+			var pitch := rad_to_deg((chest_turn.inverse() * head_turn).orthonormalized().get_euler().x)
+			if lean > 0.1:
+				tuck = maxf(tuck, pitch)
+			elif lean < -0.1:
+				tip_back = maxf(tip_back, -pitch)
 		spine_min = minf(spine_min, neck.z - hips.z)
 		spine_max = maxf(spine_max, neck.z - hips.z)
 	if visual._balance.perch >= 1.0:

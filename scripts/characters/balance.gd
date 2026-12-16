@@ -117,7 +117,10 @@ func _wobble(sk: Skeleton3D, weight: float) -> void:
 			var jiggle := sin(6.0 * angle) * swing * swing
 			var bend := lerpf(catch_angle * swing, 13.0 * hold + 1.6 * jiggle, perch)
 			if joint == "head":
-				bend = perch * (-9.0 * hold - 7.0 * cos(angle) + 4.0 * jiggle)
+				# Let the heavy head trail the chest, then tuck the chin
+				# on the forward swing and tip it up on the backswing.
+				var nod := sin(angle - 0.24)
+				bend = perch * (19.0 * nod + 2.0 * jiggle)
 			var pose := sk.get_bone_global_pose(bone)
 			pose.basis = pose.basis.rotated(Vector3.RIGHT, deg_to_rad(bend) * weight)
 			sk.set_bone_global_pose(bone, pose)

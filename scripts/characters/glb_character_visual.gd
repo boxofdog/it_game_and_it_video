@@ -452,15 +452,8 @@ func _update_springs(delta: float) -> void:
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
 	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
-	# Compress at each catch and spring long through centre. The narrow
-	# squeeze gives the soft bones a little recoil after each reversal.
-	var load := 0.0
-	if _balance and _balance.teeter > 0.0:
-		load = _balance.balance_weight() * _balance.perch
-		var bend := sin(_balance.rock)
-		stretch_target += load * (0.055 - 0.16 * pow(bend, 6.0))
 	_stretch_vel += (w * w * (stretch_target - _stretch) - 2.0 * spring_damping * w * _stretch_vel) * delta
-	var limit := max_stretch * 1.5 + load * 0.065
+	var limit := max_stretch * 1.5
 	_stretch = clampf(_stretch + _stretch_vel * delta, -limit, limit)
 	rotation.x = deg_to_rad(-_lean)
 	var k := 1.0 + _stretch
