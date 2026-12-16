@@ -43,7 +43,11 @@ func _physics_process(_delta: float) -> void:
 	var body := get_parent() as CollisionObject3D
 	if body == null or not is_inside_tree():
 		return
-	var hit := _ground(body, Vector3.ZERO)
+	var offset := Vector3.ZERO
+	if body is CharacterMotor and body.visual:
+		offset = body.visual.global_position - body.global_position
+		offset.y = 0.0
+	var hit := _ground(body, offset)
 	if hit.is_empty():
 		visible = false
 		return
@@ -75,7 +79,8 @@ func _physics_process(_delta: float) -> void:
 	_mat.set_shader_parameter("centre", ground)
 	_mat.set_shader_parameter("radius", r)
 	_mat.set_shader_parameter("rise", rise)
-	_mat.set_shader_parameter("drop", drop)
+	# Keep the teeter shadow on the lip instead of projecting down the cliff.
+	_mat.set_shader_parameter("drop", minf(drop, 0.025) if not offset.is_zero_approx() else drop)
 	_mat.set_shader_parameter("strength", t)
 
 

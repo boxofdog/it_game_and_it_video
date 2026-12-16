@@ -36,6 +36,8 @@ func _process_modification() -> void:
 	if water + flail + _pressure[0] + _pressure[1] <= 0.0:
 		return
 	var sk := get_skeleton()
+	if flail > 0.0:
+		_wobble(sk, flail)
 	# Turn the near shoulder forward, keeping it attached to the chest.
 	var chest := sk.find_bone("chest")
 	var twist: float = (_pressure[1] - _pressure[0]) * 0.32
@@ -59,6 +61,21 @@ func _process_modification() -> void:
 			_brace(sk, side, _walls[i], _pressure[i])
 		if water > 0.0:
 			_high_step(sk, side, water)
+
+
+# The hips stay planted. The chest catches up about three frames after
+# the lower back, with a smaller second swing as he regains his balance.
+func _wobble(sk: Skeleton3D, weight: float) -> void:
+	var elapsed := DURATION - teeter
+	var amplitude := deg_to_rad(5.5) * weight * (1.0 - 0.5 * elapsed / DURATION)
+	var phase_x := elapsed * TAU * 2.45
+	for joint in ["lower_back", "midsection", "chest"]:
+		var bone := sk.find_bone(joint)
+		if bone >= 0:
+			var pose := sk.get_bone_global_pose(bone)
+			pose.basis = pose.basis.rotated(Vector3.RIGHT, amplitude * sin(phase_x))
+			sk.set_bone_global_pose(bone, pose)
+		phase_x -= 0.4
 
 
 # Fold the arm forward *along* the surface, even when facing diagonally

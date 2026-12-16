@@ -111,6 +111,8 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 ## (rad/s), growing by `jostle_growth` for each recent reversal.
 @export var jostle_kick: float = 3.0
 @export var jostle_growth: float = 0.35
+## Extra reach of the last little step, within the collision capsule.
+@export_range(0.0, 0.15, 0.005) var teeter_reach := 0.115
 @export_group("Banking")
 ## Degrees of lean per m/s² of sideways (turning) acceleration.
 @export var bank_per_ms2: float = 1.2
@@ -152,6 +154,7 @@ var _turn_rate := 0.0
 var _last_yaw := NAN
 var _incline := 0.0
 var _step_y := 0.0
+var _ledge_step := Vector3.ZERO
 var _balance: Balance
 var _immersion := 0.0
 var _contacts: StairContacts
@@ -312,6 +315,10 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	_last_speed = speed
 	if _balance:
 		_balance.update(_immersion, speed, delta)
+		# Keep the last step aimed at the lip even if he turns away mid-catch.
+		var step := _ledge_step * _balance.balance_weight()
+		position.x = step.x
+		position.z = step.z
 	_update_follow()
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
@@ -433,7 +440,7 @@ func _update_springs(delta: float) -> void:
 		_follow.nod = deg_to_rad(surge_nod) * tuck
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
 	if _balance:
-		lean_target += _balance.balance_weight() * (11.0 - cos(_balance.teeter * 12.0) * 6.0)
+		lean_target += _balance.balance_weight() * 9.0
 		lean_target -= 6.0 * _balance.depth
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
@@ -475,6 +482,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 		&"teeter":
 			if _balance:
 				_end_transition()
+				_ledge_step = Basis(Vector3.UP, rotation.y) * Vector3.FORWARD * teeter_reach
 				_balance.teeter = Balance.DURATION
 				_lean_vel += 95.0
 				blink()

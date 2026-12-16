@@ -6,6 +6,8 @@ var events: Array[StringName] = []
 var side := 0
 var intrusion := -INF
 var forward := INF
+var spine_min := INF
+var spine_max := -INF
 
 
 func check(ok: bool, label: String) -> void:
@@ -44,7 +46,7 @@ func _initialize() -> void:
 	player.motion.connect(func(e): events.append(e))
 	var visual := player.visual as GlbCharacterVisual
 	var sk := visual.guard.get_skeleton()
-	sk.skeleton_updated.connect(_measure.bind(sk))
+	sk.skeleton_updated.connect(_measure.bind(sk, visual))
 	for sign_x in [1, -1]:
 		wall.position = Vector3(sign_x * 0.2, 1, 0)
 		player.teleport(Vector3(-sign_x * 1.0, 0.02, -2))
@@ -80,10 +82,17 @@ func _initialize() -> void:
 		player.sprinting = x < 0
 		player.move_direction = Vector3.BACK
 		var peak := 0.0
+		var nearest := INF
 		for i in (110 if x < 0 else 190):
 			await physics_frame
 			peak = maxf(peak, visual._balance.balance_weight())
+			nearest = minf(nearest, -visual.global_position.z)
 		if x < 0:
+			check(nearest > 0.2 and nearest < 0.26 and player.position.z <= -0.349,
+				"ledge step leaves %.3f m to lip with capsule still blocked" % nearest)
+			check(is_zero_approx(visual.position.z), "step settles back over capsule")
+			check(spine_min < -0.02 and spine_max > 0.02,
+				"neck swings behind and ahead of hips in rig space (%.3f to %.3f m)" % [spine_min, spine_max])
 			check(events.count(&"teeter") == 1 and peak > 0.95 and visual._balance.teeter == 0, "teeters once and settles")
 		else:
 			check(visual._balance.depth > 0.7 and events.count(&"teeter") == 1, "deep wade without a false drop")
@@ -126,7 +135,12 @@ func _initialize() -> void:
 	quit(int(failures > 0))
 
 
-func _measure(sk: Skeleton3D) -> void:
+func _measure(sk: Skeleton3D, visual: GlbCharacterVisual) -> void:
+	if visual._balance.balance_weight() > 0.8:
+		var neck := sk.get_bone_global_pose(sk.find_bone("head")).origin
+		var hips := sk.get_bone_global_pose(sk.find_bone("hips")).origin
+		spine_min = minf(spine_min, neck.z - hips.z)
+		spine_max = maxf(spine_max, neck.z - hips.z)
 	if side == 0:
 		return
 	var hand := sk.find_bone("hand.L" if side == 1 else "hand.R")
