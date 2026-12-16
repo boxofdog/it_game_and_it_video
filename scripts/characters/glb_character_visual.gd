@@ -355,7 +355,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			var elapsed := animation_player.current_animation_position
 			var remaining := animation_player.current_animation_length - elapsed
 			blinker.squint = 0.82 * smoothstep(0.0, 0.08, elapsed) * smoothstep(0.0, 0.18, remaining)
-	_update_follow()
+	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
 	_scramble = maxf(_scramble - delta, 0.0)
@@ -455,7 +455,10 @@ func update_ground(incline: float, on_stairs: bool, run: WorldGrid.StairRun, del
 		_model.position = global_basis.inverse() * (Vector3.UP * _step_y)
 
 
-func _update_follow() -> void:
+var _follow_easing := false
+
+
+func _update_follow(delta: float) -> void:
 	if _follow == null:
 		return
 	_follow.head_hz = head_hz
@@ -468,12 +471,20 @@ func _update_follow() -> void:
 	_follow.noodle_damping = noodle_damping
 	_follow.noodle_lag = noodle_lag
 	_follow.noodle_max = deg_to_rad(noodle_max_degrees)
+	var weight := 1.0
 	if current == &"get_up":
-		_follow.clip_weight = 0.0  # baked into the clip already
+		weight = 0.0  # baked into the clip already
 	elif current in [&"idle", &"walk", &"run", &"clamber", &"sit"]:
-		_follow.clip_weight = cycle_follow
+		weight = cycle_follow
+	# Out of get_up the springs take over gently: a jump in how much of the
+	# clip's own motion counts reads to them as a sudden turn, a jolt.
+	if current == &"get_up":
+		_follow_easing = true
+	if _follow_easing and weight > _follow.clip_weight:
+		_follow.clip_weight = move_toward(_follow.clip_weight, weight, 2.5 * delta)
 	else:
-		_follow.clip_weight = 1.0
+		_follow_easing = false
+		_follow.clip_weight = weight
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while

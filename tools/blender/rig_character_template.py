@@ -640,7 +640,8 @@ def pose(frame, rots, offsets, stretch=None):
                 q = q @ Quaternion(axis, math.radians(deg))
         # "chest" means the whole back: shared down the spine (same rest
         # direction, so the shares add back up to the whole turn).
-        shares = SPINE_SPLIT.items() if name == "chest" else ((name, 1.0),)
+        # "chest_only" poses just the chest bone (the traps and shoulders).
+        shares = SPINE_SPLIT.items() if name == "chest" else (("chest", 1.0),) if name == "chest_only" else ((name, 1.0),)
         if name.startswith("forearm."):  # the elbow bend, shared down the forearm chain
             shares = [(b + name[7:], f) for b, f in FOREARM_SPLIT.items()]
             bend = math.degrees(q.angle)
@@ -1059,7 +1060,7 @@ def gather_ankle(q):
     tangent = 0.7 * 2 * _GR * (1 - GATHER_DUTY) / GATHER_DUTY
     return hermite(_GR, -_GR, tangent, tangent, t), GATHER_LIFT * math.sin(math.pi * t ** 0.6), 20 * math.sin(math.pi * t)
 
-def getup_pose(f, low, lean, feet_in, head_lag, arm_lag, stretch):
+def getup_pose(f, low, lean, feet_in, spine, arm_lag, stretch):
     p = (f - GATHER_START) / GATHER_CYCLE
     g_in = smooth01(f / (GATHER_START + 1))   # legs: slide pose -> gather steps
     pelvis = Quaternion(X, math.radians(lean))
@@ -1068,8 +1069,11 @@ def getup_pose(f, low, lean, feet_in, head_lag, arm_lag, stretch):
     shift = Vector((0, 0.03 * low * (1 - feet_in) + 0.02 * low * feet_in, lerp(stand, -SIT_DROP, low)))
     rots = {
         "hips": pelvis,
-        "chest": [(X, SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in)],
-        "head": [(X, SLIDE_HEAD * low * (1 - feet_in) - 10 * low * feet_in + head_lag)],
+        # The back whips up after the hips, a segment at a time (see below).
+        "lower_back": [(X, spine[0])],
+        "midsection": [(X, spine[1])],
+        "chest_only": [(X, spine[2])],
+        "head": [(X, spine[3])],
     }
     pump = cyc(p) * g_in
     for side, sx in (("L", 1), ("R", -1)):
@@ -1090,7 +1094,7 @@ def spring(x, v, target, hz, damping, dt):
     v += (w * w * (target - x) - 2 * damping * w * v) * dt
     return x + v * dt, v
 
-GETUP_FRAMES = GATHER_START + 2 * GATHER_CYCLE  # ends on the run's first frame
+GETUP_FRAMES = GATHER_START + 3 * GATHER_CYCLE  # ends on the run's first frame
 # Body keys: (frame, low, lean, feet_in). Frame 0 matches the slide.
 GETUP_KEYS = [(0, 1.0, SLIDE_TILT, 0.0), (4, 0.75, 22, 1.0), (9, 0.3, 14, 1.0),
               (13, 0.0, 9, 1.0), (GETUP_FRAMES, 0.0, 7, 1.0)]
@@ -1102,28 +1106,50 @@ def getup_body(t):
     return GETUP_KEYS[-1][1:]
 
 new_action("get_up", GETUP_FRAMES)
+# Follow-through: the hips pop up first and the back follows a segment at a
+# time, each of lower back, midsection, chest and head a spring chasing the
+# one below it (world pitch, degrees), so it unrolls up the spine, whips past
+# into a forward nod and settles before the run. Each bend is capped so it
+# stays a curl, never a fold.
+WHIP = ((7.0, 0.32, 20), (6.2, 0.3, 22), (5.5, 0.28, 24), (3.4, 0.26, 35))  # hz, damping, cap
 SUB = 8
 dt = 1 / 30 / SUB
-head = arm = None
-head_v = arm_v = 0.0
+seg = None
+seg_v = [0.0] * 4
+arm = None
+arm_v = 0.0
 squash, squash_v = 1.0, 0.0
 prev_z = None
 for f in range(GETUP_FRAMES + 1):
     for k in range(SUB if f > 0 else 1):
         t = f - 1 + (k + 1) / SUB if f > 0 else 0.0
         low, lean, feet_in = getup_body(t)
-        pitch = lean + SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in  # how far the upper body tips forward
+        chest = SLIDE_CHEST * low * (1 - feet_in) + 8 * low * feet_in  # the back's own curl
+        want = [chest * SPINE_SPLIT[b] for b in ("lower_back", "midsection", "chest")]
+        want.append(SLIDE_HEAD * low * (1 - feet_in) - 10 * low * feet_in)
         z = -SIT_DROP * low                    # hips height
-        if head is None:
-            head, arm, prev_z = pitch, pitch, z
-        head, head_v = spring(head, head_v, pitch, 2.6, 0.3, dt)
-        arm, arm_v = spring(arm, arm_v, pitch, 2.2, 0.25, dt)
+        if seg is None:
+            seg = []
+            acc = lean
+            for d in want:
+                acc += d
+                seg.append(acc)
+            arm, prev_z = seg[2], z
+        parent = lean
+        for j, (hz, damping, cap) in enumerate(WHIP):
+            seg[j], seg_v[j] = spring(seg[j], seg_v[j], parent + want[j], hz, damping, dt)
+            bend = max(-cap, min(cap, seg[j] - parent))
+            if bend != seg[j] - parent:
+                seg_v[j] *= 0.6
+            seg[j] = parent + bend
+            parent = seg[j]
+        arm, arm_v = spring(arm, arm_v, seg[2], 2.2, 0.25, dt)
         rise = (z - prev_z) / dt               # m/s up
         prev_z = z
-        squash, squash_v = spring(squash, squash_v, 1 + 0.18 * rise - 0.07 * low * feet_in, 4.0, 0.4, dt)
-    head_lag = max(-35.0, min(35.0, head - pitch))
-    arm_lag = max(-60.0, min(60.0, arm - pitch))
-    getup_pose(f, low, lean, feet_in, head_lag, arm_lag, max(0.85, min(1.15, squash)))
+        squash, squash_v = spring(squash, squash_v, 1 + 0.26 * rise - 0.07 * low * feet_in, 4.0, 0.35, dt)
+    spine = [seg[0] - lean, seg[1] - seg[0], seg[2] - seg[1], seg[3] - seg[2]]
+    arm_lag = max(-60.0, min(60.0, arm - seg[2]))
+    getup_pose(f, low, lean, feet_in, spine, arm_lag, max(0.8, min(1.2, squash)))
 
 # Shake off: too much frantic back-and-forth. He scrunches up, shakes his head
 # side to side like a dog shaking off water (body twisting against it, a
