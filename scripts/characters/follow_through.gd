@@ -123,7 +123,8 @@ var _noodles: Array = []
 var _noodle_vels: Array = []
 var _noodle_prev: Array = []
 var _noodle_primed := false
-var _prev_driver := Quaternion.IDENTITY
+var _prev_world := Quaternion.IDENTITY
+var _prev_chest := Quaternion.IDENTITY
 var _prev_pos := Vector3.ZERO
 var _prev_vel := Vector3.ZERO
 var _accel := Vector3.ZERO
@@ -217,7 +218,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	if not _primed:
 		_prev_hips = hips_pos
 		_prev_hips_vel = Vector3.ZERO
-		_prev_driver = driver
+		_prev_world = world
+		_prev_chest = chest_now
 		_prev_pos = pos
 		_prev_vel = Vector3.ZERO
 		_accel = Vector3.ZERO
@@ -228,12 +230,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	_accel = _accel.lerp(((vel - _prev_vel) / delta).limit_length(40.0), 0.5)
 	_prev_pos = pos
 	_prev_vel = vel
-	# How far the body turned this frame, as a world rotation vector.
-	var turn := driver * _prev_driver.inverse()
+	# Compare both poses at the same weight. Dropping the seated chest's
+	# influence on get-up would otherwise kick the head and arms in one frame.
+	var previous := _prev_world * chest_rest.slerp(_prev_chest, clip_weight)
+	var turn := driver * previous.inverse()
 	if turn.w < 0.0:
 		turn = -turn
 	var turned := turn.get_axis() * turn.get_angle() if turn.get_angle() > 1e-5 else Vector3.ZERO
-	_prev_driver = driver
+	_prev_world = world
+	_prev_chest = chest_now
 
 	var curl := world * Vector3.RIGHT * tuck  # about his own side axis: tipping forward
 	if absf(tuck) > 1e-4:

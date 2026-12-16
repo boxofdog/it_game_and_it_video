@@ -616,11 +616,17 @@ func _initialize() -> void:
 	var past := player.global_position.z - ramp_foot
 	check(not player.sliding and own.current == &"get_up" and past > 0.0 and past < 1.0,
 		"slides down and pops back up just past the slope (%.2f m past, %s)" % [past, own.current])
+	var previous_offset := ft.head_offset
+	var spring_jump := 0.0
 	var gather := 0
 	while gather < 150 and own.current != &"run":  # the get-up's whip runs on into his stride
 		await physics_frame
 		gather += 1
+		if gather <= 8:
+			spring_jump = maxf(spring_jump, ft.head_offset.distance_to(previous_offset))
+			previous_offset = ft.head_offset
 		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
+	check(spring_jump < deg_to_rad(10.0), "no head spring kick from slide to get-up (peak %.1f deg/frame)" % rad_to_deg(spring_jump))
 	check(slow > 3.5, "without losing speed (never below %.1f m/s)" % slow)
 	check(own.current == &"run" and gather > 15,
 		"gathers his feet, then runs straight on (%s after %.2f s)" % [own.current, gather / 60.0])

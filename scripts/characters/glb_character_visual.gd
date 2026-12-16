@@ -476,8 +476,7 @@ func _update_follow(delta: float) -> void:
 		weight = 0.0  # baked into the clip already
 	elif current in [&"idle", &"walk", &"run", &"clamber", &"sit"]:
 		weight = cycle_follow
-	# Out of get_up the springs take over gently: a jump in how much of the
-	# clip's own motion counts reads to them as a sudden turn, a jolt.
+	# Ease the stride’s follow-through back in after the baked whip.
 	if current == &"get_up":
 		_follow_easing = true
 	if _follow_easing and weight > _follow.clip_weight:
