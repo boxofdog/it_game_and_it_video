@@ -37,7 +37,7 @@ Exit: movement and visual swapping work with disposable art; no final models req
 ### M03 First villager
 - [ ] `SOC-01` Stable villager identities and configurable personality data (identities done; personality is an id only)
 - [ ] `SOC-03` Persistent relationships, opinions, loyalty and fear (persistence done; values undefined)
-- [ ] `TEXT-02` Context conditions and variations keyed to relationships and events
+- [x] `TEXT-02` Context conditions and variations keyed to relationships and events
 - [ ] `TECH-02` Versioned save/load foundation with stable IDs, migration strategy and a round-trip test for current state (villagers done; world state pending).
 
 ### M04 Living village

@@ -28,5 +28,14 @@ Open `reports/dialogue_coverage/index.html` (not committed; rerun any time). Dat
 - `repeat` (optional): `{"cooldown": 3}` waits 3 conversations, `{"max_uses": 1}` plays once.
 - `choices` (optional): `[{"id": "ask", "text": "What's wrong?", "next": "<entry id or end>", "when": {...}, "outcome": "<action>"}]`.
 
+## State from the save
+In the game, a dimension with `"from"` is read from the villager's save ([VillagerDialogue](../../scripts/dialogue/villager_dialogue.gd)); the rest (season, time of day, the gift just given) come from the game. The coverage report tries every value either way.
+- `{"record": "cult"}`: their record (`cult`, `condition`, `residency`).
+- `{"relationship": "affinity", "default": 0}`: how they regard the player.
+- `{"memory": {...}}` on a `bool`: do they remember such an event? On an `enum`/`number`, add `"note": "feeling"` (and a `"default"`) for their note on the latest one. Filters: `kind`, `role` (theirs), `with` (`"player"`), `details` (must contain), `not_followed_by` (no event of that kind links back, e.g. a dispute nobody settled).
+- Memory dimensions are written like any other: `"when": {"letter_feeling": "insulted"}`. Samples: `got_gift_from_player`, `letter_feeling`, `unsettled_dispute` (rename or replace).
+- `actions` may be `{"invite_to_cult": {"remember": "cult_invitation"}}`: picking it is remembered by both as that kind of [event](../villagers/README.md#memories-and-key-events). Other replies only go in line history.
+- Each save keeps what every villager has said (the last 20 lines, plus lifetime counts), so cooldowns and once-only lines hold across reloads and departures; the first conversation is remembered as `met`.
+
 ## Targets
 `{"targets": [{"context": "greeting", "speaker": "personality:<id>", "min_selectable": 6, "min_specific": 2, "gate": false}]}`: `speaker` defaults to any; `gate: true` makes the command fail when unmet.

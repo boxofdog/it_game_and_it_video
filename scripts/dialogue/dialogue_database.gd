@@ -8,6 +8,12 @@ const ENTRY_KEYS := ["id", "speaker", "context", "when", "priority", "weight", "
 const CHOICE_KEYS := ["id", "text", "when", "outcome", "next"]
 const SCOPES := ["personality", "species", "villager"]
 const SCOPE_RANK := {"shared": 0, "personality": 1, "species": 2, "villager": 3}
+## Where a dimension's value comes from in a save ("from"), read by
+## VillagerDialogue. Dimensions without one are supplied by the caller
+## (season, time of day, the gift just given).
+const SOURCE_KEYS := ["record", "relationship", "memory", "note", "default"]
+const MEMORY_KEYS := ["kind", "role", "with", "details", "not_followed_by"]
+const RECORD_FIELDS := ["residency", "cult", "condition"]
 
 var registry: Dictionary = {}
 ## dimension name -> definition (with "step" filled in for numbers)
@@ -95,6 +101,8 @@ func _load_registry(r: Dictionary) -> void:
 		for c in def.get("contexts", []):
 			if not r.get("contexts", {}).has(c):
 				errors.append("%s: unknown context \"%s\"" % [where, c])
+		if def.has("from"):
+			_check_source(def, where)
 		dims[name] = def
 	contexts = r.get("contexts", {})
 	if contexts.is_empty():
@@ -127,6 +135,66 @@ func _load_registry(r: Dictionary) -> void:
 			errors.append("registry.json: every exclusion needs a reason")
 	for rule in r.get("unknown", []):
 		unknowns.append({"when": DialogueConditions.normalize(rule.get("when"), dims, errors, "registry.json unknown"), "reason": String(rule.get("note", "not modelled yet"))})
+
+
+## A dimension read from the save: exactly one of
+##   {"record": "cult"}                         a field of the villager's record
+##   {"relationship": "affinity", "default": 0} how the villager regards the player
+##   {"memory": {...}}                          bool: do they remember such an event?
+##   {"memory": {...}, "note": "feeling", "default": "none"}
+##                                              enum/number: their note on the latest one
+## memory filters (all optional): kind, role (the villager's), with (another
+## participant), details (must contain these), not_followed_by (no event of
+## this kind links back to it, e.g. a dispute nobody settled).
+func _check_source(def: Dictionary, where: String) -> void:
+	var src: Variant = def.from
+	if not src is Dictionary:
+		errors.append("%s: from must be an object" % where)
+		return
+	for k in src:
+		if not k in SOURCE_KEYS:
+			errors.append("%s: from has unknown field \"%s\"" % [where, k])
+	var kinds := ["record", "relationship", "memory"].filter(func(k): return src.has(k))
+	if kinds.size() != 1:
+		errors.append("%s: from needs exactly one of record, relationship or memory" % where)
+		return
+	match kinds[0]:
+		"record":
+			if not src.record in RECORD_FIELDS:
+				errors.append("%s: record field must be one of %s" % [where, RECORD_FIELDS])
+		"relationship":
+			if not src.relationship is String or def.type != "number":
+				errors.append("%s: relationship sources need a value name and a number dimension" % where)
+		"memory":
+			if not src.memory is Dictionary:
+				errors.append("%s: memory must be an object" % where)
+				return
+			for k in src.memory:
+				if not k in MEMORY_KEYS:
+					errors.append("%s: memory has unknown filter \"%s\" (use %s)" % [where, k, MEMORY_KEYS])
+			if src.memory.has("details") and not src.memory.details is Dictionary:
+				errors.append("%s: memory details must be an object" % where)
+			if src.has("note") == (def.type == "bool"):
+				errors.append("%s: a bool reads whether a memory exists; other types read a note, so give one" % where)
+	if src.has("default") and not _valid_value(def, src.default):
+		errors.append("%s: default %s isn't a valid value" % [where, src.default])
+
+
+func _valid_value(def: Dictionary, v: Variant) -> bool:
+	match def.type:
+		"bool": return v is bool
+		"enum": return v in def.get("values", [])
+		"number": return (v is int or v is float) and v >= float(def.get("min", 0)) and v <= float(def.get("max", 0))
+	return false
+
+
+## Actions a choice can lead to: a list of names, or {name: {"remember": kind}}
+## where picking it is remembered as an event of that kind.
+func action_memory(action: String) -> String:
+	var actions: Variant = registry.get("actions", [])
+	if actions is Dictionary and actions.get(action) is Dictionary:
+		return String(actions[action].get("remember", ""))
+	return ""
 
 
 func _check_number_dim(def: Dictionary, where: String) -> void:
@@ -180,6 +248,8 @@ func _add_entry(raw: Variant, path: String) -> void:
 	for k in e.repeat:
 		if not k in ["cooldown", "max_uses"] or not (e.repeat[k] is float or e.repeat[k] is int) or e.repeat[k] < 0:
 			errors.append("%s: repeat takes cooldown and max_uses (numbers)" % where)
+		elif k == "cooldown" and e.repeat[k] > VillagerState.RECENT_LINES:
+			errors.append("%s: cooldown can be at most %d (lines a save remembers)" % [where, VillagerState.RECENT_LINES])
 	if raw.has("text") == raw.has("lines"):
 		errors.append("%s: needs exactly one of text or lines" % where)
 	var lines: Array = [raw.get("text")] if raw.has("text") else raw.get("lines", [])

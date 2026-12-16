@@ -40,8 +40,8 @@ GameState.villagers.set_memory_note("villager:villager_4", e, "feeling", "resent
 - **Links** `{name: ref}`: what it's about. `event:`, `villager:` and `property:` refs are checked; future types (`item:pinecone`, `letter:letter_7`) are kept as written until their system exists. A later turn (a settlement, a reply, a broken promise) is a new event linking back, so history is never overwritten.
 - **Details**: the event's own facts as plain data (a letter's text, the reason for a dispute).
 - **Notes**: one person's take on their memory (`feeling`, `kept`, `heard_from`, `significance`). Others can remember an event they weren't part of with `remember` (overheard, gossip).
-- Find things with `find_events({"kind", "involving", "role", "linked_to"})` and `memories(who, kind)`.
-- Kinds in use: `arrived` (role `arrival`), `departed` (`leaver`). Systems that add kinds list them and their roles and links here. Letter, gift and dispute shapes appear in the tests as examples only (proposal, awaiting owner review).
+- Find things with `find_events({"kind", "involving", "role", "linked_to"})` and `memories(who, kind)`. Dialogue reads memories through [registry dimensions](../dialogue/README.md#state-from-the-save), so lines can depend on them.
+- Kinds in use: `arrived` (role `arrival`), `departed` (`leaver`), `met` (player and villager, first conversation), `cult_invitation` (`chooser`, `addressed`; details `entry`, `choice`, `outcome`). Systems that add kinds list them and their roles and links here. Letter, gift and dispute shapes appear in the tests as examples only (proposal, awaiting owner review).
 
 ## Saves
 `GameState.save_slot(name)` / `load_slot(name)` write and read `user://saves/<name>.json` ([format](../../scripts/save/save_file.gd)): versioned, atomically written, validated on load (every reference must resolve, or the save is refused, never half-loaded). Records of villagers removed from content are kept with a warning. Changing the format: bump `SaveFile.VERSION` and add a migration step. Tests: [test_villagers](../../tests/test_villagers.gd).

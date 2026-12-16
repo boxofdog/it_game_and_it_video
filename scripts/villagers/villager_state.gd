@@ -27,6 +27,9 @@ extends RefCounted
 ##   own notes about it (how they felt, whether they kept the letter).
 ## - Properties: homes, with their building and interior, kept apart from who
 ##   lives there (a villager's record names their home).
+## - Lines: which dialogue entries each villager has said (recent ones in
+##   order, for cooldowns; lifetime counts, for once-only lines). Ordinary
+##   chatter; anything that matters is an event. See VillagerDialogue.
 ##
 ## Read with the getters (they return copies); change through the methods, so
 ## references always stay valid. Save format: to_dict() / from_dict().
@@ -35,7 +38,9 @@ const PLAYER := "player"
 const VILLAGER_PREFIX := "villager:"
 const RESIDENCY := ["resident", "away"]
 const OVERRIDES := ["name", "visual", "colors"]
-const SECTIONS := ["records", "relationships", "events", "memories", "properties"]
+const SECTIONS := ["records", "relationships", "events", "memories", "properties", "lines"]
+## How many recent lines per villager a save keeps (the longest cooldown).
+const RECENT_LINES := 20
 ## Ref types this state can check; others belong to future systems.
 const KNOWN_REF_TYPES := ["villager", "event", "property"]
 const KIND_PATTERN := "^[a-z][a-z0-9_.]*$"
@@ -46,6 +51,7 @@ var _relationships := {}  # from ref -> to ref -> {name: value}
 var _events := {}         # event id -> {kind, day, participants {ref: role}, links {name: ref}, details}
 var _memories := {}       # entity ref -> [{event, notes}]
 var _properties := {}     # property id -> {building, interior}
+var _lines := {}          # villager id -> {recent [entry ids], uses {entry id: count}}
 
 
 func _init(cat: VillagerCatalog) -> void:
@@ -302,13 +308,34 @@ func find_events(filter: Dictionary) -> Array:
 	return out
 
 
+# --- Dialogue history ----------------------------------------------------------
+
+## Notes that this villager said a dialogue entry (by its stable id).
+func note_line_said(id: String, entry_id: String) -> void:
+	if not _check_record(id) or entry_id == "":
+		return
+	if not _lines.has(id):
+		_lines[id] = {"recent": [], "uses": {}}
+	var h: Dictionary = _lines[id]
+	h.recent.append(entry_id)
+	if h.recent.size() > RECENT_LINES:
+		h.recent = h.recent.slice(h.recent.size() - RECENT_LINES)
+	h.uses[entry_id] = int(h.uses.get(entry_id, 0)) + 1
+
+
+## {"recent": [entry ids, oldest first], "uses": {entry id: times said}}.
+## Entry ids that dialogue no longer has are harmless and kept.
+func line_history(id: String) -> Dictionary:
+	return _lines.get(id, {"recent": [], "uses": {}}).duplicate(true)
+
+
 # --- Saving ---------------------------------------------------------------------
 
 ## Plain JSON-safe data for the save file.
 func to_dict() -> Dictionary:
 	return {"records": _records.duplicate(true), "relationships": _relationships.duplicate(true),
 		"events": _events.duplicate(true), "memories": _memories.duplicate(true),
-		"properties": _properties.duplicate(true)}
+		"properties": _properties.duplicate(true), "lines": _lines.duplicate(true)}
 
 
 ## Rebuilds a save's villagers, or returns null and lists what's wrong in
@@ -355,6 +382,14 @@ static func from_dict(cat: VillagerCatalog, data: Dictionary, errors: Array, war
 			s._memories[who] = list.map(func(m): return {"event": m.event, "notes": m.get("notes", {})})
 		else:
 			errors.append("memories of \"%s\": bad data" % who)
+	for id in data.get("lines", {}):
+		var h: Variant = data.lines[id]
+		if h is Dictionary and h.get("recent", []) is Array and h.get("uses", {}) is Dictionary:
+			s._lines[id] = {"recent": h.get("recent", []).map(func(x): return String(x)), "uses": {}}
+			for e in h.get("uses", {}):
+				s._lines[id].uses[e] = int(h.uses[e])
+		else:
+			errors.append("lines of \"%s\": bad data" % id)
 	errors.append_array(s.validate())
 	return s if errors.size() == start else null
 
@@ -397,6 +432,9 @@ func validate() -> Array:
 			if not _json_safe(m.notes):
 				out.append("memory of %s: notes on \"%s\" must be plain data" % [who, m.event])
 			seen[m.event] = true
+	for id in _lines:
+		if not _records.has(id):
+			out.append("lines: \"%s\" hasn't been introduced" % id)
 	return out
 
 

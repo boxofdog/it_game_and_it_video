@@ -26,10 +26,12 @@ static func eligible(db: DialogueDatabase, profile: Dictionary, context: String,
 	return db.entries.filter(func(e): return is_eligible(e, profile, context, state))
 
 
-## history: entry ids said before, oldest first.
-static func blocked_by_history(entry: Dictionary, history: Array) -> bool:
+## history: entry ids said before, oldest first. uses (optional): lifetime
+## counts per entry id, for when history only holds the recent ones (saves).
+static func blocked_by_history(entry: Dictionary, history: Array, uses: Dictionary = {}) -> bool:
 	var max_uses := int(entry.repeat.get("max_uses", 0))
-	if max_uses > 0 and history.count(entry.id) >= max_uses:
+	var used := int(uses[entry.id]) if uses.has(entry.id) else history.count(entry.id)
+	if max_uses > 0 and used >= max_uses:
 		return true
 	var cooldown := int(entry.repeat.get("cooldown", 0))
 	return cooldown > 0 and history.slice(maxi(history.size() - cooldown, 0)).has(entry.id)
@@ -43,13 +45,13 @@ static func top_tier(candidates: Array) -> Array:
 
 
 ## The entries that could be said right now (before the weighted roll).
-static func candidates(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary, history: Array = []) -> Array:
-	return top_tier(eligible(db, profile, context, state).filter(func(e): return not blocked_by_history(e, history)))
+static func candidates(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary, history: Array = [], uses: Dictionary = {}) -> Array:
+	return top_tier(eligible(db, profile, context, state).filter(func(e): return not blocked_by_history(e, history, uses)))
 
 
 ## Returns the chosen entry, or {} when nothing can be said.
-static func pick(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary, history: Array, rng: RandomNumberGenerator) -> Dictionary:
-	var pool := candidates(db, profile, context, state, history)
+static func pick(db: DialogueDatabase, profile: Dictionary, context: String, state: Dictionary, history: Array, rng: RandomNumberGenerator, uses: Dictionary = {}) -> Dictionary:
+	var pool := candidates(db, profile, context, state, history, uses)
 	if pool.is_empty():
 		return {}
 	var total := 0.0

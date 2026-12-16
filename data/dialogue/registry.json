@@ -3,14 +3,19 @@
   "dimensions": {
     "relationship": {
       "type": "number", "min": -100, "max": 100, "integer": true,
-      "buckets": {"hostile": [-100, -31], "neutral": [-30, 29], "friendly": [30, 69], "close": [70, 100]}
+      "buckets": {"hostile": [-100, -31], "neutral": [-30, 29], "friendly": [30, 69], "close": [70, 100]},
+      "from": {"relationship": "affinity", "default": 0}
     },
-    "cult": {"type": "enum", "values": ["nonmember", "recruited", "devoted"]},
+    "cult": {"type": "enum", "values": ["nonmember", "recruited", "devoted"], "from": {"record": "cult"}},
     "mood": {"type": "enum", "values": ["calm", "happy", "upset", "afraid"]},
     "season": {"type": "enum", "values": ["spring", "summer", "autumn", "winter"]},
     "time_of_day": {"type": "enum", "values": ["morning", "day", "evening", "night"]},
     "holiday": {"type": "enum", "values": ["none", "holiday_a"]},
-    "has_met": {"type": "bool"},
+    "has_met": {"type": "bool", "from": {"memory": {"kind": "met", "with": "player"}}},
+    "got_gift_from_player": {"type": "bool", "notes": "SAMPLE memory dimension", "from": {"memory": {"kind": "gift", "role": "receiver", "with": "player"}}},
+    "letter_feeling": {"type": "enum", "values": ["none", "insulted", "touched"], "notes": "SAMPLE: their note on the latest letter from the player",
+      "from": {"memory": {"kind": "letter", "role": "recipient", "with": "player"}, "note": "feeling", "default": "none"}},
+    "unsettled_dispute": {"type": "bool", "notes": "SAMPLE: a dispute of theirs nobody has settled", "from": {"memory": {"kind": "dispute", "role": "disputant", "not_followed_by": "dispute_settled"}}},
     "gift_reaction": {"type": "enum", "values": ["loved", "liked", "disliked"], "contexts": ["gift_received"]}
   },
   "contexts": {
@@ -19,7 +24,7 @@
     "gift_received": {"description": "Player gives a gift", "axes": ["gift_reaction", "relationship"]},
     "patron_mentioned": {"description": "Player brings up the patron", "axes": ["cult", "mood"]}
   },
-  "actions": ["end_conversation", "invite_to_cult"],
+  "actions": {"end_conversation": {}, "invite_to_cult": {"remember": "cult_invitation"}},
   "exclusions": [
     {"when": {"cult": "devoted", "relationship": "hostile"}, "reason": "SAMPLE rule: devoted cultists are never hostile to the player (owner to confirm or delete)"}
   ],

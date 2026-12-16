@@ -52,6 +52,9 @@ static func describe(s: VillagerState) -> String:
 		out.append("  %s \"%s\" (%s): %s, home %s, cult %s, condition %s%s" % [id, v.get("name", "?"), v.get("species", "?"),
 			v.residency, v.home if v.home != "" else "none", v.cult, v.condition,
 			", changed " + str(s.record(id).overrides) if not s.record(id).overrides.is_empty() else ""])
+		var said: Array = s.line_history(id).recent
+		if not said.is_empty():
+			out.append("    recently said: %s" % ", ".join(said))
 	out.append("Properties: %d" % s.property_ids().size())
 	for p in s.property_ids():
 		out.append("  %s: %s, lived in by %s" % [p, s.property(p).building, s.occupants(p)])
