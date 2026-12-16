@@ -34,6 +34,8 @@ func _initialize() -> void:
 	await _settle()
 	player.teleport(spawn)
 	await _turn_on_spot()
+	player.teleport(spawn)
+	await _gaze()
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(1 if failures else 0)
 
@@ -190,6 +192,40 @@ func _turn_on_spot() -> void:
 func _action_dir(action: String, cam: Camera3D) -> Vector3:
 	var dirs := {"move_left": Vector3.LEFT, "move_right": Vector3.RIGHT, "move_forward": Vector3.FORWARD, "move_back": Vector3.BACK}
 	return Basis(Vector3.UP, cam.global_rotation.y) * dirs[action]
+
+
+func _gaze() -> void:
+	print("Looking up and down: near the ground down, mid-screen level, far up; smooth")
+	_release_all()
+	await _wait(40)
+	var ctrl = player.get_node("Controller")
+	var eyes: Vector3 = ctrl._eyes()
+	var fwd := Basis(Vector3.UP, player.facing_yaw) * Vector3.FORWARD
+	var pitches: Array[float] = []
+	for k in 66:  # 0 to 6.5 m in 10 cm steps
+		var g: Vector3 = ctrl.gaze_point(eyes, player.global_position + fwd * (0.1 * k))
+		var d: Vector3 = ctrl._cursor_target(eyes, g, 1.0) - eyes
+		pitches.append(rad_to_deg(atan2(-d.y, Vector2(d.x, d.z).length())))  # + = down
+	var step := 0.0
+	var rising := true
+	for k in range(1, pitches.size()):
+		step = maxf(step, absf(pitches[k] - pitches[k - 1]))
+		if k >= 7:  # from the deepest nod (right under him he eases back to level) outwards
+			rising = rising and pitches[k] <= pitches[k - 1] + 0.01
+	check(pitches[10] > 15.0, "a cursor 1 m away has him looking down at it (%.0f deg)" % pitches[10])
+	check(absf(pitches[25]) < 3.0, "2.5 m away, level (%.0f deg)" % pitches[25])
+	check(pitches[65] < -15.0, "out at the edge of the screen, up (%.0f deg)" % -pitches[65])
+	check(rising and step < 12.0, "his gaze lifts steadily with distance, never jumping (at most %.1f deg per 10 cm)" % step)
+	var wall: Vector3 = ctrl.gaze_point(eyes, player.global_position + fwd * 4.0 + Vector3.UP * 2.0)
+	check(wall.y > eyes.y + 0.5, "something tall he looks up at")
+	var looks := []
+	for push in [0.45, 1.0]:
+		Input.action_press("look_forward", push)
+		await _wait(50)
+		looks.append(own.head_look.x)
+		Input.action_release("look_forward")
+	check(looks[0] > 5.0 and looks[1] < -5.0, "the stick: a nudge looks down near him (%.0f deg), a full push far out and up (%.0f deg)" % [looks[0], -looks[1]])
+	await _wait(30)
 
 
 ## The move action whose screen direction is closest to a world direction.
