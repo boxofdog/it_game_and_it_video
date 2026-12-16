@@ -1094,10 +1094,10 @@ def spring(x, v, target, hz, damping, dt):
     v += (w * w * (target - x) - 2 * damping * w * v) * dt
     return x + v * dt, v
 
-GETUP_FRAMES = GATHER_START + 3 * GATHER_CYCLE  # ends on the run's first frame
+GETUP_FRAMES = GATHER_START + 5 * GATHER_CYCLE  # ends on the run's first frame
 # Body keys: (frame, low, lean, feet_in). Frame 0 matches the slide.
-GETUP_KEYS = [(0, 1.0, SLIDE_TILT, 0.0), (4, 0.75, 22, 1.0), (9, 0.3, 14, 1.0),
-              (13, 0.0, 9, 1.0), (GETUP_FRAMES, 0.0, 7, 1.0)]
+GETUP_KEYS = [(0, 1.0, SLIDE_TILT, 0.0), (6, 0.75, 22, 1.0), (11, 0.3, 14, 1.0),
+              (15, 0.0, 9, 1.0), (GETUP_FRAMES, 0.0, 7, 1.0)]
 def getup_body(t):
     for (f0, *a), (f1, *b) in zip(GETUP_KEYS, GETUP_KEYS[1:]):
         if t <= f1:
@@ -1109,9 +1109,10 @@ new_action("get_up", GETUP_FRAMES)
 # Follow-through: the hips pop up first and the back follows a segment at a
 # time, each of lower back, midsection, chest and head a spring chasing the
 # one below it (world pitch, degrees), so it unrolls up the spine, whips past
-# into a forward nod and settles before the run. Each bend is capped so it
-# stays a curl, never a fold.
-WHIP = ((7.0, 0.32, 20), (6.2, 0.3, 22), (5.5, 0.28, 24), (3.4, 0.26, 35))  # hz, damping, cap
+# into a forward nod and settles as he runs on. Slow and well damped, so the
+# bend reads: one big whip, no bobbling. Each bend eases into a soft cap
+# (tanh) so it stays a curl, never a fold, and never sticks at a limit.
+WHIP = ((2.3, 0.45, 36), (2.0, 0.44, 38), (1.7, 0.42, 40), (1.35, 0.42, 52))  # hz, damping, cap
 SUB = 8
 dt = 1 / 30 / SUB
 seg = None
@@ -1138,10 +1139,7 @@ for f in range(GETUP_FRAMES + 1):
         parent = lean
         for j, (hz, damping, cap) in enumerate(WHIP):
             seg[j], seg_v[j] = spring(seg[j], seg_v[j], parent + want[j], hz, damping, dt)
-            bend = max(-cap, min(cap, seg[j] - parent))
-            if bend != seg[j] - parent:
-                seg_v[j] *= 0.6
-            seg[j] = parent + bend
+            seg[j] = parent + cap * math.tanh((seg[j] - parent) / cap)
             parent = seg[j]
         arm, arm_v = spring(arm, arm_v, seg[2], 2.2, 0.25, dt)
         rise = (z - prev_z) / dt               # m/s up

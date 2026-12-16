@@ -617,7 +617,7 @@ func _initialize() -> void:
 	check(not player.sliding and own.current == &"get_up" and past > 0.0 and past < 1.0,
 		"slides down and pops back up just past the slope (%.2f m past, %s)" % [past, own.current])
 	var gather := 0
-	while gather < 90 and own.current != &"run":
+	while gather < 150 and own.current != &"run":  # the get-up's whip runs on into his stride
 		await physics_frame
 		gather += 1
 		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
