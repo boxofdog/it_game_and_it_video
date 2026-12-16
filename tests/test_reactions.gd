@@ -8,6 +8,8 @@ var intrusion := -INF
 var forward := INF
 var spine_min := INF
 var spine_max := -INF
+var swings := 0
+var forward_lean := false
 var planted := 0.0
 var lifted := INF
 
@@ -104,10 +106,19 @@ func _initialize() -> void:
 			player.move_direction = Vector3.ZERO
 			spine_min = INF
 			spine_max = -INF
-			for i in 420: await physics_frame
+			var low := INF
+			var high := -INF
+			swings = 0
+			forward_lean = false
+			for i in 420:
+				await physics_frame
+				low = minf(low, visual.scale.y)
+				high = maxf(high, visual.scale.y)
+			check(low < 0.92 and high > 1.04, "squashes and stretches (%.2f to %.2f)" % [low, high])
+			check(swings >= 5 and swings <= 7, "slow balance (%d half swings in 7 seconds)" % swings)
 			check(player.ledge_direction != Vector3.ZERO and visual.global_position.z > -0.15 and player.position.z <= -0.349,
 				"pushing in holds the closer stance after letting go")
-			check(spine_max - spine_min > 0.07 and not visual.is_playing_action(), "keeps wobbling through idle")
+			check(spine_max - spine_min > 0.27 and not visual.is_playing_action(), "keeps wobbling through idle")
 			check(lifted > 0.07 and planted < 0.07, "one foot up %.3f, planted foot %.3f" % [lifted, planted])
 			player.move_direction = Vector3.FORWARD
 			for i in 25: await physics_frame
@@ -162,6 +173,11 @@ func _measure(sk: Skeleton3D, visual: GlbCharacterVisual) -> void:
 	if visual._balance.balance_weight() > 0.8:
 		var neck := sk.get_bone_global_pose(sk.find_bone("head")).origin
 		var hips := sk.get_bone_global_pose(sk.find_bone("hips")).origin
+		# Sample the final pose here, before Godot restores the base clip.
+		var lean := neck.z - hips.z
+		if absf(lean) > 0.09 and forward_lean != (lean > 0.0):
+			forward_lean = lean > 0.0
+			swings += 1
 		spine_min = minf(spine_min, neck.z - hips.z)
 		spine_max = maxf(spine_max, neck.z - hips.z)
 	if visual._balance.perch >= 1.0:

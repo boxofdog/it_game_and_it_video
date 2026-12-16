@@ -3,11 +3,13 @@ extends SkeletonModifier3D
 ## stair contacts and HeadGuard so those still have final say over the limbs.
 
 const DURATION := 1.1
-const RATE := TAU * 1.9
+const CATCH_RATE := TAU * 1.12
+const PERCH_RATE := TAU / 2.3
 
 var depth := 0.0
 var teeter := 0.0
 var elapsed := 0.0
+var rock := 0.0
 var perch := 0.0
 var phase := 0.0
 var _walls := [Plane(), Plane()]
@@ -25,6 +27,7 @@ func contact(side: int, wall: Plane, delta: float) -> void:
 
 func begin_teeter() -> void:
 	elapsed = 0.0
+	rock = 0.0
 	teeter = DURATION
 
 
@@ -34,6 +37,8 @@ func update(immersion: float, speed: float, delta: float, holding: bool) -> void
 		begin_teeter()
 	if teeter > 0.0:
 		elapsed += delta
+		# Integrate the changing tempo so pressing closer never jumps phase.
+		rock = fmod(rock + delta * lerpf(CATCH_RATE, PERCH_RATE, perch), TAU)
 		teeter = maxf(0.4 if holding else 0.0, teeter - delta * (2.0 if speed > 0.8 else 1.0))
 	perch = move_toward(perch, 1.0 if holding else 0.0, delta / (0.28 if holding else 0.16))
 	phase = fmod(phase + delta * lerpf(5.0, 18.0, smoothstep(0.54, 1.0, depth)), TAU)
@@ -63,12 +68,17 @@ func _process_modification() -> void:
 	var panic := smoothstep(0.55, 0.95, depth)
 	for side in [".L", ".R"]:
 		var sign_x := 1.0 if side == ".L" else -1.0
-		var angle := phase if water > 0.0 else elapsed * RATE
+		var angle := phase if water > 0.0 else rock
 		var swing := sign_x * sin(angle)
 		var reach := sign_x * cos(angle)
 		var target := Vector3(sign_x, -0.25 + depth + panic * 0.65 + swing * (0.12 + panic * 1.55), 0.25 + reach * (0.25 + panic * 0.6))
 		if flail > water:
 			target = Vector3(sign_x, 0.15 + swing * 1.2, reach * 1.3)
+			# Throw both arms against the fall, one a beat behind the other.
+			var sweep := rock - 0.35 + sign_x * 0.32
+			var flutter := sin(sweep * 6.0) * 0.25
+			var brace := Vector3(sign_x, 0.32 + 0.85 * cos(sweep) + flutter, -1.65 * sin(sweep))
+			target = target.lerp(brace, perch)
 		if water + flail > 0.0:
 			_aim(sk, side, target, maxf(water, flail))
 		var i := 0 if sign_x > 0 else 1
@@ -81,7 +91,7 @@ func _process_modification() -> void:
 # Fold the free peg behind him from the hip and knee, with a little
 # counter-kick on each forward wobble. The left leg keeps its stance.
 func _lift_peg(sk: Skeleton3D, weight: float) -> void:
-	var kick := sin(elapsed * RATE - 0.6)
+	var kick := sin(rock - 0.4) + 0.16 * sin(rock * 5.0)
 	for joint in ["thigh.R", "shin.R"]:
 		var bone := sk.find_bone(joint)
 		if bone < 0:
@@ -94,18 +104,24 @@ func _lift_peg(sk: Skeleton3D, weight: float) -> void:
 		sk.set_bone_global_pose(bone, pose)
 
 
-# The hips stay planted. The chest catches up about three frames after
-# the lower back, with a smaller second swing as he regains his balance.
+# Linger near the tipping points. Each joint catches up a little later,
+# then shivers as he tries to arrest the swing.
 func _wobble(sk: Skeleton3D, weight: float) -> void:
-	var amplitude := deg_to_rad(5.5) * weight * lerpf(1.0, 0.65, minf(elapsed / DURATION, 1.0))
-	var phase_x := elapsed * RATE
-	for joint in ["lower_back", "midsection", "chest"]:
+	var catch_angle := 5.5 * lerpf(1.0, 0.65, minf(elapsed / DURATION, 1.0))
+	var angle := rock
+	for joint in ["lower_back", "midsection", "chest", "head"]:
 		var bone := sk.find_bone(joint)
 		if bone >= 0:
+			var swing := sin(angle)
+			var hold := swing * (1.45 - 0.45 * swing * swing)
+			var jiggle := sin(6.0 * angle) * swing * swing
+			var bend := lerpf(catch_angle * swing, 13.0 * hold + 1.6 * jiggle, perch)
+			if joint == "head":
+				bend = perch * (-9.0 * hold - 7.0 * cos(angle) + 4.0 * jiggle)
 			var pose := sk.get_bone_global_pose(bone)
-			pose.basis = pose.basis.rotated(Vector3.RIGHT, amplitude * sin(phase_x))
+			pose.basis = pose.basis.rotated(Vector3.RIGHT, deg_to_rad(bend) * weight)
 			sk.set_bone_global_pose(bone, pose)
-		phase_x -= 0.4
+		angle -= lerpf(0.4, 0.15, perch)
 
 
 # Fold the arm forward *along* the surface, even when facing diagonally

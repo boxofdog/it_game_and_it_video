@@ -415,7 +415,7 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 	var limit := lerpf(max_bank_walk, max_bank_sprint, sprint) * clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
 	var target := 0.0 if transition != &"" else clampf(speed * _turn_rate * bank_per_ms2, -limit, limit)
 	if _balance:
-		target += _balance.balance_weight() * (sin(_balance.elapsed * Balance.RATE) * 7.0 + 7.0 * _balance.perch)
+		target += _balance.balance_weight() * (sin(_balance.rock) * 7.0 + 7.0 * _balance.perch)
 		target += smoothstep(0.55, 1.0, _balance.depth) * sin(_balance.phase) * 5.0
 	var w := TAU * bank_hz
 	_bank_vel += (w * w * (target - _bank) - 2.0 * bank_damping * w * _bank_vel) * delta
@@ -447,13 +447,21 @@ func _update_springs(delta: float) -> void:
 		_follow.nod = deg_to_rad(surge_nod) * tuck
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
 	if _balance:
-		lean_target += _balance.balance_weight() * 9.0
+		lean_target += _balance.balance_weight() * lerpf(9.0, 4.0 + 5.0 * sin(_balance.rock), _balance.perch)
 		lean_target -= 6.0 * _balance.depth
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
 	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
+	# Compress at each catch and spring long through centre. The narrow
+	# squeeze gives the soft bones a little recoil after each reversal.
+	var load := 0.0
+	if _balance and _balance.teeter > 0.0:
+		load = _balance.balance_weight() * _balance.perch
+		var bend := sin(_balance.rock)
+		stretch_target += load * (0.055 - 0.16 * pow(bend, 6.0))
 	_stretch_vel += (w * w * (stretch_target - _stretch) - 2.0 * spring_damping * w * _stretch_vel) * delta
-	_stretch = clampf(_stretch + _stretch_vel * delta, -max_stretch * 1.5, max_stretch * 1.5)
+	var limit := max_stretch * 1.5 + load * 0.065
+	_stretch = clampf(_stretch + _stretch_vel * delta, -limit, limit)
 	rotation.x = deg_to_rad(-_lean)
 	var k := 1.0 + _stretch
 	scale = Vector3(1.0 / sqrt(k), k, 1.0 / sqrt(k))
