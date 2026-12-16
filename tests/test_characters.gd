@@ -62,7 +62,7 @@ func _initialize() -> void:
 	Input.action_release("move_left")
 	await physics_frame
 	await physics_frame
-	check(own.transition == &"", "letting go of a short sprint just eases to a halt")
+	check(own.transition in [&"settle_l", &"settle_r"], "letting go of a short sprint settles, not the hard stop (%s)" % own.transition)
 	for i in 30: await physics_frame
 	Input.action_press("move_left")
 	for i in 100: await physics_frame

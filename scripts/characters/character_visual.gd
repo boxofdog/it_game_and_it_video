@@ -21,6 +21,10 @@ const ATTACH_POINTS: Array[StringName] = [ATTACH_HEAD, ATTACH_NECK, ATTACH_FACE,
 var blinker: Blinker
 ## Direction toward the drop during a sustained one-foot balance.
 var ledge_direction := Vector3.ZERO
+## The pace (m/s) he's being asked for right now (the stick), set by the motor
+## before update_locomotion; -1 if unknown. A slow pace asked for picks a
+## careful gait; easing through it on the way up or down doesn't.
+var intended_speed := -1.0
 var _attachments: Dictionary = {}
 
 

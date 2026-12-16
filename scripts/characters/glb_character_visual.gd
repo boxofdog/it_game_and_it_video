@@ -40,10 +40,14 @@ const BONE_ATTACHMENTS := {
 	"handr": ATTACH_HAND_R,
 	"chest": ATTACH_BODY,
 }
-const LOCOMOTION := [&"idle", &"walk", &"run"]
+const LOCOMOTION := [&"idle", &"creep", &"walk", &"run"]
+## Gaits in order of pace; switching between them keeps the step phase.
+const GAITS := [&"creep", &"walk", &"run"]
+## Transitions locomotion can't interrupt but steering again can.
+const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
-const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
+const LOOPED := [&"idle", &"creep", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -51,6 +55,14 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 ## Fallback ground speed (m/s) at which walk/run look right at 1x, used only
 ## when the rig has no foot bones to measure.
 @export var walk_anim_speed: float = 4.0
+## Fallback creep pace (m/s at 1x) without foot bones to measure.
+@export var creep_anim_speed: float = 1.0
+## Around each change of gait (creep/walk, walk/run) the step rate blends from
+## one gait's to the other's over this much speed either side (m/s), so the
+## cadence never jumps; the clips cross-fade over `gait_blend` seconds at the
+## same step phase.
+@export var gait_band: float = 0.45
+@export var gait_blend: float = 0.3
 @export var run_anim_speed: float = 7.0
 ## Lean forward when speeding up and back when stopping (degrees at most).
 @export var max_accel_lean: float = 5.0
@@ -104,6 +116,13 @@ const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"
 @export var arm_hz: float = 2.2
 @export_range(0.05, 1.0) var arm_damping: float = 0.25
 @export var arm_push: float = 0.035
+## Noodle arms: each forearm joint lags the one above on its own spring (see
+## FollowThrough): catch-up (Hz), wobble (lower = more), how much of a turn
+## it lags (0..1) and the most each joint bends (degrees).
+@export var noodle_hz: float = 5.0
+@export_range(0.05, 1.0) var noodle_damping: float = 0.18
+@export_range(0.0, 1.0) var noodle_lag: float = 0.35
+@export var noodle_max_degrees: float = 20.0
 ## How much the chest's own motion in looping cycles (walk, run, idle, clamber)
 ## drives it; transitions use all of theirs. The get-up has it baked in.
 @export_range(0.0, 1.0) var cycle_follow: float = 0.3
@@ -270,7 +289,7 @@ func _measure_strides() -> void:
 	if foot < 0:
 		return
 	var to_world := skeleton.global_transform.basis
-	for clip in [&"walk", &"run"]:
+	for clip in GAITS:
 		if not has_clip(clip):
 			continue
 		var length := animation_player.get_animation(clips[clip]).length
@@ -348,29 +367,68 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		return  # a transition clip is in charge until it ends or is cut short
 	var want: StringName = &"idle"
 	var jog_at := (walk_speed + sprint_speed) * 0.5
+	var creep_at := _creep_at(walk_speed)
 	var hysteresis := 0.15 if current == &"run" else -0.15
+	var asked := intended_speed if intended_speed >= 0.0 else speed
+	var creep_hysteresis := 0.1 if current == &"creep" else -0.1
 	if _on_stairs and _incline > 0.2 and speed > 0.3 and has_clip(&"clamber"):
 		want = &"clamber"
 	elif (speed > jog_at - hysteresis or (_scramble > 0.0 and speed > 0.3)) and has_clip(&"run"):
 		want = &"run"
+	elif speed > 0.3 and has_clip(&"creep") and asked < creep_at + creep_hysteresis and speed < creep_at + gait_band:
+		want = &"creep"  # only when a slow pace is asked for, not passing through one
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
 	if want != current and has_clip(want):
-		# Keep the step phase when switching between walk and run.
+		# Keep the step phase when switching gaits.
 		var phase := 0.0
-		if current in [&"walk", &"run"] and want in [&"walk", &"run"]:
+		var both := current in GAITS and want in GAITS
+		if both:
 			phase = animation_player.current_animation_position / maxf(animation_player.current_animation_length, 0.001)
-		animation_player.play(clips[want], blend_time)
+		animation_player.play(clips[want], gait_blend if both else blend_time)
 		if phase > 0.0:
 			animation_player.seek(phase * animation_player.current_animation_length)
 		current = want
 	match current:
-		&"walk": animation_player.speed_scale = maxf(speed / natural_speed.get(&"walk", walk_anim_speed), 0.2) * _climb_cadence()
+		&"creep", &"walk":
+			animation_player.speed_scale = _gait_rate(current, speed, creep_at, jog_at) * _climb_cadence()
 		&"clamber": animation_player.speed_scale = clampf(speed / clamber_speed, 0.5, 1.3)
 		&"run":
-			var rate := maxf(speed / natural_speed.get(&"run", run_anim_speed), 0.4)
+			var rate := _gait_rate(&"run", speed, creep_at, jog_at)
 			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))
 		_: animation_player.speed_scale = 1.0
+
+
+## The pace between the creep's and the walk's, where one gives way to the other.
+func _creep_at(walk_speed: float) -> float:
+	var creep: float = natural_speed.get(&"creep", creep_anim_speed)
+	var walk: float = natural_speed.get(&"walk", walk_anim_speed)
+	return minf((creep + walk) * 0.5, walk_speed * 0.7)
+
+
+## Playback rate for a gait at this speed: its feet keep pace with the ground,
+## except near a change of gait, where the step rate (cycles a second) blends
+## toward the neighbouring gait's so it carries straight across the switch.
+func _gait_rate(clip: StringName, speed: float, creep_at: float, jog_at: float) -> float:
+	var floor_rate := {&"creep": 0.45, &"walk": 0.2, &"run": 0.4}
+	var fallback := {&"creep": creep_anim_speed, &"walk": walk_anim_speed, &"run": run_anim_speed}
+	var cadence := func(g: StringName) -> float:
+		if not has_clip(g):
+			return 0.0
+		var r := maxf(speed / natural_speed.get(g, fallback[g]), floor_rate[g])
+		return r / maxf(animation_player.get_animation(clips[g]).length, 0.001)
+	var own: float = cadence.call(clip)
+	var lower := &""
+	var upper := &""
+	var at := 0.0
+	if absf(speed - creep_at) < gait_band and clip in [&"creep", &"walk"]:
+		lower = &"creep"; upper = &"walk"; at = creep_at
+	elif absf(speed - jog_at) < gait_band and clip in [&"walk", &"run"]:
+		lower = &"walk"; upper = &"run"; at = jog_at
+	if lower != &"" and has_clip(lower) and has_clip(upper):
+		var w := smoothstep(at - gait_band, at + gait_band, speed)
+		own = lerpf(cadence.call(lower), cadence.call(upper), w)
+	return own * animation_player.get_animation(clips[clip]).length
 
 
 func update_ground(incline: float, on_stairs: bool, run: WorldGrid.StairRun, delta: float) -> void:
@@ -406,6 +464,10 @@ func _update_follow() -> void:
 	_follow.arm_hz = arm_hz
 	_follow.arm_damping = arm_damping
 	_follow.arm_push = arm_push
+	_follow.noodle_hz = noodle_hz
+	_follow.noodle_damping = noodle_damping
+	_follow.noodle_lag = noodle_lag
+	_follow.noodle_max = deg_to_rad(noodle_max_degrees)
 	if current == &"get_up":
 		_follow.clip_weight = 0.0  # baked into the clip already
 	elif current in [&"idle", &"walk", &"run", &"clamber", &"sit"]:
@@ -513,16 +575,32 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 		&"start", &"start_sprint":
 			# Dip first, then the acceleration stretches him up and away.
 			_stretch_vel -= sprint_start_dip if event == &"start_sprint" else start_dip
-			if transition == &"stop":
+			if transition in SOFT_TRANSITIONS and transition != &"turn_step":
+				_end_transition()
+		&"turn_step":
+			# Pattering round on the spot; a bigger turn gets a little hop.
+			if transition in SOFT_TRANSITIONS:
+				_end_transition()
+			_play_transition(&"turn_step", 0.06)
+			_stretch_vel -= 0.25 + 0.6 * smoothstep(0.55, 1.0, amount)
+		&"turn_done":
+			if transition == &"turn_step":
 				_end_transition()
 		&"hard_stop":
 			# After a proper sprint (the motor decides) he skids and settles.
 			if not _play_transition(&"stop", 0.12) and transition != &"":
 				_end_transition()
 		&"stop":
-			# Anything gentler just eases to a halt.
+			# Anything gentler settles: the back foot steps up beside the
+			# planted one and he rocks to a halt (whichever foot leads now).
+			var was := current
+			var phase := 0.0
+			if animation_player and was in GAITS:
+				phase = animation_player.current_animation_position / maxf(animation_player.current_animation_length, 0.001)
 			if transition != &"":
 				_end_transition()
+			if amount > 0.4 and was in GAITS:
+				_play_transition(&"settle_l" if phase < 0.25 or phase >= 0.75 else &"settle_r", 0.12)
 		&"skid":
 			_play_transition(&"skid", 0.08)
 		&"hairpin_left", &"hairpin_right":
@@ -585,7 +663,7 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
-	if transition in [&"stop", &"get_up", &"shake_off"]:
+	if transition in [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r", &"turn_step"]:
 		_end_transition()
 
 

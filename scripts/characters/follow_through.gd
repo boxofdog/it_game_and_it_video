@@ -7,6 +7,11 @@ extends SkeletonModifier3D
 ##    chest's own motion in the clip, scaled by `clip_weight`), and
 ##  - the body speeding up or slowing down along the ground (braking flops the
 ##    head forward and swings the arms ahead; setting off tips them back).
+## The arms are noodles: past the shoulder, each joint down the forearm chain
+## (forearm, forearm_mid, forearm_end, hand) rides its own spring, lagging the
+## segment above it, so a swing ripples down the arm and the fist flops last
+## and overshoots. They only bend (no twist round the arm, which pinches the
+## mesh) and each joint is capped, so the curve stays spread along the arm.
 ## Soft parts (the "belly" and "bum" jiggle bones, where the rig has them)
 ## ride springs too, by position: they slosh against the hips' every move,
 ## including the bounce of each step, and squash a little as they're pressed.
@@ -24,6 +29,14 @@ var arm_push := 0.035
 ## The most each part can be thrown off (radians).
 var head_max := 0.5
 var arm_max := 0.7
+## Noodle joints: how quickly each catches up (Hz), how much it wobbles, how
+## much of the segment above's turn it lags (0 rigid .. 1 full inertia), the
+## most each joint bends (radians) and how far acceleration swings it.
+var noodle_hz := 5.0
+var noodle_damping := 0.18
+var noodle_lag := 0.35
+var noodle_max := deg_to_rad(20.0)
+var noodle_push := 0.02
 ## Soft parts: how quickly they catch up (Hz), how much they wobble, how far
 ## acceleration throws them (metres per m/s²), the most they move (metres)
 ## and how much they squash at full throw.
@@ -89,6 +102,8 @@ var _look_vel := Vector3.ZERO
 var head_offset := Vector3.ZERO
 var arm_offsets: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var soft_offsets: Array[Vector3] = []
+## Each arm's noodle joints' current bends (world rotation vectors), per side.
+var noodle_offsets: Array = []
 
 var _chest := -1
 ## Spine bones with their share of a tuck (just the chest on a simple rig).
@@ -102,6 +117,12 @@ var _prev_hips := Vector3.ZERO
 var _prev_hips_vel := Vector3.ZERO
 var _head_vel := Vector3.ZERO
 var _arm_vels: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+## Per side: bone ids down the forearm chain, their velocities and the world
+## rotation each one's parent had last frame.
+var _noodles: Array = []
+var _noodle_vels: Array = []
+var _noodle_prev: Array = []
+var _noodle_primed := false
 var _prev_driver := Quaternion.IDENTITY
 var _prev_pos := Vector3.ZERO
 var _prev_vel := Vector3.ZERO
@@ -130,6 +151,17 @@ func _ready() -> void:
 				_soft_vels.append(Vector3.ZERO)
 	if _spine.size() == 1:
 		_spine[_chest] = 1.0
+	for arm in _arms:
+		var side := skeleton.get_bone_name(arm).right(1)
+		var chain := []
+		for name in ["forearm", "forearm_mid", "forearm_end", "hand"]:
+			var b := skeleton.find_bone("%s.%s" % [name, side])
+			if b >= 0:
+				chain.append(b)
+		_noodles.append(chain)
+		noodle_offsets.append(chain.map(func(_b): return Vector3.ZERO))
+		_noodle_vels.append(chain.map(func(_b): return Vector3.ZERO))
+		_noodle_prev.append(chain.map(func(_b): return Quaternion.IDENTITY))
 
 
 static func _key(bone: String) -> String:
@@ -159,6 +191,11 @@ func reset() -> void:
 	for k in _soft.size():
 		soft_offsets[k] = Vector3.ZERO
 		_soft_vels[k] = Vector3.ZERO
+	for side in _noodles.size():
+		for j in _noodles[side].size():
+			noodle_offsets[side][j] = Vector3.ZERO
+			_noodle_vels[side][j] = Vector3.ZERO
+	_noodle_primed = false
 	look_now = Vector3.ZERO
 	_look_vel = Vector3.ZERO
 	eyes_now = Vector2.ZERO
@@ -215,6 +252,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		arm_offsets[k] = r[0]
 		_arm_vels[k] = r[1]
 		_apply(skeleton, _arms[k], arm_offsets[k], world)
+	_update_noodles(skeleton, world, delta)
 	# Soft parts: the hips' own acceleration (bounces included) throws them.
 	var hips_vel := (hips_pos - _prev_hips) / delta
 	if hips_vel.length() > 20.0:
@@ -232,6 +270,33 @@ func _process_modification_with_delta(delta: float) -> void:
 		soft_offsets[k] = off
 		_soft_vels[k] = sv
 		_apply_soft(skeleton, _soft[k], off)
+
+
+## Down each arm, every joint lags the segment above it (which has just been
+## posed, wobble and all), so the swing travels down to the fist.
+func _update_noodles(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
+	var push := Vector3.DOWN.cross(-_accel) * noodle_push
+	for side in _noodles.size():
+		var chain: Array = _noodles[side]
+		for j in chain.size():
+			var bone: int = chain[j]
+			var parent := skeleton.get_bone_parent(bone)
+			var parent_rot := world * skeleton.get_bone_global_pose(parent).basis.orthonormalized().get_rotation_quaternion()
+			if not _noodle_primed:
+				_noodle_prev[side][j] = parent_rot
+			var dq: Quaternion = parent_rot * _noodle_prev[side][j].inverse()
+			_noodle_prev[side][j] = parent_rot
+			if dq.w < 0.0:
+				dq = -dq
+			var turned := dq.get_axis() * dq.get_angle() * noodle_lag if dq.get_angle() > 1e-5 else Vector3.ZERO
+			var r := _spring(noodle_offsets[side][j], _noodle_vels[side][j], push, turned, noodle_hz, noodle_damping, noodle_max, delta)
+			# Bend only: drop any twist about the segment itself.
+			var along := (world * skeleton.get_bone_global_pose(bone).basis.orthonormalized().get_rotation_quaternion() * Vector3.UP).normalized()
+			var off: Vector3 = r[0] - along * r[0].dot(along)
+			noodle_offsets[side][j] = off
+			_noodle_vels[side][j] = r[1] - along * r[1].dot(along)
+			_apply(skeleton, bone, off, world)
+	_noodle_primed = true
 
 
 ## Turn the head on its gimbal, about the pivot inside the ball.

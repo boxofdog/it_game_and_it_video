@@ -34,6 +34,13 @@ signal mouse_look_changed(enabled: bool)
 @export var look_dead_zone := Vector2(0.4, 0.9)
 @export var head_zone := Vector2(0.9, 1.8)
 @export var behind_zone := Vector2(125.0, 168.0)
+## Turning, he looks where he's heading before his body comes round: "ahead"
+## is his heading, not his facing (CharacterMotor.heading_lead), and with no
+## cursor to follow his head and eyes turn into the turn by this share of it,
+## at most `lead_max` degrees. A cursor he's locked onto is never pulled away:
+## the lead only moves the point he eases back to.
+@export var lead_share := 1.0
+@export var lead_max := 70.0
 
 @onready var motor: CharacterMotor = get_parent()
 
@@ -68,6 +75,7 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	if motor.frozen:
 		v.set_head_look()
 		return
+	var lead := clampf(rad_to_deg(motor.heading_lead) * lead_share, -lead_max, lead_max)
 	var stick := Input.get_vector("look_left", "look_right", "look_forward", "look_back")
 	if stick.length() > 0.3:
 		_stick_last = true
@@ -75,16 +83,16 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		v.look_at_point(motor.global_position + out * stick_look_distance + Vector3.UP * look_height)
 		return
 	if _stick_last or not mouse_look or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
-		v.set_head_look()
+		v.set_head_look(0.0, lead)
 		return
-	_track_cursor(cam, motor.get_viewport().get_mouse_position())
+	_track_cursor(cam, motor.get_viewport().get_mouse_position(), lead)
 
 
-func _track_cursor(cam: Camera3D, at: Vector2) -> void:
+func _track_cursor(cam: Camera3D, at: Vector2, lead := 0.0) -> void:
 	var v := motor.visual
 	var target = _point_under_mouse(cam, at)
 	if target == null:
-		v.set_head_look()
+		v.set_head_look(0.0, lead)
 		return
 	var head := v.get_attachment(CharacterVisual.ATTACH_NECK)
 	var eyes: Vector3 = head.global_position + Vector3.UP * 0.3 if head else motor.global_position + Vector3.UP
@@ -100,10 +108,14 @@ func _cursor_target(eyes: Vector3, point: Vector3, off_head: float) -> Vector3:
 	var keen := off_head * smoothstep(look_dead_zone.x, look_dead_zone.y, flat)
 	keen *= 1.0 - smoothstep(behind_zone.x, behind_zone.y, absf(rad_to_deg(yaw)))
 	# Blend angles, so distant points behind him can't drag the target
-	# through his head. Ease back to a point ahead at eye height.
+	# through his head. Ease back to a point ahead at eye height: ahead the
+	# way he's heading, which leads his facing through a turn. Fully keen,
+	# this is exactly the cursor, whichever way is "ahead".
+	var heading := Basis(Vector3.UP, motor.facing_yaw + deg_to_rad(clampf(rad_to_deg(motor.heading_lead) * lead_share, -lead_max, lead_max)))
+	var dh := heading.inverse() * (point - eyes)
 	var pitch := atan2(d.y, flat)
-	var aim := Basis.from_euler(Vector3(pitch, yaw, 0.0) * keen)
-	return eyes + facing * aim * Vector3.FORWARD * lerpf(3.0, d.length(), keen)
+	var aim := Basis.from_euler(Vector3(pitch, atan2(-dh.x, -dh.z), 0.0) * keen)
+	return eyes + heading * aim * Vector3.FORWARD * lerpf(3.0, d.length(), keen)
 
 
 ## 0 with the cursor over his head on screen, rising to 1 clear of it.

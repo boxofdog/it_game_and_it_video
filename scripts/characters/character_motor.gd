@@ -51,6 +51,12 @@ signal motion(event: StringName)
 @export var surge_drop: float = 0.8
 @export var surge_gap: float = 1.0
 @export var surge_memory: float = 0.6
+## Setting off (or nearly stopped) more than `turn_spot_angle` degrees from
+## where he faces, he turns on the spot first: feet pattering round at
+## `turn_spot_rate` degrees a second, only walking off once he's nearly round.
+@export var turn_spot_angle: float = 60.0
+@export var turn_spot_rate: float = 720.0
+@export var turn_spot_speed: float = 0.8
 ## Slopes: speed changes by this fraction per unit of incline (rise over run),
 ## slower uphill and faster down. A starter ramp is about 0.6.
 @export var slope_speed: float = 0.25
@@ -93,6 +99,11 @@ var skidding := false
 var pivoting := false
 ## True while spinning round a hairpin on one peg.
 var hairpinning := false
+## True while turning round on the spot before setting off.
+var turning_on_spot := false
+## How far (radians, + to his left) where he's heading is from where he faces
+## right now: his head and eyes lead a turn by this much (see the controller).
+var heading_lead := 0.0
 var _hairpin_left := 0.0
 var _hairpin_from := 0.0
 var _hairpin_to := 0.0
@@ -306,6 +317,11 @@ func _physics_process(delta: float) -> void:
 		elif _hairpin_left <= 0.0:
 			hairpinning = false
 			push_off = true
+	_update_turn_on_spot(direction, steering, on_stairs, ground, delta)
+	if turning_on_spot:
+		# Hold off walking until he's nearly round.
+		var err := absf(angle_difference(facing_yaw, atan2(-direction.x, -direction.z)))
+		target *= 1.0 - smoothstep(deg_to_rad(25.0), deg_to_rad(80.0), err)
 	var rate := skid_friction if skidding else acceleration
 	if _ledge_pivot:
 		# Start stepping clear immediately, then carry the turn into the stride.
@@ -338,10 +354,34 @@ func _physics_process(delta: float) -> void:
 	else:
 		_full_sprint_time = 0.0
 
-	if steering and not skidding and not pivoting and not hairpinning:
+	if steering and not skidding and not pivoting and not hairpinning and not turning_on_spot:
 		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
+	var leading := steering and not (skidding or pivoting or hairpinning or sliding or shaking or frozen)
+	heading_lead = angle_difference(facing_yaw, atan2(-direction.x, -direction.z)) if leading else 0.0
+	if visual:
+		visual.intended_speed = Vector2(target.x, target.z).length()
 
 	_finish_move(on_stairs, delta)
+
+
+## Turning round on the spot: from a standstill (or nearly) to a heading well
+## away from his facing. The motor turns him at a steady rate while the visual
+## patters his feet round; "turn_done" once he's round or lets go.
+func _update_turn_on_spot(direction: Vector3, steering: bool, on_stairs: bool, ground: Vector2, delta: float) -> void:
+	var want := atan2(-direction.x, -direction.z)
+	var err := angle_difference(facing_yaw, want)
+	if not turning_on_spot:
+		if steering and is_on_floor() and not on_stairs and not frozen and ground.length() < turn_spot_speed \
+				and not (skidding or pivoting or hairpinning or sliding or shaking) and ledge_direction == Vector3.ZERO \
+				and absf(err) > deg_to_rad(turn_spot_angle):
+			turning_on_spot = true
+			_motion_event(&"turn_step", absf(err) / PI)
+		return
+	if not steering or absf(err) < deg_to_rad(12.0) or skidding or pivoting or hairpinning:
+		turning_on_spot = false
+		_motion_event(&"turn_done")
+		return
+	facing_yaw = rotate_toward(facing_yaw, want, deg_to_rad(turn_spot_rate) * delta)
 
 
 ## Driving back up to speed after easing off: he tucks forward into it.

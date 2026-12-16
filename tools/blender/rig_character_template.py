@@ -731,8 +731,9 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
               for q in (i * duty / 40 for i in range(41)))
     low = min(low, 0.96 * L)
     swing_tangent = catch * 2 * R * (1 - duty) / duty
-    for f in range(frames + 1):
-        p = (f % frames) / frames
+
+    def frame_at(p):
+        """The gait's pose at phase p: (rots, ankles, pelvis, shift, stretch)."""
         span = low + hop * wave(p)
         yaw = -twist * cyc(p)                      # left leg forward at p = 0
         roll = -hike * math.sin(p * math.tau)      # left planted for the first half
@@ -751,9 +752,16 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
                 height = lift * math.sin(math.pi * t ** kick)
                 toes = toe * math.sin(math.pi * t)
             ankles[side] = (z, height, toes)
+        return rots, ankles, pelvis, shift, stretch
+
+    for f in range(frames + 1):
+        rots, ankles, pelvis, shift, stretch = frame_at((f % frames) / frames)
         legs(rots, pelvis, shift, ankles)
         pose(f, rots, {"hips": (shift.x, 0, shift.z)}, stretch)
+    GAIT_FRAME[name] = frame_at
     print("%s: pelvis %.3f..%.3f m below rest" % (name, L - low - hop, L - low))
+
+GAIT_FRAME = {}  # gait name -> its pose at a phase (for clips that start mid-stride)
 
 def noodle_arms(rots, p, swing, lag, droop, out):
     """Pendulum arms from the shoulder; the forearm trails behind the swing so
@@ -791,6 +799,24 @@ gait("walk", 15, duty=0.2, reach=0.65, hop=0.03, lift=0.05, kick=0.7, upper_fn=w
      twist=8, hike=7, sway=0.012, tilt=2)
 gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=run_upper,
      twist=10, hike=5, sway=0.008, tilt=7, catch=0.7)
+
+# Creep: the gentlest stick tilt. Short, careful little steps, arms tucked up
+# in front and hardly swinging, leaning in and peering ahead (proposal).
+def creep_upper(p, w):
+    s = math.sin(p * math.tau)
+    rots = {
+        "chest": [(X, 7), (Z, 2 * cyc(p))],
+        "head": [(X, 6 + 2 * (1 - w)), (Y, 3 * s), (Z, -2 * cyc(p))],
+    }
+    for side, sx, ph in (("L", 1, 0.0), ("R", -1, 0.5)):
+        a = cyc(p - ph)
+        rots[f"upper_arm.{side}"] = [(X, -28 + 8 * a), (Y, sx * 8)]
+        rots[f"forearm.{side}"] = [(X, -(48 + 6 * max(0.0, math.sin((p - ph - 0.1) * math.tau))))]
+        rots[f"hand.{side}"] = [(X, -20)]
+    return rots, {"chest": 1 + 0.02 * (w - 0.5)}
+
+gait("creep", 18, duty=0.34, reach=0.34, hop=0.012, lift=0.035, kick=0.9, upper_fn=creep_upper,
+     twist=4, hike=5, sway=0.008, tilt=4, toe=12, catch=0.4)
 
 # Clamber: the steps are nearly as tall as his legs, so he bends right over
 # and climbs them on all fours: high knees, hands reaching for the step ahead
@@ -1124,6 +1150,74 @@ for f in range(SHAKE_FRAMES + 1):
         rots[f"hand.{side}"] = [(X, -12 * env * flap)]
     legs(rots, pelvis, shift, {"L": (0.0, 0.0, 0.0), "R": (0.0, 0.0, 0.0)})
     pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.07 * hunch + 0.05 * relief + 0.015 * shiver})
+
+# Settle: easing to a stop from a walk (letting go when not sprinting). Starts
+# on the walk's stride with one foot just planted ahead (settle_l: the left,
+# the walk at phase 0; settle_r: the right, phase 0.5). His weight rides over
+# the planted foot as he slows, the back foot swings up and sets down beside
+# it, he rocks forward onto his toes and back, and his arms swing forward and
+# drop, swaying (the game's noodle springs add the wobble) (proposal).
+SETTLE_FRAMES = 22
+for clip, phase, s_plant, s_back in (("settle_l", 0.0, "L", "R"), ("settle_r", 0.5, "R", "L")):
+    new_action(clip, SETTLE_FRAMES)
+    rots0, ankles0, pelvis0, shift0, _ = GAIT_FRAME["walk"](phase)
+    for f in range(SETTLE_FRAMES + 1):
+        t = f / SETTLE_FRAMES
+        e = smooth01(f / 7)                       # the stride closes over ~0.23 s
+        land = smooth01((f - 5) / 3)              # back foot sets down
+        rock = math.sin(min(1.0, max(0.0, (f - 3) / 16)) * math.tau) * math.exp(-max(0, f - 3) / 9)
+        squash = math.sin(math.pi * min(1.0, max(0.0, (f - 5) / 6))) if f >= 5 else 0.0
+        tilt = 6 * rock
+        pelvis = Quaternion().slerp(pelvis0, 1 - e) @ Quaternion(X, math.radians(tilt))
+        shift = shift0.lerp(Vector((0, 0, 0)), e) + Vector((0, 0.012 * rock, -0.012 * squash))
+        a0 = ankles0[s_plant]
+        b0 = ankles0[s_back]
+        plant_z = lerp(a0[0], 0.0, e)             # he rides over it as he slows
+        back_z = lerp(b0[0], 0.0, e)
+        back_h = (1 - land) * max(b0[1], 0.03 * math.sin(math.pi * min(1.0, f / 6)))
+        ankles = {s_plant: (plant_z, 0.0, -8 * max(0.0, rock)), s_back: (back_z, back_h, lerp(b0[2], 0.0, land))}
+        swing = math.cos(min(1.0, f / 18) * math.pi * 2.5) * math.exp(-f / 7)
+        rots = {
+            "hips": pelvis,
+            "chest": [(X, -tilt - 3 * rock), (Y, 0.0)],
+            "head": [(X, 7 * rock - 3 * squash), (Y, 2 * swing)],
+        }
+        for side, sx in (("L", 1), ("R", -1)):
+            fwd = -22 * swing - 6 * (1 - e)
+            rots[f"upper_arm.{side}"] = [(X, fwd), (Y, sx * (3 + 3 * abs(swing)))]
+            rots[f"forearm.{side}"] = [(X, -(10 + 12 * max(0.0, swing)))]
+            rots[f"hand.{side}"] = [(X, -6 * swing)]
+        # Blend the walk's own upper body out over the first frames.
+        for name in ("upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "head"):
+            if name in rots0 and f < 6:
+                rots[name] = rots0[name] if f == 0 else rots[name]
+        legs(rots, pelvis, shift, ankles)
+        pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.04 * squash + 0.02 * max(0.0, rock)})
+
+# Turn step: turning round on the spot, the game spinning him while his feet
+# patter round under him (left, right) with a little bob, arms swinging out
+# as he goes round (proposal). 0.33 s, about a half turn's worth.
+TURN_FRAMES = 10
+new_action("turn_step", TURN_FRAMES)
+for f in range(TURN_FRAMES + 1):
+    t = f / TURN_FRAMES
+    stepL = math.sin(math.pi * min(1.0, max(0.0, t / 0.5)))         # left foot up and down
+    stepR = math.sin(math.pi * min(1.0, max(0.0, (t - 0.45) / 0.5)))  # then the right
+    bob = math.sin(math.pi * t * 2)
+    roll = 4 * (stepL - stepR)
+    pelvis = Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(3))
+    shift = Vector((0.006 * (stepR - stepL), 0, -0.01 + 0.012 * max(stepL, stepR)))
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, -3), (Y, -0.7 * roll)],
+        "head": [(X, -2 * bob), (Y, 0.0)],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        rots[f"upper_arm.{side}"] = [(X, -8), (Y, sx * (10 + 8 * math.sin(math.pi * t)))]
+        rots[f"forearm.{side}"] = [(X, -14)]
+    legs(rots, pelvis, shift, {"L": (0.0, 0.03 * stepL, 10 * stepL, 0.004 * stepL),
+                               "R": (0.0, 0.03 * stepR, 10 * stepR, -0.004 * stepR)})
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 + 0.02 * bob})
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.
 new_action("idle", 90)
