@@ -64,5 +64,13 @@ static func describe(s: VillagerState) -> String:
 				out.append("  %s -> %s: %s" % [who, to, r])
 		for m in s.memories(who):
 			var e := s.event(m.event)
-			out.append("  %s remembers %s: %s on day %d with %s %s" % [who, m.event, e.kind, e.day, e.participants, e.details if not e.details.is_empty() else ""])
+			var bits := PackedStringArray(["%s on day %d" % [e.kind, e.day]])
+			bits.append(", ".join(e.participants.keys().map(func(p): return p + (" (%s)" % e.participants[p] if e.participants[p] != "" else ""))))
+			for k in e.links:
+				bits.append("%s -> %s" % [k, e.links[k]])
+			if not e.details.is_empty():
+				bits.append(str(e.details))
+			if not m.notes.is_empty():
+				bits.append("their notes " + str(m.notes))
+			out.append("  %s remembers %s: %s" % [who, m.event, "; ".join(bits)])
 	return "\n".join(out)

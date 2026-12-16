@@ -10,7 +10,7 @@ extends RefCounted
 ## at a time; files from a newer game are refused rather than damaged.
 
 const FORMAT := "it_game_save"
-const VERSION := 1
+const VERSION := 2
 const DIR := "user://saves"
 
 
@@ -62,11 +62,33 @@ static func read(path: String, cat: VillagerCatalog, errors: Array, warnings := 
 	return decode(cat, JSON.parse_string(FileAccess.get_file_as_string(path)), errors, warnings)
 
 
-## Upgrades older files one version at a time. No older versions exist yet.
+## Upgrades older files one version at a time.
 static func _migrate(data: Dictionary, from_version: int) -> Dictionary:
 	for v in range(from_version, VERSION):
 		match v:
-			_:
-				pass  # e.g. 1: data = _v1_to_v2(data)
+			1: data = _v1_to_v2(data)
 	data.version = VERSION
+	return data
+
+
+## v2: event participants gained roles and events gained links; memories
+## gained personal notes.
+static func _v1_to_v2(data: Dictionary) -> Dictionary:
+	var vs: Variant = data.get("villagers")
+	if not vs is Dictionary:
+		return data
+	var events: Variant = vs.get("events", {})
+	for id in (events if events is Dictionary else {}):
+		var e: Variant = events[id]
+		if e is Dictionary and e.get("participants") is Array:
+			var roles := {}
+			for p in e.participants:
+				roles[p] = ""
+			e.participants = roles
+			e["links"] = {}
+	var mems: Variant = vs.get("memories", {})
+	for who in (mems if mems is Dictionary else {}):
+		for m in (mems[who] if mems[who] is Array else []):
+			if m is Dictionary and not m.has("notes"):
+				m["notes"] = {}
 	return data

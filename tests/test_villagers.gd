@@ -30,6 +30,8 @@ func _initialize() -> void:
 	_eligibility()
 	_separate_saves()
 	_round_trip_and_versions()
+	_key_memories()
+	_migration()
 	_invalid_data()
 	_dialogue_shares_catalog()
 	for f in DirAccess.get_files_at(DIR):
@@ -287,6 +289,67 @@ func _round_trip_and_versions() -> void:
 	check(lo != null and lo.has("villager_retired") and warnings.size() == 1, "a villager removed from content is kept, with a warning")
 
 
+func _key_memories() -> void:
+	print("Key memories: letters, gifts, disputes and settlements")
+	var s := fresh()
+	var elk := VillagerState.ref("villager_1")
+	var elk2 := VillagerState.ref("villager_4")
+	var beaver := VillagerState.ref("villager_2")
+	for id in ["villager_1", "villager_4", "villager_2"]:
+		s.arrive(id)
+	var letter := s.record_event("letter", {P: "sender", elk: "recipient"}, 3,
+		{"text": "fuck you", "read": true}, {"stationery": "item:birch_paper"})
+	s.set_memory_note(elk, letter, "feeling", "insulted")
+	s.set_memory_note(elk, letter, "kept", true)
+	var gift := s.record_event("gift", {P: "giver", beaver: "receiver"}, 4, {}, {"item": "item:pinecone"})
+	s.set_memory_note(beaver, gift, "reaction", "loved")
+	var dispute := s.record_event("dispute", {elk: "disputant", elk2: "disputant"}, 5, {"about": "devotion"})
+	var settled := s.record_event("dispute_settled", {P: "mediator", elk: "satisfied", elk2: "settled_against"}, 9,
+		{"how": "separation"}, {"settles": "event:" + dispute})
+	s.remember(beaver, settled)  # heard about it
+	s.set_memory_note(beaver, settled, "heard_from", elk)
+	for id in ["villager_1", "villager_4", "villager_2"]:
+		s.depart(id)
+	s = reload(s, "memories")
+	for id in ["villager_1", "villager_4", "villager_2"]:
+		s.arrive(id)
+	var l := s.event(letter)
+	check(l.participants == {P: "sender", elk: "recipient"} and l.details.text == "fuck you" and l.links.stationery == "item:birch_paper",
+		"the letter keeps who sent it to whom, what it said and what it was written on")
+	check(s.memory(elk, letter).notes == {"feeling": "insulted", "kept": true}, "and the elk's own take on it (%s)" % s.memory(elk, letter).notes)
+	check(s.memory(P, letter).notes.is_empty(), "the sender's memory of it is separate")
+	check(s.find_events({"kind": "gift", "involving": beaver, "role": "receiver"}) == [gift], "find the gifts a villager has received")
+	check(s.find_events({"kind": "gift", "involving": elk, "role": "receiver"}).is_empty(), "and not someone else's")
+	check(s.find_events({"linked_to": "event:" + dispute}) == [settled], "find what settled a dispute")
+	check(s.find_events({"kind": "dispute", "involving": elk2}) == [dispute] and s.event(dispute).details == {"about": "devotion"},
+		"the dispute itself is unchanged history")
+	check(s.memories(beaver, "dispute_settled").size() == 1 and s.memory(beaver, settled).notes.heard_from == elk,
+		"a bystander remembers hearing about it, and from whom")
+	check(s.memories(elk).map(func(m): return s.event(m.event).kind) == ["arrived", "letter", "dispute", "dispute_settled", "departed", "arrived"],
+		"a villager's memories in order, across leaving and returning")
+	var node := Node.new()
+	check(s.record_event("letter", {P: "sender"}, 1, {"paper": node}) == "", "details that can't be saved are refused")
+	node.free()
+	check(s.record_event("Letter Sent", {P: "sender"}) == "", "a badly formed kind is refused")
+	check(s.validate().is_empty(), "and the state stays valid")
+
+
+func _migration() -> void:
+	print("Version 1 saves upgrade")
+	var v1 := {"format": SaveFile.FORMAT, "version": 1, "villagers": {
+		"records": {"villager_1": {"residency": "resident", "home": "", "cult": "nonmember", "condition": "normal", "overrides": {}}},
+		"relationships": {P: {"villager:villager_1": {"affinity": 5}}},
+		"events": {"event_1": {"kind": "arrived", "day": 1, "participants": ["villager:villager_1"], "details": {}}},
+		"memories": {"villager:villager_1": [{"event": "event_1"}]}, "properties": {}}}
+	var errors := []
+	var s := SaveFile.decode(cat, v1, errors)
+	check(s != null and errors.is_empty(), "a version 1 save loads (%s)" % [errors])
+	if s:
+		check(s.event("event_1").participants == {"villager:villager_1": ""} and s.event("event_1").links == {}, "its events gain roles and links")
+		check(s.memory("villager:villager_1", "event_1").notes == {}, "its memories gain notes")
+		check(s.relationship(P, "villager:villager_1") == {"affinity": 5}, "nothing else changes")
+
+
 func _invalid_data() -> void:
 	print("Invalid and duplicate ids are caught")
 	var base := {"species": {"elk": {}}, "personalities": ["a"]}
@@ -314,7 +377,10 @@ func _invalid_data() -> void:
 		"an unknown residency": func(d): d.villagers.records.villager_1.residency = "limbo",
 		"a relationship with someone never introduced": func(d): d.villagers.relationships = {P: {"villager:villager_2": {"affinity": 1}}},
 		"a memory of a missing event": func(d): d.villagers.memories = {P: [{"event": "event_99"}]},
-		"an event with an unknown participant": func(d): d.villagers.events.event_1.participants.append("villager:ghost"),
+		"an event linking to a missing event": func(d): d.villagers.events.event_1.links = {"settles": "event:event_99"},
+		"a badly formed link": func(d): d.villagers.events.event_1.links = {"item": "pinecone"},
+		"memory notes that aren't an object": func(d): d.villagers.memories["villager:villager_1"][0].notes = 5,
+		"an event with an unknown participant": func(d): d.villagers.events.event_1.participants["villager:ghost"] = "",
 	}
 	for what in cases:
 		var d: Dictionary = good.duplicate(true)
