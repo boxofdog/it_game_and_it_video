@@ -30,10 +30,16 @@ var errors: Array = []
 
 
 ## Load from a folder: registry.json, optional targets.json and
-## scenarios.json, and every .json under entries/.
-static func load_dir(dir: String) -> DialogueDatabase:
+## scenarios.json, and every .json under entries/. Speakers (personalities,
+## species, villagers) come from the villager catalog unless the registry
+## names its own.
+static func load_dir(dir: String, villagers_path := VillagerCatalog.PATH) -> DialogueDatabase:
 	var errs := []
 	var registry_data: Variant = _read_json(dir.path_join("registry.json"), errs)
+	if registry_data is Dictionary and not registry_data.has("speakers"):
+		var cat := VillagerCatalog.load_file(villagers_path)
+		errs.append_array(cat.errors.map(func(e): return "villagers: " + e))
+		registry_data["speakers"] = cat.dialogue_speakers()
 	var targets_data: Variant = _read_json(dir.path_join("targets.json"), errs, true)
 	var scenarios_data: Variant = _read_json(dir.path_join("scenarios.json"), errs, true)
 	var files := {}

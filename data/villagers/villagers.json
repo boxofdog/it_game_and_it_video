@@ -1,0 +1,21 @@
+{
+  "provisional": "Placeholder names, personalities and colours for building the systems. The owner replaces them; keep every id.",
+  "species": {
+    "elk": {"name": "Elk"},
+    "beaver": {"name": "Beaver"},
+    "raccoon": {"name": "Raccoon"}
+  },
+  "personalities": ["personality_a", "personality_b"],
+  "villagers": [
+    {"id": "villager_1", "name": "Elk A", "species": "elk", "personality": "personality_a",
+     "colors": {"body": "#8b6a4e", "accent": "#e3d3b8"}, "visual": "res://assets/models/villager_template/villager_template.glb"},
+    {"id": "villager_2", "name": "Beaver A", "species": "beaver", "personality": "personality_b",
+     "colors": {"body": "#7a5136", "accent": "#c79a6b"}, "visual": "res://assets/models/villager_template/villager_template.glb"},
+    {"id": "villager_3", "name": "Raccoon A", "species": "raccoon", "personality": "personality_a",
+     "colors": {"body": "#7d7f86", "accent": "#2e2b2c"}, "visual": "res://assets/models/villager_template/villager_template.glb"},
+    {"id": "villager_4", "name": "Elk B", "species": "elk", "personality": "personality_b",
+     "colors": {"body": "#a4825f", "accent": "#5b4636"}, "visual": "res://assets/models/villager_template/villager_template.glb"},
+    {"id": "villager_5", "name": "Beaver B", "species": "beaver", "personality": "personality_a",
+     "colors": {"body": "#5e3f2c", "accent": "#d9b48a"}, "visual": "res://assets/models/villager_template/villager_template.glb"}
+  ]
+}

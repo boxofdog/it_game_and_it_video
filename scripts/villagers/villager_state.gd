@@ -1,0 +1,376 @@
+class_name VillagerState
+extends RefCounted
+## One save's villagers: everything that happens to them, apart from who they
+## are (VillagerCatalog). Each save has its own VillagerState; nothing here is
+## shared between saves or tied to a scene node, so a villager exists fully
+## with no body in the world.
+##
+## Everything refers to things by stable id, never by node, name or position:
+##   villager ids from the catalog; entity refs "player" and "villager:<id>";
+##   event ids "event_<n>"; property ids "property_<n>".
+##
+## - A record per villager, created the first time any system introduces them
+##   and never deleted: residency, home, cult and condition are just fields on
+##   it, so leaving, moving, changing shape or joining the cult keep the same
+##   individual.
+## - Relationships: directional (from -> to) named values between any two
+##   entities, stored apart from residency so departure never touches them.
+##   What the values mean is up to future systems.
+## - Events: things that happened, with their participants; each participant
+##   remembers them. A memory is {"event": id}, with room for more.
+## - Properties: homes, with their building and interior, kept apart from who
+##   lives there (a villager's record names their home).
+##
+## Read with the getters (they return copies); change through the methods, so
+## references always stay valid. Save format: to_dict() / from_dict().
+
+const PLAYER := "player"
+const VILLAGER_PREFIX := "villager:"
+const RESIDENCY := ["resident", "away"]
+const OVERRIDES := ["name", "visual", "colors"]
+const SECTIONS := ["records", "relationships", "events", "memories", "properties"]
+
+var catalog: VillagerCatalog
+var _records := {}        # villager id -> {residency, home, cult, condition, overrides}
+var _relationships := {}  # from ref -> to ref -> {name: value}
+var _events := {}         # event id -> {kind, day, participants, details}
+var _memories := {}       # entity ref -> [{event}]
+var _properties := {}     # property id -> {building, interior}
+
+
+func _init(cat: VillagerCatalog) -> void:
+	catalog = cat
+
+
+static func ref(villager_id: String) -> String:
+	return VILLAGER_PREFIX + villager_id
+
+
+# --- Identity -----------------------------------------------------------------
+
+## The one record for this villager in this save: the existing one, or a new
+## one the first time they're introduced. Every system that brings a villager
+## in calls this, so nobody is ever duplicated. {} if the id isn't authored.
+func introduce(id: String) -> Dictionary:
+	if not _records.has(id):
+		if not catalog.has(id):
+			push_error("VillagerState: no authored villager \"%s\"" % id)
+			return {}
+		_records[id] = {"residency": "away", "home": "", "cult": "nonmember", "condition": "normal", "overrides": {}}
+	return record(id)
+
+
+func has(id: String) -> bool:
+	return _records.has(id)
+
+
+## A copy of the record, or {} if they haven't been introduced in this save.
+func record(id: String) -> Dictionary:
+	return _records.get(id, {}).duplicate(true)
+
+
+func ids() -> Array:
+	var out := _records.keys()
+	out.sort()
+	return out
+
+
+## Everything needed to build (or rebuild) a body for them: the authored
+## definition with this save's changes applied. Bodies are disposable.
+func view(id: String) -> Dictionary:
+	if not _records.has(id):
+		return {}
+	var v := catalog.get_def(id)
+	v.id = id
+	var r: Dictionary = _records[id]
+	for k in r.overrides:
+		v[k] = r.overrides[k]
+	for k in ["residency", "home", "cult", "condition"]:
+		v[k] = r[k]
+	return v
+
+
+# --- Changing a villager --------------------------------------------------------
+
+## Moves into the village (first time or coming back); remembered as an event.
+func arrive(id: String, day := 0) -> void:
+	if introduce(id).is_empty():
+		return
+	_records[id].residency = "resident"
+	record_event("arrived", [ref(id)], day)
+
+
+## Leaves the village. Their home is freed; who they are, what they remember
+## and how everyone feels about them stay exactly as they were.
+func depart(id: String, day := 0) -> void:
+	if not _check_record(id):
+		return
+	_records[id].residency = "away"
+	_records[id].home = ""
+	record_event("departed", [ref(id)], day)
+
+
+func set_cult(id: String, value: String) -> void:
+	if _check_record(id) and _check_text(value, "cult"):
+		_records[id].cult = value
+
+
+func set_condition(id: String, value: String) -> void:
+	if _check_record(id) and _check_text(value, "condition"):
+		_records[id].condition = value
+
+
+## This save's change to an authored look or name (a transformation, a
+## rename): one of OVERRIDES. null clears it back to the authored value.
+func set_override(id: String, key: String, value: Variant) -> void:
+	if not _check_record(id):
+		return
+	if not key in OVERRIDES:
+		push_error("VillagerState: can't override \"%s\"" % key)
+		return
+	if value == null:
+		_records[id].overrides.erase(key)
+	else:
+		_records[id].overrides[key] = value
+
+
+# --- Housing --------------------------------------------------------------------
+
+## A new home with this building; returns its id.
+func add_property(building: String) -> String:
+	var id := _new_id("property_", _properties)
+	_properties[id] = {"building": building, "interior": {}}
+	return id
+
+
+func property(id: String) -> Dictionary:
+	return _properties.get(id, {}).duplicate(true)
+
+
+func property_ids() -> Array:
+	var out := _properties.keys()
+	out.sort()
+	return out
+
+
+## Upgrade or replace the building. Whoever lives there stays.
+func set_building(property_id: String, building: String) -> void:
+	if _properties.has(property_id) and _check_text(building, "building"):
+		_properties[property_id].building = building
+
+
+func set_interior(property_id: String, interior: Dictionary) -> void:
+	if _properties.has(property_id):
+		_properties[property_id].interior = interior.duplicate(true)
+
+
+## Whether this villager may live in this property. Deliberately depends on
+## nothing about when or how they arrived or where they lived before: a first
+## arrival has every option a late one has. Future rules (an occupancy limit)
+## go here, never keyed on arrival history.
+func can_house(id: String, property_id: String) -> bool:
+	return _records.has(id) and _properties.has(property_id)
+
+
+## Moves them into a property ("" for no home).
+func assign_home(id: String, property_id: String) -> void:
+	if property_id != "" and not can_house(id, property_id):
+		push_error("VillagerState: can't house \"%s\" in \"%s\"" % [id, property_id])
+		return
+	if _check_record(id):
+		_records[id].home = property_id
+
+
+func occupants(property_id: String) -> Array:
+	return ids().filter(func(id): return _records[id].home == property_id)
+
+
+# --- Relationships and memories -------------------------------------------------
+
+## One named value of how `from` regards `to` (directional: the reverse is a
+## separate relationship). Both must already exist in this save.
+func set_relationship(from: String, to: String, key: String, value: Variant) -> void:
+	if not (_check_entity(from) and _check_entity(to)) or from == to or not _is_scalar(value):
+		push_error("VillagerState: bad relationship %s -> %s (%s)" % [from, to, key])
+		return
+	if not _relationships.has(from):
+		_relationships[from] = {}
+	if not _relationships[from].has(to):
+		_relationships[from][to] = {}
+	_relationships[from][to][key] = value
+
+
+## How `from` regards `to`: {name: value}, empty if they've no history.
+func relationship(from: String, to: String) -> Dictionary:
+	return _relationships.get(from, {}).get(to, {}).duplicate(true)
+
+
+## Records something that happened; every participant remembers it.
+## Returns its id ("" if a participant doesn't exist).
+func record_event(kind: String, participants: Array, day := 0, details := {}) -> String:
+	if kind == "" or participants.is_empty() or not participants.all(_check_entity):
+		push_error("VillagerState: bad event %s %s" % [kind, participants])
+		return ""
+	var id := _new_id("event_", _events)
+	_events[id] = {"kind": kind, "day": day, "participants": participants.duplicate(), "details": details.duplicate(true)}
+	for who in participants:
+		remember(who, id)
+	return id
+
+
+## Gives someone a memory of an event (a witness, or hearing about it).
+func remember(who: String, event_id: String) -> void:
+	if not _check_entity(who) or not _events.has(event_id):
+		push_error("VillagerState: %s can't remember %s" % [who, event_id])
+		return
+	if not _memories.has(who):
+		_memories[who] = []
+	if not _memories[who].any(func(m): return m.event == event_id):
+		_memories[who].append({"event": event_id})
+
+
+func memories(who: String) -> Array:
+	return _memories.get(who, []).duplicate(true)
+
+
+func event(id: String) -> Dictionary:
+	return _events.get(id, {}).duplicate(true)
+
+
+# --- Saving ---------------------------------------------------------------------
+
+## Plain JSON-safe data for the save file.
+func to_dict() -> Dictionary:
+	return {"records": _records.duplicate(true), "relationships": _relationships.duplicate(true),
+		"events": _events.duplicate(true), "memories": _memories.duplicate(true),
+		"properties": _properties.duplicate(true)}
+
+
+## Rebuilds a save's villagers, or returns null and lists what's wrong in
+## `errors` (a broken save is never half-loaded). Records of villagers the
+## catalog no longer has are kept untouched and listed in `warnings`, so a
+## content update never loses anyone's history.
+static func from_dict(cat: VillagerCatalog, data: Dictionary, errors: Array, warnings := []) -> VillagerState:
+	var s := VillagerState.new(cat)
+	var start := errors.size()
+	for section in SECTIONS:
+		if not data.get(section, {}) is Dictionary:
+			errors.append("villagers.%s: expected an object" % section)
+			return null
+	for id in data.get("records", {}):
+		var raw: Variant = data.records[id]
+		if not VillagerCatalog.valid_id(id) or not raw is Dictionary:
+			errors.append("villager record \"%s\": bad id or data" % id)
+			continue
+		s._records[id] = {"residency": String(raw.get("residency", "away")), "home": String(raw.get("home", "")),
+			"cult": String(raw.get("cult", "nonmember")), "condition": String(raw.get("condition", "normal")),
+			"overrides": raw.get("overrides", {}) if raw.get("overrides", {}) is Dictionary else {}}
+		if not cat.has(id):
+			warnings.append("villager record \"%s\": no longer authored; kept as it was" % id)
+	for id in data.get("properties", {}):
+		var raw: Variant = data.properties[id]
+		if raw is Dictionary:
+			s._properties[id] = {"building": String(raw.get("building", "")), "interior": raw.get("interior", {})}
+	for id in data.get("events", {}):
+		var raw: Variant = data.events[id]
+		if raw is Dictionary and raw.get("participants") is Array:
+			s._events[id] = {"kind": String(raw.get("kind", "")), "day": int(raw.get("day", 0)),
+				"participants": raw.participants.map(func(p): return String(p)), "details": raw.get("details", {})}
+		else:
+			errors.append("event \"%s\": bad data" % id)
+	for who in data.get("relationships", {}):
+		var to_all: Variant = data.relationships[who]
+		if to_all is Dictionary and to_all.values().all(func(v): return v is Dictionary):
+			s._relationships[who] = to_all.duplicate(true)
+		else:
+			errors.append("relationships of \"%s\": bad data" % who)
+	for who in data.get("memories", {}):
+		var list: Variant = data.memories[who]
+		if list is Array and list.all(func(m): return m is Dictionary and m.get("event") is String):
+			s._memories[who] = list.duplicate(true)
+		else:
+			errors.append("memories of \"%s\": bad data" % who)
+	errors.append_array(s.validate())
+	return s if errors.size() == start else null
+
+
+## Referential integrity: every id points at something that exists.
+func validate() -> Array:
+	var out := []
+	for id in _records:
+		var r: Dictionary = _records[id]
+		if not r.residency in RESIDENCY:
+			out.append("villager \"%s\": residency must be one of %s" % [id, RESIDENCY])
+		if r.home != "" and not _properties.has(r.home):
+			out.append("villager \"%s\": home \"%s\" doesn't exist" % [id, r.home])
+		if r.cult == "" or r.condition == "":
+			out.append("villager \"%s\": cult and condition can't be empty" % id)
+		for k in r.overrides:
+			if not k in OVERRIDES:
+				out.append("villager \"%s\": unknown override \"%s\"" % [id, k])
+	for id in _properties:
+		if _properties[id].building == "" or not _properties[id].interior is Dictionary:
+			out.append("property \"%s\": needs a building and an interior object" % id)
+	for id in _events:
+		var e: Dictionary = _events[id]
+		if e.kind == "" or e.participants.is_empty():
+			out.append("event \"%s\": needs a kind and participants" % id)
+		for p in e.participants:
+			if not _entity_exists(p):
+				out.append("event \"%s\": unknown participant \"%s\"" % [id, p])
+	for who in _relationships:
+		if not _entity_exists(who):
+			out.append("relationships: unknown entity \"%s\"" % who)
+		for to in _relationships[who]:
+			if not _entity_exists(to) or to == who:
+				out.append("relationship %s -> %s: unknown or self" % [who, to])
+			for k in _relationships[who][to]:
+				if not _is_scalar(_relationships[who][to][k]):
+					out.append("relationship %s -> %s: \"%s\" must be a number, text or true/false" % [who, to, k])
+	for who in _memories:
+		if not _entity_exists(who):
+			out.append("memories: unknown entity \"%s\"" % who)
+		var seen := {}
+		for m in _memories[who]:
+			if not _events.has(m.event) or seen.has(m.event):
+				out.append("memory of %s: event \"%s\" missing or repeated" % [who, m.event])
+			seen[m.event] = true
+	return out
+
+
+# --- Internals ------------------------------------------------------------------
+
+func _entity_exists(who: Variant) -> bool:
+	return who is String and (who == PLAYER or (who.begins_with(VILLAGER_PREFIX) and _records.has(who.trim_prefix(VILLAGER_PREFIX))))
+
+
+func _check_entity(who: Variant) -> bool:
+	if _entity_exists(who):
+		return true
+	push_error("VillagerState: unknown entity \"%s\" (introduce villagers first)" % who)
+	return false
+
+
+func _check_record(id: String) -> bool:
+	if _records.has(id):
+		return true
+	push_error("VillagerState: \"%s\" hasn't been introduced in this save" % id)
+	return false
+
+
+func _check_text(value: String, what: String) -> bool:
+	if value.strip_edges() != "":
+		return true
+	push_error("VillagerState: %s can't be empty" % what)
+	return false
+
+
+static func _is_scalar(v: Variant) -> bool:
+	return v is int or v is float or v is String or v is bool
+
+
+static func _new_id(prefix: String, taken: Dictionary) -> String:
+	var n := taken.size() + 1
+	while taken.has(prefix + str(n)):
+		n += 1
+	return prefix + str(n)

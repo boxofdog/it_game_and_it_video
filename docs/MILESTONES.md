@@ -35,10 +35,10 @@ Exit: movement and visual swapping work with disposable art; no final models req
 - [ ] `TEXT-05` Content validation for missing IDs, conditions and references
 
 ### M03 First villager
-- [ ] `SOC-01` Stable villager identities and configurable personality data
-- [ ] `SOC-03` Persistent relationships, opinions, loyalty and fear
+- [ ] `SOC-01` Stable villager identities and configurable personality data (identities done; personality is an id only)
+- [ ] `SOC-03` Persistent relationships, opinions, loyalty and fear (persistence done; values undefined)
 - [ ] `TEXT-02` Context conditions and variations keyed to relationships and events
-- [ ] `TECH-02` Versioned save/load foundation with stable IDs, migration strategy and a round-trip test for current state.
+- [ ] `TECH-02` Versioned save/load foundation with stable IDs, migration strategy and a round-trip test for current state (villagers done; world state pending).
 
 ### M04 Living village
 Exit: 3–5 placeholder villagers form a functioning ordinary village.

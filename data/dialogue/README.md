@@ -9,7 +9,7 @@ godot --headless --path . -s res://tools/dialogue_coverage.gd
 Open `reports/dialogue_coverage/index.html` (not committed; rerun any time). Data errors exit non-zero.
 
 ## Files
-- `registry.json`: the states lines can depend on (`dimensions`), conversation `contexts`, `speakers` (personalities, species, villagers), choice `actions`, and `exclusions` (impossible states, each with a reason) / `unknown` (not designed yet). Provisional test values for now.
+- `registry.json`: the states lines can depend on (`dimensions`), conversation `contexts`, choice `actions`, and `exclusions` (impossible states, each with a reason) / `unknown` (not designed yet). Provisional test values for now. Speakers (personalities, species, villagers) come from [villager data](../villagers/README.md).
 - `entries/**/*.json`: the lines. Split files however you like (by villager, context, season...).
 - `targets.json`: optional coverage goals; nothing is assumed without one. `scenarios.json`: repetition simulations.
 
