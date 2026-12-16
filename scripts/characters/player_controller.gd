@@ -20,27 +20,27 @@ signal mouse_look_changed(enabled: bool)
 		if is_node_ready() and motor.visual:
 			motor.visual.set_head_look()
 		mouse_look_changed.emit(enabled)
-## How far out (m) the right stick points his gaze: a nudge looks near him
-## (down at the ground), a full push far out (up a little).
-@export var stick_look_distance := Vector2(1.2, 6.5)
-## Looking up and down at flat ground (proposal): close by he looks down at
-## the spot itself, easing level by `gaze_level` metres out, then lifts his
-## gaze with distance, up to `gaze_up_degrees` above level at `gaze_far`
-## metres, as if looking off into the distance. One smooth curve, so moving
-## the cursor never jerks his head. Something standing up off the ground (a
-## wall, a tree) he looks at directly, so he looks up at what's tall.
-@export var gaze_level := 2.5
-@export var gaze_far := 6.5
-@export var gaze_up_degrees := 18.0
-## The steepest he looks down at the ground right by him (radians, soft).
-@export var gaze_down_max := deg_to_rad(45.0)
+## How far out (m) the right stick points his gaze.
+@export var stick_look_distance := 4.0
+## He looks this high (m) above the ground under the cursor, so a cursor
+## close by doesn't have him staring at his toes.
+@export var look_height := 0.5
+## Looking up and down goes by the screen, not the ground (proposal): the
+## cursor above his head on screen has him look up, below it down (the
+## right stick's up and down the same), whichever way he's facing, so his
+## eyes always go toward it. `gaze_reach` is how far (a share of half the
+## screen's height) the cursor must be for the full `gaze_up` / `gaze_down`
+## (degrees); the head takes part of it and the eyes the rest.
+@export var gaze_up := 22.0
+@export var gaze_down := 28.0
+@export var gaze_reach := 0.8
 ## He'd rather look ahead the way he's going than crane for the cursor when
 ## it's (each a range he eases across, so nothing ever snaps):
 ## - close by him on the ground (metres),
 ## - over his head on screen, right in front of it or just behind, where
 ##   "what's under the cursor" is ambiguous (head radii from its middle),
 ## - round behind him (degrees off where he's facing).
-@export var look_dead_zone := Vector2(0.1, 0.6)
+@export var look_dead_zone := Vector2(0.4, 0.9)
 @export var head_zone := Vector2(0.9, 1.8)
 @export var behind_zone := Vector2(125.0, 168.0)
 ## Turning, he looks where he's heading before his body comes round: "ahead"
@@ -89,8 +89,12 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	if stick.length() > 0.3:
 		_stick_last = true
 		var out := Basis(Vector3.UP, cam_yaw) * Vector3(stick.x, 0, stick.y).normalized()
-		var reach := lerpf(stick_look_distance.x, stick_look_distance.y, smoothstep(0.3, 1.0, stick.length()))
-		v.look_at_point(gaze_point(_eyes(), motor.global_position + out * reach))
+		var eyes := _eyes()
+		# Through the same easing as the cursor, so straight behind him he
+		# looks ahead (never cranks his head round), then tilted by the
+		# stick's up/down.
+		var aim := _cursor_target(eyes, motor.global_position + out * stick_look_distance + Vector3.UP * look_height, 1.0)
+		v.look_at_point(_tilt(eyes, aim, stick.y * stick.length()))
 		return
 	if _stick_last or not mouse_look or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
 		v.set_head_look(0.0, lead)
@@ -106,7 +110,11 @@ func _track_cursor(cam: Camera3D, at: Vector2, lead := 0.0) -> void:
 		return
 	var eyes := _eyes()
 	var off := _cursor_off_head(cam, eyes, at)
-	v.look_at_point(_cursor_target(eyes, gaze_point(eyes, target), off))
+	var aim := _cursor_target(eyes, target + Vector3.UP * look_height, off)
+	# Up/down: how far the cursor is below (+) or above (-) his head on screen.
+	var half := motor.get_viewport().get_visible_rect().size.y * 0.5
+	var below := (at.y - cam.unproject_position(eyes).y) / maxf(half * gaze_reach, 1.0)
+	v.look_at_point(_tilt(eyes, aim, below))
 
 
 func _eyes() -> Vector3:
@@ -114,19 +122,16 @@ func _eyes() -> Vector3:
 	return head.global_position + Vector3.UP * 0.3 if head else motor.global_position + Vector3.UP
 
 
-## Where to look for a point picked on the ground (or on something standing
-## on it): see `gaze_level`. Close by, the spot itself (down); out at
-## `gaze_level`, level with his eyes; beyond, rising to `gaze_up_degrees`.
-func gaze_point(eyes: Vector3, picked: Vector3) -> Vector3:
-	var flat := Vector2(picked.x - eyes.x, picked.z - eyes.z).length()
-	var ground := motor.global_position.y
-	var down := atan2(eyes.y - ground, maxf(flat, 0.01))  # the angle down to the ground there
-	down = gaze_down_max * tanh(down / gaze_down_max)  # right by his feet: a deep nod, not a stare
-	var angle := lerpf(down, 0.0, smoothstep(0.0, gaze_level, flat))
-	angle -= deg_to_rad(gaze_up_degrees) * smoothstep(gaze_level, gaze_far, flat)
-	var on_ground := Vector3(picked.x, eyes.y - tan(angle) * flat, picked.z)
-	# Standing up off the ground: look at it as it is.
-	return on_ground.lerp(picked, smoothstep(0.3, 0.8, picked.y - ground))
+## The point he looks at, raised or lowered so the gaze tilts by `amount`
+## (-1 fully up .. +1 fully down; eased in, so small moves near the middle
+## stay gentle and the ends never kick).
+func _tilt(eyes: Vector3, aim: Vector3, amount: float) -> Vector3:
+	var t := clampf(amount, -1.0, 1.0)
+	var eased := signf(t) * sin(absf(t) * PI * 0.5)
+	var degrees := gaze_down * eased if eased > 0.0 else gaze_up * eased
+	var d := aim - eyes
+	var flat := maxf(Vector2(d.x, d.z).length(), 1.0)
+	return Vector3(aim.x, eyes.y - tan(deg_to_rad(degrees)) * flat, aim.z)
 
 
 func _cursor_target(eyes: Vector3, point: Vector3, off_head: float) -> Vector3:

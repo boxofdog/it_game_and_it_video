@@ -195,36 +195,47 @@ func _action_dir(action: String, cam: Camera3D) -> Vector3:
 
 
 func _gaze() -> void:
-	print("Looking up and down: near the ground down, mid-screen level, far up; smooth")
+	print("Looking up and down goes by the screen: cursor or stick above his head looks up, below looks down")
 	_release_all()
-	await _wait(40)
 	var ctrl = player.get_node("Controller")
+	var cam := player.get_viewport().get_camera_3d()
+	var cam_fwd := -cam.global_basis.z
+	var toward_cam := -Vector3(cam_fwd.x, 0, cam_fwd.z).normalized()
+	for facing in [["facing the camera", toward_cam], ["facing away", -toward_cam]]:
+		player.move_direction = facing[1]
+		await _wait(12)
+		player.move_direction = Vector3.ZERO
+		await _wait(40)
+		ctrl.process_mode = Node.PROCESS_MODE_DISABLED
+		var head := cam.unproject_position(ctrl._eyes())
+		var half := player.get_viewport().get_visible_rect().size.y * 0.5
+		var looks := []
+		var rect := player.get_viewport().get_visible_rect().grow(-2.0)
+		for dy in [-0.8, 0.8]:
+			var at := (head + Vector2(0, dy * half)).clamp(rect.position, rect.end)
+			for i in 50:
+				ctrl._track_cursor(cam, at)
+				await physics_frame
+			looks.append(own.head_look.x)
+		check(looks[0] < -10.0 and looks[1] > 15.0, "%s: cursor above his head looks up %.0f deg, below looks down %.0f deg" % [facing[0], -looks[0], looks[1]])
+		ctrl.process_mode = Node.PROCESS_MODE_INHERIT
+		looks = []
+		for act in ["look_forward", "look_back"]:
+			Input.action_press(act, 1.0)
+			await _wait(50)
+			looks.append(own.head_look.x)
+			Input.action_release(act)
+		check(looks[0] < -15.0 and looks[1] > 15.0, "%s: stick up looks up %.0f deg, stick down looks down %.0f deg" % [facing[0], -looks[0], looks[1]])
+		check(absf(own.head_look.y) <= 100.0, "and never cranks his head round past its limit (%.0f deg)" % own.head_look.y)
 	var eyes: Vector3 = ctrl._eyes()
-	var fwd := Basis(Vector3.UP, player.facing_yaw) * Vector3.FORWARD
-	var pitches: Array[float] = []
-	for k in 66:  # 0 to 6.5 m in 10 cm steps
-		var g: Vector3 = ctrl.gaze_point(eyes, player.global_position + fwd * (0.1 * k))
-		var d: Vector3 = ctrl._cursor_target(eyes, g, 1.0) - eyes
-		pitches.append(rad_to_deg(atan2(-d.y, Vector2(d.x, d.z).length())))  # + = down
-	var step := 0.0
-	var rising := true
-	for k in range(1, pitches.size()):
-		step = maxf(step, absf(pitches[k] - pitches[k - 1]))
-		if k >= 7:  # from the deepest nod (right under him he eases back to level) outwards
-			rising = rising and pitches[k] <= pitches[k - 1] + 0.01
-	check(pitches[10] > 15.0, "a cursor 1 m away has him looking down at it (%.0f deg)" % pitches[10])
-	check(absf(pitches[25]) < 3.0, "2.5 m away, level (%.0f deg)" % pitches[25])
-	check(pitches[65] < -15.0, "out at the edge of the screen, up (%.0f deg)" % -pitches[65])
-	check(rising and step < 12.0, "his gaze lifts steadily with distance, never jumping (at most %.1f deg per 10 cm)" % step)
-	var wall: Vector3 = ctrl.gaze_point(eyes, player.global_position + fwd * 4.0 + Vector3.UP * 2.0)
-	check(wall.y > eyes.y + 0.5, "something tall he looks up at")
-	var looks := []
-	for push in [0.45, 1.0]:
-		Input.action_press("look_forward", push)
-		await _wait(50)
-		looks.append(own.head_look.x)
-		Input.action_release("look_forward")
-	check(looks[0] > 5.0 and looks[1] < -5.0, "the stick: a nudge looks down near him (%.0f deg), a full push far out and up (%.0f deg)" % [looks[0], -looks[1]])
+	var aim := eyes + Vector3(0, 0, -3)
+	var prev: float = ctrl._tilt(eyes, aim, -1.0).y
+	var steady := true
+	for k in range(1, 41):
+		var y: float = ctrl._tilt(eyes, aim, -1.0 + k / 20.0).y
+		steady = steady and y < prev + 1e-4 and absf(y - prev) < 0.12
+		prev = y
+	check(steady, "the tilt changes steadily from full up to full down, never jumping")
 	await _wait(30)
 
 
