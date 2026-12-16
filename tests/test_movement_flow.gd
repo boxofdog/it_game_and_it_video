@@ -250,7 +250,21 @@ func _spin() -> void:
 	var spun := 0.0
 	var highest := 0.0
 	var once := 0.0
-	for i in 240:  # the stick circled once a second, for four seconds
+	var early := -1.0
+	var droop_lo := INF
+	var droop_hi := 0.0
+	# Both hands' height over the chest, as drawn (after every modifier).
+	var sk: Skeleton3D = ft.get_skeleton()
+	var hand_ids := [sk.find_bone("hand.L"), sk.find_bone("hand.R"), sk.find_bone("chest")]
+	var hand_sum := [0.0, 0.0, 0]
+	var sample := func() -> void:
+		if player.spin > 0.99:
+			var c := sk.get_bone_global_pose(hand_ids[2]).origin.y
+			hand_sum[0] += sk.get_bone_global_pose(hand_ids[0]).origin.y - c
+			hand_sum[1] += sk.get_bone_global_pose(hand_ids[1]).origin.y - c
+			hand_sum[2] += 1
+	sk.skeleton_updated.connect(sample)
+	for i in 330:  # the stick circled once a second, for five and a half seconds
 		t += 1.0 / 60.0
 		player.move_direction = Vector3(sin(TAU * t + start_yaw), 0, cos(TAU * t + start_yaw))
 		await physics_frame
@@ -258,9 +272,19 @@ func _spin() -> void:
 		highest = maxf(highest, ft.arms_out)
 		if i == 60:
 			once = spun
+		if early < 0.0 and player.spin > 0.5:
+			early = ft.arms_out
+		if i > 270 and ft.arm_droop.size() > 0:
+			droop_lo = minf(droop_lo, ft.arm_droop[0])
+			droop_hi = maxf(droop_hi, ft.arm_droop[0])
+	sk.skeleton_updated.disconnect(sample)
 	check(once < 0.05, "one circle of the stick isn't enough (%.2f)" % once)
+	var n: int = maxi(hand_sum[2], 1)
+	check(hand_sum[2] > 30 and absf(hand_sum[0] - hand_sum[1]) / n < 0.03, "both arms out, not just one: hands %.2f and %.2f m over his chest" % [hand_sum[0] / n, hand_sum[1] / n])
 	check(spun > 0.9 and not player.shaking, "circling the stick winds him up into a spin (%.2f), no shake-off" % spun)
 	check(rad_to_deg(highest) > 70.0, "his arms fling out to the sides (%.0f deg)" % rad_to_deg(highest))
+	check(early >= 0.0 and rad_to_deg(early) < 40.0, "they start low as he gets going (%.0f deg half way into the spin)" % rad_to_deg(early))
+	check(rad_to_deg(droop_hi - droop_lo) > 8.0, "and drift down and back up as he spins (%.0f deg)" % rad_to_deg(droop_hi - droop_lo))
 	player.move_direction = Vector3.ZERO
 	await _wait(150)
 	check(player.spin < 0.05 and ft.arms_out < 0.02, "let go, the arms drop back down (spin %.2f)" % player.spin)

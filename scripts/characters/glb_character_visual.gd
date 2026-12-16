@@ -119,8 +119,17 @@ const LOOPED := [&"idle", &"creep", &"walk", &"run", &"skid", &"clamber", &"sit_
 ## Noodle arms: each forearm joint lags the one above on its own spring (see
 ## FollowThrough): catch-up (Hz), wobble (lower = more), how much of a turn
 ## it lags (0..1) and the most each joint bends (degrees).
-## Spinning round and round he flings his arms out this far (degrees).
+## Spinning round and round he flings his arms out this far (degrees),
+## picking them up as he picks up momentum: they start low and climb over
+## about `spin_arms_rise` seconds, and while he spins they drift down a
+## little (`spin_arms_drift` degrees) and back up every `spin_arms_period`
+## seconds, each arm a touch out of step with the other (proposal).
 @export var spin_arms_degrees: float = 90.0
+@export var spin_arms_rise: float = 1.6
+@export var spin_arms_drift: float = 14.0
+@export var spin_arms_period: float = 1.8
+var _spin_lift := 0.0
+var _spin_phase := 0.0
 @export var noodle_hz: float = 5.0
 @export_range(0.05, 1.0) var noodle_damping: float = 0.18
 @export_range(0.0, 1.0) var noodle_lag: float = 0.35
@@ -473,8 +482,15 @@ func _update_follow(delta: float) -> void:
 	_follow.noodle_damping = noodle_damping
 	_follow.noodle_lag = noodle_lag
 	_follow.noodle_max = deg_to_rad(noodle_max_degrees)
-	_follow.arms_out = deg_to_rad(spin_arms_degrees) * smoothstep(0.0, 1.0, spin)
-	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, spin))
+	# Momentum: the lift creeps up after the spin, and drops a little faster.
+	_spin_lift = move_toward(_spin_lift, spin, delta / (spin_arms_rise if spin > _spin_lift else 0.8))
+	_spin_phase = fposmod(_spin_phase + delta * TAU / spin_arms_period, TAU) if _spin_lift > 0.0 else 0.0
+	_follow.arms_out = deg_to_rad(spin_arms_degrees) * _spin_lift
+	_follow.arm_droop.resize(2)
+	for k in 2:
+		var dip := 0.5 - 0.5 * cos(_spin_phase + k * 0.9)  # down and back up
+		_follow.arm_droop[k] = deg_to_rad(spin_arms_drift) * dip * smoothstep(0.3, 0.8, _spin_lift)
+	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
 	var weight := 1.0
 	if current == &"get_up":
 		weight = 0.0  # baked into the clip already
@@ -500,6 +516,7 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 	var sprint := clampf((speed - walk_speed) / maxf(sprint_speed - walk_speed, 0.01), 0.0, 1.0)
 	var limit := lerpf(max_bank_walk, max_bank_sprint, sprint) * clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
 	var target := 0.0 if transition != &"" else clampf(speed * _turn_rate * bank_per_ms2, -limit, limit)
+	target *= 1.0 - 0.8 * _spin_lift  # spinning round like a kid, he stays upright
 	if _balance:
 		target += _balance.balance_weight() * (sin(_balance.rock) * 7.0 + 7.0 * _balance.perch)
 		target += smoothstep(0.55, 1.0, _balance.depth) * sin(_balance.phase) * 5.0

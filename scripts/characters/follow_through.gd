@@ -52,6 +52,8 @@ var clip_weight := 1.0
 ## upper arm swings away from the chest about its shoulder, whatever the clip
 ## has it doing, and the noodle forearms trail after it.
 var arms_out := 0.0
+## Less than that for each arm (radians), for a drift down and back up.
+var arm_droop := PackedFloat32Array()
 ## How much the arms lag the body's turning (1 = fully). Held out stiff while
 ## spinning they trail only a little, or they'd swing in round his body.
 var arm_turn_share := 1.0
@@ -260,13 +262,18 @@ func _process_modification_with_delta(delta: float) -> void:
 		_apply_look(skeleton, delta)
 	if arms_out > 1e-3 and _chest >= 0:
 		var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin
-		for arm in _arms:
+		for k in _arms.size():
+			var arm: int = _arms[k]
 			var out := skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin - chest_at
 			out.y = 0.0
+			var lift := maxf(arms_out - (arm_droop[k] if k < arm_droop.size() else 0.0), 0.0)
 			if out.length() > 1e-4:
-				_apply(skeleton, arm, Vector3.DOWN.cross(out.normalized()).normalized() * arms_out, world)
+				_apply(skeleton, arm, Vector3.DOWN.cross(out.normalized()).normalized() * lift, world)
 	for k in _arms.size():
-		var push := Vector3.DOWN.cross(-_accel) * arm_push  # a hanging one swings against it too
+		# A hanging one swings against it too (held out stiff while spinning,
+		# much less: running round in a tight circle would fling one arm up
+		# and the other into his side).
+		var push := Vector3.DOWN.cross(-_accel) * arm_push * _fling_share()
 		var r := _spring(arm_offsets[k], _arm_vels[k], push, turned * arm_turn_share, arm_hz, arm_damping, arm_max, delta)
 		arm_offsets[k] = r[0]
 		_arm_vels[k] = r[1]
@@ -294,7 +301,7 @@ func _process_modification_with_delta(delta: float) -> void:
 ## Down each arm, every joint lags the segment above it (which has just been
 ## posed, wobble and all), so the swing travels down to the fist.
 func _update_noodles(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
-	var push := Vector3.DOWN.cross(-_accel) * noodle_push
+	var push := Vector3.DOWN.cross(-_accel) * noodle_push * _fling_share()  # (as the arms)
 	for side in _noodles.size():
 		var chain: Array = _noodles[side]
 		for j in chain.size():
@@ -430,3 +437,9 @@ static func _apply(skeleton: Skeleton3D, bone: int, offset: Vector3, world: Quat
 	var global_rot := skeleton.get_bone_global_pose(bone).basis.orthonormalized().get_rotation_quaternion()
 	var thrown := world.inverse() * Quaternion(offset.normalized(), offset.length()) * world * global_rot
 	skeleton.set_bone_pose_rotation(bone, (parent_rot.inverse() * thrown).normalized())
+
+
+## How much the body's acceleration still flings the arms about: none once
+## they're held fully out for a spin (`arm_turn_share` down at 0.3).
+func _fling_share() -> float:
+	return clampf((arm_turn_share - 0.3) / 0.7, 0.0, 1.0)
