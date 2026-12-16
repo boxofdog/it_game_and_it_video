@@ -74,6 +74,14 @@ signal motion(event: StringName)
 ## off for `shake_time` seconds.
 @export var shake_after: float = 6.0
 @export var jostle_recovery: float = 1.2
+## Spinning round and round (the stick circled, or WASD pressed in turn):
+## how far his steering has wound round one way is tallied, draining at
+## `spin_unwind` degrees a second (faster when let go), and a reversal
+## breaks it. From `spin_turns.x` turns wound up to `spin_turns.y` he goes
+## from not spinning to fully (`spin`, eased), and flings his arms out like
+## a little kid (proposal). Ordinary curving never winds fast enough.
+@export var spin_turns := Vector2(0.6, 1.2)
+@export var spin_unwind: float = 120.0
 @export var shake_time: float = 1.2
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
@@ -126,6 +134,10 @@ var _slide_flat := 0.0
 var shaking := false
 ## Hidden tally of recent direction reversals (drains over time).
 var jostled := 0.0
+## How much he's spinning round, 0..1 (see `spin_turns`).
+var spin := 0.0
+var _wind := 0.0
+var _wind_yaw := NAN
 var _shake_left := 0.0
 var _last_steer := Vector3.ZERO
 var _pivot_sign := 1.0
@@ -236,6 +248,7 @@ func _physics_process(delta: float) -> void:
 		speed *= stairs_climb_speed
 	var target := direction * speed
 	var ground := Vector2(velocity.x, velocity.z)
+	_update_spin(direction, steering, delta)
 	if _update_shake(direction, steering, delta):
 		_pace = 0.0
 		_finish_move(on_stairs, delta)
@@ -468,6 +481,24 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 		visual.set_immersion(clampf(get_water_depth() / _grid.deadly_depth, 0.0, 1.0) if _grid else 0.0)
 		visual.update_ground(incline, on_stairs, _grid.stair_support(global_position) if _grid else null, delta)
 		visual.update_locomotion(Vector2(velocity.x, velocity.z).length(), walk_speed, sprint_speed, delta)
+
+
+## Winding his steering round one way, over and over: see `spin_turns`.
+func _update_spin(direction: Vector3, steering: bool, delta: float) -> void:
+	if steering and not (frozen or sliding or shaking):
+		var yaw := atan2(-direction.x, -direction.z)
+		if not is_nan(_wind_yaw):
+			var step := rad_to_deg(angle_difference(_wind_yaw, yaw))
+			_wind = 0.0 if absf(step) > 135.0 else _wind + step  # a reversal isn't a spin
+		_wind_yaw = yaw
+	else:
+		_wind_yaw = NAN
+	var most := spin_turns.y * 360.0 + 90.0
+	_wind = move_toward(clampf(_wind, -most, most), 0.0, spin_unwind * delta * (1.0 if steering else 3.0))
+	var goal := smoothstep(spin_turns.x * 360.0, spin_turns.y * 360.0, absf(_wind))
+	spin = move_toward(spin, goal, delta * (3.0 if goal > spin else 1.2))
+	if visual:
+		visual.spin = spin
 
 
 ## Reversals jostle him; too many too fast and he stops to shake it off.

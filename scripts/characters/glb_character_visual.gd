@@ -119,6 +119,8 @@ const LOOPED := [&"idle", &"creep", &"walk", &"run", &"skid", &"clamber", &"sit_
 ## Noodle arms: each forearm joint lags the one above on its own spring (see
 ## FollowThrough): catch-up (Hz), wobble (lower = more), how much of a turn
 ## it lags (0..1) and the most each joint bends (degrees).
+## Spinning round and round he flings his arms out this far (degrees).
+@export var spin_arms_degrees: float = 90.0
 @export var noodle_hz: float = 5.0
 @export_range(0.05, 1.0) var noodle_damping: float = 0.18
 @export_range(0.0, 1.0) var noodle_lag: float = 0.35
@@ -471,6 +473,8 @@ func _update_follow(delta: float) -> void:
 	_follow.noodle_damping = noodle_damping
 	_follow.noodle_lag = noodle_lag
 	_follow.noodle_max = deg_to_rad(noodle_max_degrees)
+	_follow.arms_out = deg_to_rad(spin_arms_degrees) * smoothstep(0.0, 1.0, spin)
+	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, spin))
 	var weight := 1.0
 	if current == &"get_up":
 		weight = 0.0  # baked into the clip already

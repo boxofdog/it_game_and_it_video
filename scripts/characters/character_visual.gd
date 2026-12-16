@@ -25,6 +25,8 @@ var ledge_direction := Vector3.ZERO
 ## before update_locomotion; -1 if unknown. A slow pace asked for picks a
 ## careful gait; easing through it on the way up or down doesn't.
 var intended_speed := -1.0
+## How much he's spinning round and round, 0..1 (set by the motor).
+var spin := 0.0
 var _attachments: Dictionary = {}
 
 

@@ -48,6 +48,13 @@ var soft_squash := 0.22
 ## How much the chest's motion within the clip drives the springs (1 for
 ## transitions; less for looping cycles, which already have their own sway).
 var clip_weight := 1.0
+## Arms flung out to the sides (radians), like a kid spinning round: each
+## upper arm swings away from the chest about its shoulder, whatever the clip
+## has it doing, and the noodle forearms trail after it.
+var arms_out := 0.0
+## How much the arms lag the body's turning (1 = fully). Held out stiff while
+## spinning they trail only a little, or they'd swing in round his body.
+var arm_turn_share := 1.0
 ## Curling forward (radians) down the spine, more at the top, the way a back
 ## hunches: shares for the lower back, midsection and chest. On a rig with only
 ## a chest it all goes there.
@@ -251,9 +258,16 @@ func _process_modification_with_delta(delta: float) -> void:
 		_head_vel = r[1]
 		_apply(skeleton, _head, head_offset, world)
 		_apply_look(skeleton, delta)
+	if arms_out > 1e-3 and _chest >= 0:
+		var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin
+		for arm in _arms:
+			var out := skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin - chest_at
+			out.y = 0.0
+			if out.length() > 1e-4:
+				_apply(skeleton, arm, Vector3.DOWN.cross(out.normalized()).normalized() * arms_out, world)
 	for k in _arms.size():
 		var push := Vector3.DOWN.cross(-_accel) * arm_push  # a hanging one swings against it too
-		var r := _spring(arm_offsets[k], _arm_vels[k], push, turned, arm_hz, arm_damping, arm_max, delta)
+		var r := _spring(arm_offsets[k], _arm_vels[k], push, turned * arm_turn_share, arm_hz, arm_damping, arm_max, delta)
 		arm_offsets[k] = r[0]
 		_arm_vels[k] = r[1]
 		_apply(skeleton, _arms[k], arm_offsets[k], world)

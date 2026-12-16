@@ -36,6 +36,8 @@ func _initialize() -> void:
 	await _turn_on_spot()
 	player.teleport(spawn)
 	await _gaze()
+	player.teleport(spawn)
+	await _spin()
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(1 if failures else 0)
 
@@ -237,6 +239,59 @@ func _gaze() -> void:
 		prev = y
 	check(steady, "the tilt changes steadily from full up to full down, never jumping")
 	await _wait(30)
+
+
+func _spin() -> void:
+	print("Spinning round and round: arms out like a little kid")
+	_release_all()
+	await _wait(40)
+	var start_yaw := player.facing_yaw
+	var t := 0.0
+	var spun := 0.0
+	var highest := 0.0
+	for i in 150:  # the stick circled once a second
+		t += 1.0 / 60.0
+		player.move_direction = Vector3(sin(TAU * t + start_yaw), 0, cos(TAU * t + start_yaw))
+		await physics_frame
+		spun = maxf(spun, player.spin)
+		highest = maxf(highest, ft.arms_out)
+	check(spun > 0.9 and not player.shaking, "circling the stick winds him up into a spin (%.2f), no shake-off" % spun)
+	check(rad_to_deg(highest) > 70.0, "his arms fling out to the sides (%.0f deg)" % rad_to_deg(highest))
+	player.move_direction = Vector3.ZERO
+	await _wait(150)
+	check(player.spin < 0.05 and ft.arms_out < 0.02, "let go, the arms drop back down (spin %.2f)" % player.spin)
+	var order := ["move_forward", "move_left", "move_back", "move_right"]
+	spun = 0.0
+	for i in 12:  # W, A, S, D in turn, four keys a second (real input)
+		Input.action_press(order[i % 4])
+		for f in 15:
+			await physics_frame
+			spun = maxf(spun, player.spin)
+		Input.action_release(order[i % 4])
+	check(spun > 0.5 and not player.shaking, "WASD in turn spins him too (%.2f), no shake-off" % spun)
+	player.move_direction = Vector3.ZERO
+	await _wait(150)
+	spun = 0.0
+	for i in 8:  # frantic left-right: the shake-off's, never a spin
+		var act := "move_left" if i % 2 == 0 else "move_right"
+		Input.action_press(act)
+		for f in 10:
+			await physics_frame
+			spun = maxf(spun, player.spin)
+		Input.action_release(act)
+	check(spun < 0.05, "left-right spam is not a spin (%.2f)" % spun)
+	player.move_direction = Vector3.ZERO
+	await _wait(200)
+	spun = 0.0
+	t = 0.0
+	for i in 240:  # a lazy curve: a quarter turn a second
+		t += 1.0 / 60.0
+		player.move_direction = Vector3(sin(TAU * 0.25 * t), 0, cos(TAU * 0.25 * t))
+		await physics_frame
+		spun = maxf(spun, player.spin)
+	check(spun < 0.05, "walking a curve never counts (%.2f)" % spun)
+	player.move_direction = Vector3.ZERO
+	await _wait(60)
 
 
 ## The move action whose screen direction is closest to a world direction.

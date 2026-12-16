@@ -31,6 +31,19 @@ const SHED_POOL := 240
 @export var eye_surface := 2
 @export var eye_color := Color(1.0, 0.98, 0.93)
 @export var smoke_color := Color(0.03, 0.0, 0.05)
+## The smoke is black, flaring purple (proposal): now and then a strand
+## lights up purple out along its outer half (over `flare_charge` seconds),
+## pops a few purple puffs off its tip that drift lazily away over
+## `flare_life` seconds and dissipate like smoke, and goes back to black for a
+## while (`flare_gap` seconds, shorter when he's agitated). Flung smoke
+## dithers from black to purple as it thins. All slow on purpose, so it never
+## grates on repeat.
+@export var smoke_fringe := Color(0.46, 0.2, 0.66)
+@export var flare_gap := Vector2(2.5, 5.0)
+@export var flare_charge := 0.7
+@export var flare_puffs := 2
+@export var flare_speed := 0.3
+@export var flare_life := 2.2
 ## The outline round his void head and body: purple, so his void-black limbs
 ## read against the ground (his clothes keep the usual dark outline).
 @export var outline_color := Color(0.46, 0.2, 0.66)
@@ -114,6 +127,11 @@ var _puffs_pos: Array[Vector3] = []
 var _puffs_vel: Array[Vector3] = []
 var _puffs_age: Array[float] = []
 var _puffs_scale: Array[float] = []
+var _puffs_ember: Array[bool] = []
+var _flare := PackedFloat32Array()
+var _flare_wait := PackedFloat32Array()
+## Purple puffs popped off the hair so far (for tests).
+var flares_popped := 0
 var _next_puff := 0
 var _last_xform := Transform3D()
 var _has_last := false
@@ -233,6 +251,8 @@ func _apply(visual: CharacterVisual) -> void:
 	_puffs_vel.resize(SHED_POOL)
 	_puffs_scale.resize(SHED_POOL)
 	_puffs_age.resize(SHED_POOL)
+	_puffs_ember.resize(SHED_POOL)
+	_puffs_ember.fill(false)
 	_puffs_age.fill(puff_life)
 
 
@@ -306,6 +326,7 @@ func _after_pose() -> void:
 			_add_puff(xform.origin + at * head_radius * 1.05, (at * 0.9 + Vector3.UP * 0.45) * _rng.randf_range(0.6, 1.2), _rng.randf_range(0.6, 0.9))
 			fidget_puffs += 1
 	_simulate(xform, delta, agitation)
+	_update_flares(xform, delta, agitation)
 	_draw_wisps(delta, agitation)
 
 	if shaking and _has_last:
@@ -402,10 +423,13 @@ func _puff_multimesh(count: int) -> MultiMesh:
 	quad.size = Vector2(0.22, 0.22)
 	var mat := ShaderMaterial.new()
 	mat.shader = PUFF_SHADER
+	mat.set_shader_parameter("core", smoke_color)
+	mat.set_shader_parameter("fringe", smoke_fringe)
 	quad.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = true  # r: how far along its strand (or how old), for the purple
 	mm.mesh = quad
 	mm.instance_count = count
 	mm.visible_instance_count = 0
@@ -433,11 +457,40 @@ func _draw_wisps(delta: float, agitation: float) -> void:
 			var grow := lerpf(0.5, 1.0, u / 0.3) if u < 0.3 else lerpf(1.0, 0.15, (u - 0.3) / 0.7)
 			mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * size_k * grow), pos))
 			mm.set_instance_color(shown, Color(smoke_color, 0.9 * (1.0 - u) * smoothstep(0.0, 0.06, u)))
+			mm.set_instance_custom_data(shown, Color(_flare[k] * smoothstep(0.15, 0.6, u) if k < _flare.size() else 0.0, 0, 0, 0))
 			shown += 1
 	mm.visible_instance_count = shown
 
 
-func _add_puff(pos: Vector3, vel: Vector3, scale: float) -> void:
+## Each strand in turn: black for a while, lighting up purple, then popping
+## purple puffs off its tip (see `flare_gap`).
+func _update_flares(xform: Transform3D, delta: float, agitation: float) -> void:
+	if _flare.size() != strands.size():
+		_flare.resize(strands.size())
+		_flare.fill(0.0)
+		_flare_wait.resize(strands.size())
+		for k in strands.size():
+			_flare_wait[k] = _rng.randf_range(0.0, flare_gap.y)
+	for k in strands.size():
+		if _flare_wait[k] > 0.0:
+			_flare_wait[k] -= delta * (1.0 + 2.0 * agitation)
+			continue
+		_flare[k] += delta / maxf(flare_charge, 0.01)
+		if _flare[k] < 1.0:
+			continue
+		var pts := strands[k]
+		for n in flare_puffs:
+			var at := pts[mini(int(_rng.randf_range(0.55, 0.9) * (POINTS - 1)), POINTS - 1)]
+			var out := (at - xform.origin).normalized()
+			var jitter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.35
+			_add_puff(at, (out * 0.7 + Vector3.UP * 0.5 + jitter) * flare_speed * _rng.randf_range(0.6, 1.2), _rng.randf_range(0.3, 0.5), true)
+			flares_popped += 1
+		_flare[k] = 0.0
+		_flare_wait[k] = _rng.randf_range(flare_gap.x, flare_gap.y)
+
+
+func _add_puff(pos: Vector3, vel: Vector3, scale: float, ember := false) -> void:
+	_puffs_ember[_next_puff] = ember
 	_puffs_pos[_next_puff] = pos
 	_puffs_vel[_next_puff] = vel.limit_length(2.5)
 	_puffs_age[_next_puff] = 0.0
@@ -462,8 +515,9 @@ func _update_puffs(delta: float) -> void:
 	for i in SHED_POOL:
 		if _puffs_age[i] >= puff_life:
 			continue
-		_puffs_age[i] += delta
-		_puffs_vel[i] = _puffs_vel[i] * exp(-puff_drag * delta) + Vector3(0, puff_rise * delta, 0)
+		var ember := _puffs_ember[i]
+		_puffs_age[i] += delta * (puff_life / flare_life if ember else 1.0)
+		_puffs_vel[i] = _puffs_vel[i] * exp(-puff_drag * delta) + Vector3(0, puff_rise * delta * (0.4 if ember else 1.0), 0)
 		_puffs_pos[i] += _puffs_vel[i] * delta
 		var t := _puffs_age[i] / puff_life
 		if t >= 1.0:
@@ -471,6 +525,7 @@ func _update_puffs(delta: float) -> void:
 		var scale := _puffs_scale[i] * (0.6 + 1.2 * sqrt(t))  # swells as it thins
 		mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * scale), _puffs_pos[i]))
 		mm.set_instance_color(shown, Color(smoke_color, 0.95 * (1.0 - t)))
+		mm.set_instance_custom_data(shown, Color(1.0 if ember else t, 0, 0, 0))
 		shown += 1
 	mm.visible_instance_count = shown
 
