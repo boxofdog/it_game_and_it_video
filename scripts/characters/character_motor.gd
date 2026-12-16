@@ -79,9 +79,12 @@ signal motion(event: StringName)
 ## `spin_unwind` degrees a second (faster when let go), and a reversal
 ## breaks it. From `spin_turns.x` turns wound up to `spin_turns.y` he goes
 ## from not spinning to fully (`spin`, eased), and flings his arms out like
-## a little kid (proposal). Ordinary curving never winds fast enough.
-@export var spin_turns := Vector2(0.6, 1.2)
-@export var spin_unwind: float = 120.0
+## a little kid (proposal). It takes sustained, deliberate spinning: a
+## circle or two of the stick, or WASD pressed in turn briskly (about four
+## keys a second); a slower WASD round, or ordinary curving, never winds fast
+## enough to beat the drain.
+@export var spin_turns := Vector2(1.0, 1.75)
+@export var spin_unwind: float = 160.0
 @export var shake_time: float = 1.2
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45

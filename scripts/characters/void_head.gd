@@ -39,11 +39,11 @@ const SHED_POOL := 240
 ## dithers from black to purple as it thins. All slow on purpose, so it never
 ## grates on repeat.
 @export var smoke_fringe := Color(0.46, 0.2, 0.66)
-@export var flare_gap := Vector2(2.5, 5.0)
-@export var flare_charge := 0.7
+@export var flare_gap := Vector2(4.0, 8.0)
+@export var flare_charge := 1.0
 @export var flare_puffs := 2
-@export var flare_speed := 0.3
-@export var flare_life := 2.2
+@export var flare_speed := 0.22
+@export var flare_life := 2.8
 ## The outline round his void head and body: purple, so his void-black limbs
 ## read against the ground (his clothes keep the usual dark outline).
 @export var outline_color := Color(0.46, 0.2, 0.66)

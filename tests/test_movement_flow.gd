@@ -249,12 +249,16 @@ func _spin() -> void:
 	var t := 0.0
 	var spun := 0.0
 	var highest := 0.0
-	for i in 150:  # the stick circled once a second
+	var once := 0.0
+	for i in 240:  # the stick circled once a second, for four seconds
 		t += 1.0 / 60.0
 		player.move_direction = Vector3(sin(TAU * t + start_yaw), 0, cos(TAU * t + start_yaw))
 		await physics_frame
 		spun = maxf(spun, player.spin)
 		highest = maxf(highest, ft.arms_out)
+		if i == 60:
+			once = spun
+	check(once < 0.05, "one circle of the stick isn't enough (%.2f)" % once)
 	check(spun > 0.9 and not player.shaking, "circling the stick winds him up into a spin (%.2f), no shake-off" % spun)
 	check(rad_to_deg(highest) > 70.0, "his arms fling out to the sides (%.0f deg)" % rad_to_deg(highest))
 	player.move_direction = Vector3.ZERO
@@ -262,13 +266,23 @@ func _spin() -> void:
 	check(player.spin < 0.05 and ft.arms_out < 0.02, "let go, the arms drop back down (spin %.2f)" % player.spin)
 	var order := ["move_forward", "move_left", "move_back", "move_right"]
 	spun = 0.0
-	for i in 12:  # W, A, S, D in turn, four keys a second (real input)
+	for i in 16:  # W, A, S, D in turn, four keys a second (real input)
 		Input.action_press(order[i % 4])
 		for f in 15:
 			await physics_frame
 			spun = maxf(spun, player.spin)
 		Input.action_release(order[i % 4])
-	check(spun > 0.5 and not player.shaking, "WASD in turn spins him too (%.2f), no shake-off" % spun)
+	check(spun > 0.5 and not player.shaking, "WASD in turn, briskly, spins him too (%.2f), no shake-off" % spun)
+	player.move_direction = Vector3.ZERO
+	await _wait(150)
+	spun = 0.0
+	for i in 16:  # the same, but lazily: two keys a second
+		Input.action_press(order[i % 4])
+		for f in 30:
+			await physics_frame
+			spun = maxf(spun, player.spin)
+		Input.action_release(order[i % 4])
+	check(spun < 0.05, "WASD in turn, lazily, doesn't (%.2f)" % spun)
 	player.move_direction = Vector3.ZERO
 	await _wait(150)
 	spun = 0.0
