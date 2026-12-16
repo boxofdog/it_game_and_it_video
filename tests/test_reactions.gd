@@ -8,6 +8,8 @@ var intrusion := -INF
 var forward := INF
 var spine_min := INF
 var spine_max := -INF
+var planted := 0.0
+var lifted := INF
 
 
 func check(ok: bool, label: String) -> void:
@@ -83,7 +85,9 @@ func _initialize() -> void:
 		player.move_direction = Vector3.BACK
 		var peak := 0.0
 		var nearest := INF
-		for i in (110 if x < 0 else 190):
+		for i in (125 if x < 0 else 190):
+			if x < 0 and i == 42:
+				player.move_direction = Vector3.ZERO
 			await physics_frame
 			peak = maxf(peak, visual._balance.balance_weight())
 			nearest = minf(nearest, -visual.global_position.z)
@@ -94,8 +98,27 @@ func _initialize() -> void:
 			check(spine_min < -0.02 and spine_max > 0.02,
 				"neck swings behind and ahead of hips in rig space (%.3f to %.3f m)" % [spine_min, spine_max])
 			check(events.count(&"teeter") == 1 and peak > 0.95 and visual._balance.teeter == 0, "teeters once and settles")
+			player.sprinting = false
+			player.move_direction = Vector3.BACK
+			for i in 45: await physics_frame
+			player.move_direction = Vector3.ZERO
+			spine_min = INF
+			spine_max = -INF
+			for i in 420: await physics_frame
+			check(player.ledge_direction != Vector3.ZERO and visual.global_position.z > -0.15 and player.position.z <= -0.349,
+				"pushing in holds the closer stance after letting go")
+			check(spine_max - spine_min > 0.07 and not visual.is_playing_action(), "keeps wobbling through idle")
+			check(lifted > 0.07 and planted < 0.07, "one foot up %.3f, planted foot %.3f" % [lifted, planted])
+			player.move_direction = Vector3.FORWARD
+			for i in 25: await physics_frame
+			check(player.ledge_direction == Vector3.ZERO and visual._balance.teeter == 0 and is_zero_approx(visual.position.z),
+				"moving off the lip ends the wobble")
+			player.move_direction = Vector3.BACK
+			for i in 70: await physics_frame
+			check(player.ledge_direction != Vector3.ZERO and visual._balance.perch == 1.0,
+				"continuous approach also reaches the one-leg balance")
 		else:
-			check(visual._balance.depth > 0.7 and events.count(&"teeter") == 1, "deep wade without a false drop")
+			check(visual._balance.depth > 0.7 and player.ledge_direction == Vector3.ZERO and events.count(&"teeter") == 2, "deep wade without a false drop")
 	player.move_direction = Vector3.ZERO
 	player.teleport(Vector3(5, 0.02, -3))
 	for i in 25: await physics_frame
@@ -141,6 +164,11 @@ func _measure(sk: Skeleton3D, visual: GlbCharacterVisual) -> void:
 		var hips := sk.get_bone_global_pose(sk.find_bone("hips")).origin
 		spine_min = minf(spine_min, neck.z - hips.z)
 		spine_max = maxf(spine_max, neck.z - hips.z)
+	if visual._balance.perch >= 1.0:
+		var left := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("foot.L")).origin
+		var right := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("foot.R")).origin
+		planted = maxf(planted, absf(left.y))
+		lifted = minf(lifted, right.y)
 	if side == 0:
 		return
 	var hand := sk.find_bone("hand.L" if side == 1 else "hand.R")

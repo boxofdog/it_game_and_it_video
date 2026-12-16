@@ -120,6 +120,9 @@ var _pivot_sign := 1.0
 ## Recent top pace (m/s), for telling a speed-up after easing off.
 var _pace := 0.0
 var _impact_cooldown := 0.0
+## Outward normal of the drop once he has deliberately edged closer.
+var ledge_direction := Vector3.ZERO
+var _ledge_push := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
 var blob: BlobShadow
@@ -174,6 +177,8 @@ func teleport(pos: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_pace = 0.0
 	_impact_cooldown = 0.0
+	ledge_direction = Vector3.ZERO
+	_ledge_push = 0.0
 	reset_physics_interpolation()  # jump there, don't glide
 
 
@@ -231,7 +236,7 @@ func _physics_process(delta: float) -> void:
 	if steering and not _was_steering:
 		_motion_event(&"start_sprint" if sprinting else &"start")
 	elif _was_steering and not steering:
-		if not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
+		if ledge_direction == Vector3.ZERO and not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
 			_motion_event(&"teeter")
 			_impact_cooldown = 0.5
 		else:
@@ -340,11 +345,11 @@ func _update_surge(ground: Vector2, target: Vector2, steering: bool) -> void:
 
 
 # Look just past the capsule on release, or across the barrier on impact.
-func _faces_drop(direction: Vector3) -> bool:
+func _faces_drop(direction: Vector3, reach := 0.58) -> bool:
 	if not _grid or not is_on_floor():
 		return false
 	var here := _grid.world_to_cell(global_position)
-	var ahead := _grid.world_to_cell(global_position + direction * 0.58)
+	var ahead := _grid.world_to_cell(global_position + direction * reach)
 	if not _grid.in_bounds(ahead) or here == ahead:
 		return false
 	for cell in [here, ahead]:
@@ -376,18 +381,32 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 	move_and_slide()
 	_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
 	var busy := frozen or sliding or shaking or pivoting or skidding or hairpinning
-	if is_on_wall() and is_on_floor() and _impact_cooldown <= 0.0 and not busy:
+	# Once perched, no input is needed. A stationary capsule loses its
+	# slide collision, so check the lip at foot level until he steps clear.
+	if ledge_direction != Vector3.ZERO and not _faces_drop(ledge_direction, 0.375):
+		ledge_direction = Vector3.ZERO
+	var pushing := false
+	if is_on_wall() and is_on_floor() and not busy and ledge_direction == Vector3.ZERO:
 		# Only the speed into the wall counts. Sliding along it or holding
 		# the stick against it shouldn't keep knocking him back.
 		var into := -get_wall_normal()
 		var impact := incoming.dot(into)
-		if impact > 1.0 and _faces_drop(into):
-			_motion_event(&"teeter")
-			_impact_cooldown = 0.5
-		elif impact > walk_speed * 0.8 and impact > incoming.length() * 0.8:
+		if _faces_drop(into):
+			if impact > 1.0 and _impact_cooldown <= 0.0:
+				_motion_event(&"teeter")
+				_impact_cooldown = 0.5
+			pushing = move_direction.dot(into) > 0.35
+			if pushing:
+				_ledge_push += delta
+				if _ledge_push >= 0.32:
+					ledge_direction = into
+		elif _impact_cooldown <= 0.0 and impact > walk_speed * 0.8 and impact > incoming.length() * 0.8:
 			_motion_event(&"bump", clampf(impact / sprint_speed, 0.0, 1.0))
 			_impact_cooldown = 0.35
+	if not pushing:
+		_ledge_push = 0.0
 	if visual:
+		visual.ledge_direction = ledge_direction
 		visual.set_facing(facing_yaw)
 		_probe_shoulders(delta)
 		visual.set_immersion(clampf(get_water_depth() / _grid.deadly_depth, 0.0, 1.0) if _grid else 0.0)

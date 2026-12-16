@@ -2,10 +2,13 @@ extends SkeletonModifier3D
 ## Layer paddling, windmilling and bracing over the current stride. Runs before
 ## stair contacts and HeadGuard so those still have final say over the limbs.
 
-const DURATION := 0.86
+const DURATION := 1.1
+const RATE := TAU * 1.9
 
 var depth := 0.0
 var teeter := 0.0
+var elapsed := 0.0
+var perch := 0.0
 var phase := 0.0
 var _walls := [Plane(), Plane()]
 var _pressure := [0.0, 0.0]
@@ -20,14 +23,24 @@ func contact(side: int, wall: Plane, delta: float) -> void:
 	_pressure[i] = move_toward(_pressure[i], goal, delta * (15.0 if goal > _pressure[i] else 7.0))
 
 
-func update(immersion: float, speed: float, delta: float) -> void:
+func begin_teeter() -> void:
+	elapsed = 0.0
+	teeter = DURATION
+
+
+func update(immersion: float, speed: float, delta: float, holding: bool) -> void:
 	depth = move_toward(depth, immersion, delta * 4.0)
-	teeter = maxf(0.0, teeter - delta * (3.5 if speed > 0.8 else 1.0))
+	if holding and teeter <= 0.0:
+		begin_teeter()
+	if teeter > 0.0:
+		elapsed += delta
+		teeter = maxf(0.4 if holding else 0.0, teeter - delta * (2.0 if speed > 0.8 else 1.0))
+	perch = move_toward(perch, 1.0 if holding else 0.0, delta / (0.28 if holding else 0.16))
 	phase = fmod(phase + delta * lerpf(5.0, 18.0, smoothstep(0.54, 1.0, depth)), TAU)
 
 
 func balance_weight() -> float:
-	return smoothstep(0.0, 0.32, teeter) * smoothstep(0.0, 0.12, DURATION - teeter)
+	return smoothstep(0.0, 0.4, teeter) * smoothstep(0.0, 0.15, elapsed)
 
 
 func _process_modification() -> void:
@@ -38,6 +51,8 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if flail > 0.0:
 		_wobble(sk, flail)
+		if perch > 0.0:
+			_lift_peg(sk, flail * smoothstep(0.15, 1.0, perch))
 	# Turn the near shoulder forward, keeping it attached to the chest.
 	var chest := sk.find_bone("chest")
 	var twist: float = (_pressure[1] - _pressure[0]) * 0.32
@@ -48,7 +63,7 @@ func _process_modification() -> void:
 	var panic := smoothstep(0.55, 0.95, depth)
 	for side in [".L", ".R"]:
 		var sign_x := 1.0 if side == ".L" else -1.0
-		var angle := phase if water > 0.0 else (DURATION - teeter) * 15.0
+		var angle := phase if water > 0.0 else elapsed * RATE
 		var swing := sign_x * sin(angle)
 		var reach := sign_x * cos(angle)
 		var target := Vector3(sign_x, -0.25 + depth + panic * 0.65 + swing * (0.12 + panic * 1.55), 0.25 + reach * (0.25 + panic * 0.6))
@@ -63,12 +78,27 @@ func _process_modification() -> void:
 			_high_step(sk, side, water)
 
 
+# Fold the free peg behind him from the hip and knee, with a little
+# counter-kick on each forward wobble. The left leg keeps its stance.
+func _lift_peg(sk: Skeleton3D, weight: float) -> void:
+	var kick := sin(elapsed * RATE - 0.6)
+	for joint in ["thigh.R", "shin.R"]:
+		var bone := sk.find_bone(joint)
+		if bone < 0:
+			continue
+		var angle := 43.0 + kick * 13.0 if joint == "thigh.R" else 36.0
+		var pose := sk.get_bone_global_pose(bone)
+		if joint == "thigh.R":
+			pose.basis = pose.basis.rotated(Vector3.FORWARD, deg_to_rad(26.0) * weight)
+		pose.basis = pose.basis.rotated(Vector3.RIGHT, deg_to_rad(angle) * weight)
+		sk.set_bone_global_pose(bone, pose)
+
+
 # The hips stay planted. The chest catches up about three frames after
 # the lower back, with a smaller second swing as he regains his balance.
 func _wobble(sk: Skeleton3D, weight: float) -> void:
-	var elapsed := DURATION - teeter
-	var amplitude := deg_to_rad(5.5) * weight * (1.0 - 0.5 * elapsed / DURATION)
-	var phase_x := elapsed * TAU * 2.45
+	var amplitude := deg_to_rad(5.5) * weight * lerpf(1.0, 0.65, minf(elapsed / DURATION, 1.0))
+	var phase_x := elapsed * RATE
 	for joint in ["lower_back", "midsection", "chest"]:
 		var bone := sk.find_bone(joint)
 		if bone >= 0:

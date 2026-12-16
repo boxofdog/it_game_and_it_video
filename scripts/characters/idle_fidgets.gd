@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 	var wants_move := Vector2(_motor.move_direction.x, _motor.move_direction.z).length() > 0.1
 	var busy := _motor.shaking or _motor.sliding or _motor.frozen or not _motor.is_on_floor() \
 			or Vector2(_motor.velocity.x, _motor.velocity.z).length() > 0.1
-	if wants_move or busy or _motor.get_water_depth() > 0.0:
+	if wants_move or busy or _motor.ledge_direction != Vector3.ZERO or _motor.get_water_depth() > 0.0:
 		if visual.is_playing_action():
 			visual.stop_action()
 		_reset()

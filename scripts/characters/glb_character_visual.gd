@@ -155,6 +155,7 @@ var _last_yaw := NAN
 var _incline := 0.0
 var _step_y := 0.0
 var _ledge_step := Vector3.ZERO
+var _perch_direction := Vector3.ZERO
 var _balance: Balance
 var _immersion := 0.0
 var _contacts: StairContacts
@@ -314,9 +315,15 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
 	if _balance:
-		_balance.update(_immersion, speed, delta)
+		var holding := ledge_direction != Vector3.ZERO
+		if holding:
+			if _balance.teeter <= 0.0:
+				_ledge_step = ledge_direction * teeter_reach
+			_perch_direction = ledge_direction
+		_balance.update(_immersion, speed, delta, holding)
 		# Keep the last step aimed at the lip even if he turns away mid-catch.
-		var step := _ledge_step * _balance.balance_weight()
+		var reach := _ledge_step.lerp(_perch_direction * 0.225, smoothstep(0.0, 1.0, _balance.perch))
+		var step := reach * _balance.balance_weight()
 		position.x = step.x
 		position.z = step.z
 	_update_follow()
@@ -408,7 +415,7 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 	var limit := lerpf(max_bank_walk, max_bank_sprint, sprint) * clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
 	var target := 0.0 if transition != &"" else clampf(speed * _turn_rate * bank_per_ms2, -limit, limit)
 	if _balance:
-		target += _balance.balance_weight() * sin(_balance.teeter * 15.0) * 8.0
+		target += _balance.balance_weight() * (sin(_balance.elapsed * Balance.RATE) * 7.0 + 7.0 * _balance.perch)
 		target += smoothstep(0.55, 1.0, _balance.depth) * sin(_balance.phase) * 5.0
 	var w := TAU * bank_hz
 	_bank_vel += (w * w * (target - _bank) - 2.0 * bank_damping * w * _bank_vel) * delta
@@ -483,7 +490,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			if _balance:
 				_end_transition()
 				_ledge_step = Basis(Vector3.UP, rotation.y) * Vector3.FORWARD * teeter_reach
-				_balance.teeter = Balance.DURATION
+				_balance.begin_teeter()
 				_lean_vel += 95.0
 				blink()
 		&"surge":

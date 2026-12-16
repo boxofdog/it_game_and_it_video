@@ -19,6 +19,8 @@ const ATTACH_POINTS: Array[StringName] = [ATTACH_HEAD, ATTACH_NECK, ATTACH_FACE,
 
 ## Blinks the eyes of any mesh with a "blink" shape, if the visual made one.
 var blinker: Blinker
+## Direction toward the drop during a sustained one-foot balance.
+var ledge_direction := Vector3.ZERO
 var _attachments: Dictionary = {}
 
 
