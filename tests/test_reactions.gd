@@ -12,6 +12,8 @@ var tuck := 0.0
 var tip_back := 0.0
 var swings := 0
 var forward_lean := false
+var hair_error := 0.0
+var spin_frames := 0
 var planted := 0.0
 var lifted := INF
 
@@ -52,7 +54,7 @@ func _initialize() -> void:
 	player.motion.connect(func(e): events.append(e))
 	var visual := player.visual as GlbCharacterVisual
 	var sk := visual.guard.get_skeleton()
-	sk.skeleton_updated.connect(_measure.bind(sk, visual))
+	sk.skeleton_updated.connect(_measure.bind(sk, visual, player.get_node("VoidHead")))
 	for sign_x in [1, -1]:
 		wall.position = Vector3(sign_x * 0.2, 1, 0)
 		player.teleport(Vector3(-sign_x * 1.0, 0.02, -2))
@@ -125,6 +127,9 @@ func _initialize() -> void:
 			check(lifted > 0.07 and planted < 0.07, "one foot up %.3f, planted foot %.3f" % [lifted, planted])
 			player.move_direction = Vector3.FORWARD
 			for i in 25: await physics_frame
+			check(spin_frames >= 12 and visual.current == &"walk" and not events.has(&"scramble"),
+				"balances into a left-peg pivot, then walks")
+			check(hair_error < 0.001, "smoke roots follow the turning head (worst error %.4f m)" % hair_error)
 			check(player.ledge_direction == Vector3.ZERO and visual._balance.teeter == 0 and is_zero_approx(visual.position.z),
 				"moving off the lip ends the wobble")
 			player.move_direction = Vector3.BACK
@@ -172,7 +177,14 @@ func _initialize() -> void:
 	quit(int(failures > 0))
 
 
-func _measure(sk: Skeleton3D, visual: GlbCharacterVisual) -> void:
+func _measure(sk: Skeleton3D, visual: GlbCharacterVisual, smoke: VoidHead) -> void:
+	if visual.current == &"pivot_l" and not smoke.strands.is_empty():
+		spin_frames += 1
+		var pose := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head"))
+		var centre := pose * Vector3(0, smoke.head_centre, 0)
+		for k in smoke.strands.size():
+			var root := centre + (pose.basis * smoke._roots[k]).normalized() * smoke.head_radius * 0.85
+			hair_error = maxf(hair_error, root.distance_to(smoke.strands[k][0]))
 	if visual._balance.balance_weight() > 0.8:
 		var neck := sk.get_bone_global_pose(sk.find_bone("head")).origin
 		var hips := sk.get_bone_global_pose(sk.find_bone("hips")).origin

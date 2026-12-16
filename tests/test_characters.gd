@@ -729,19 +729,23 @@ func _initialize() -> void:
 	var eye_mesh: MeshInstance3D = bl._meshes[0][0] if bl.can_blink() else null
 	var shut := [false, false]  # fully shut, and the mesh followed
 	var blinks0 := bl.count
-	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 7000:
+	# Blinker advances in game seconds. Wall time diverges from those
+	# during fixed-rate animation captures and headless regression runs.
+	var elapsed := 0.0
+	while elapsed < 7.0:
 		await process_frame
+		elapsed += bl.get_process_delta_time()
 		shut[0] = shut[0] or bl.amount > 0.99
 		shut[1] = shut[1] or (eye_mesh != null and eye_mesh.get_blend_shape_value(bl._meshes[0][1]) > 0.99)
 	check(bl.count > blinks0 and shut[0] and shut[1], "he blinks on his own every few seconds (%d in 7 s, eyes fully shut)" % (bl.count - blinks0))
 	bl._wait = 99.0  # no blink of its own during this check
 	bl.close_eyes(0.4)
 	var held := [0, 0]  # frames shut within the hold, and after it
-	t0 = Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 900:
+	elapsed = 0.0
+	while elapsed < 0.9:
 		await process_frame
-		var at := Time.get_ticks_msec() - t0
+		elapsed += bl.get_process_delta_time()
+		var at := elapsed * 1000.0
 		if at > 100 and at < 400: held[0] += 1 if bl.amount > 0.99 else -1000
 		if at > 750: held[1] += 1 if bl.amount < 0.01 else -1000
 	check(held[0] > 0 and held[1] > 0, "close_eyes holds them shut (a sneeze), then they open")
@@ -753,7 +757,7 @@ func _initialize() -> void:
 		guard.deepest_before = 0.0
 		guard.deepest_after = 0.0
 		own.play_action(clip, 2.0)
-		t0 = Time.get_ticks_msec()
+		var t0 := Time.get_ticks_msec()
 		while own.is_playing_action() and Time.get_ticks_msec() - t0 < 8000:
 			await process_frame
 		check(guard.deepest_before > 0.1 and guard.deepest_after < 0.002,

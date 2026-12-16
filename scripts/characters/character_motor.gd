@@ -106,6 +106,7 @@ var _was_steering := false
 var incline := 0.0
 var _full_sprint_time := 0.0
 var _pivot_left := 0.0
+var _ledge_pivot := false
 ## Tripped going downhill: sliding on his bottom (or getting up after it).
 var sliding := false
 var _too_fast := 0.0
@@ -264,6 +265,16 @@ func _physics_process(delta: float) -> void:
 			pivoting = true
 			_pivot_left = pivot_time
 			_motion_event(&"pivot_left" if _pivot_sign > 0.0 else &"pivot_right")
+	# He's already balancing on the left peg. Use the planted turn
+	# directly, skipping the skid and the automatic running scramble.
+	if ledge_direction != Vector3.ZERO and not (pivoting or skidding or hairpinning) \
+			and direction.dot(ledge_direction) < -0.35 \
+			and direction.dot(Basis(Vector3.UP, facing_yaw) * Vector3.FORWARD) < -0.35:
+		_ledge_pivot = true
+		pivoting = true
+		_pivot_left = pivot_time
+		_pivot_sign = 1.0
+		_motion_event(&"ledge_pivot")
 	if pivoting:
 		_pivot_left -= delta
 		if steering:
@@ -278,7 +289,9 @@ func _physics_process(delta: float) -> void:
 			pivoting = false
 		elif _pivot_left <= 0.0:
 			pivoting = false
-			_motion_event(&"scramble")
+			_motion_event(&"resume_walk" if _ledge_pivot else &"scramble")
+	if not pivoting:
+		_ledge_pivot = false
 	_update_surge(ground, Vector2(target.x, target.z), steering)
 	var push_off := false
 	if hairpinning:
@@ -294,7 +307,10 @@ func _physics_process(delta: float) -> void:
 			hairpinning = false
 			push_off = true
 	var rate := skid_friction if skidding else acceleration
-	if skidding or pivoting:
+	if _ledge_pivot:
+		# Start stepping clear immediately, then carry the turn into the stride.
+		target *= lerpf(1.0, 0.12, smoothstep(0.0, pivot_time * 0.4, _pivot_left))
+	elif skidding or pivoting:
 		target = Vector3.ZERO  # brake to a halt and turn round before setting off
 	elif hairpinning:
 		# Nearly stopped on the peg, drifting the way he faces.
@@ -406,7 +422,7 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 	if not pushing:
 		_ledge_push = 0.0
 	if visual:
-		visual.ledge_direction = ledge_direction
+		visual.ledge_direction = Vector3.ZERO if _ledge_pivot else ledge_direction
 		visual.set_facing(facing_yaw)
 		_probe_shoulders(delta)
 		visual.set_immersion(clampf(get_water_depth() / _grid.deadly_depth, 0.0, 1.0) if _grid else 0.0)

@@ -117,6 +117,7 @@ var _puffs_scale: Array[float] = []
 var _next_puff := 0
 var _last_xform := Transform3D()
 var _has_last := false
+var _pending_delta := 0.0
 var _shake_left := 0.0
 var _scratching := false
 var _scratch_debt := 0.0
@@ -143,6 +144,9 @@ func _ready() -> void:
 
 func _apply(visual: CharacterVisual) -> void:
 	if is_instance_valid(_attach):
+		var old := _attach.get_parent() as Skeleton3D
+		if old and old.skeleton_updated.is_connected(_after_pose):
+			old.skeleton_updated.disconnect(_after_pose)
 		_attach.queue_free()
 	if is_instance_valid(hair):
 		hair.queue_free()
@@ -188,6 +192,9 @@ func _apply(visual: CharacterVisual) -> void:
 	_centre = Node3D.new()
 	_centre.position = Vector3(0, head_centre, 0)
 	_attach.add_child(_centre)
+	# BoneAttachment updates first. Read the finished pose, including
+	# balance and follow-through, before the skeleton restores its base pose.
+	skel.skeleton_updated.connect(_after_pose)
 
 	# Root directions are laid out in the character's own frame (up, back =
 	# +Z, his right = +X, as the visual faces -Z), then moved into the head
@@ -270,6 +277,13 @@ func sweep_degrees(dir: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	_pending_delta = delta
+
+
+func _after_pose() -> void:
+	# Animation seeks can publish several poses in one frame.
+	var delta := _pending_delta
+	_pending_delta = 0.0
 	if not is_instance_valid(_attach) or delta <= 0.0:
 		return
 	delta = minf(delta, 1.0 / 20.0)

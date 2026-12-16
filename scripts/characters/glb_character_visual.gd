@@ -42,7 +42,7 @@ const BONE_ATTACHMENTS := {
 }
 const LOCOMOTION := [&"idle", &"walk", &"run"]
 ## Motion events he blinks at.
-const BLINK_ON := [&"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip", &"shake_off"]
+const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip", &"shake_off"]
 const LOOPED := [&"idle", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
@@ -320,6 +320,9 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			if _balance.teeter <= 0.0:
 				_ledge_step = ledge_direction * teeter_reach
 			_perch_direction = ledge_direction
+		if transition == &"pivot_l" and not holding:
+			# Fade the balance pose through the first half of the turn.
+			_balance.teeter = maxf(0.0, _balance.teeter - 1.5 * delta)
 		_balance.update(_immersion, speed, delta, holding)
 		# Keep the last step aimed at the lip even if he turns away mid-catch.
 		var reach := _ledge_step.lerp(_perch_direction * 0.225, smoothstep(0.0, 1.0, _balance.perch))
@@ -521,6 +524,12 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			if not _play_transition(&"hairpin_l" if event == &"hairpin_left" else &"hairpin_r", 0.06) \
 					and transition != &"":
 				_end_transition()
+		&"ledge_pivot":
+			if _balance:
+				_balance.teeter = minf(_balance.teeter, 0.4)
+			_play_transition(&"pivot_l", 0.09)
+		&"resume_walk":
+			_end_transition()
 		&"pivot_left", &"pivot_right":
 			# Round on one peg; without the clip, straight into the scramble.
 			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.05) \
