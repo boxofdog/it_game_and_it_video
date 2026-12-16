@@ -8,8 +8,18 @@ extends Node
 ## PLACEHOLDER TEXT: shown on the death screen. Replace with the real reason!
 const DROWN_MESSAGE := "You went too deep..."
 
-## Look at the point under the mouse cursor.
-@export var mouse_look := true
+signal mouse_look_changed(enabled: bool)
+
+## Runtime settings hook. Right-stick look is independent.
+@export var mouse_look := true:
+	set(enabled):
+		if mouse_look == enabled:
+			return
+		mouse_look = enabled
+		_stick_last = false
+		if is_node_ready() and motor.visual:
+			motor.visual.set_head_look()
+		mouse_look_changed.emit(enabled)
 ## How far out (m) the right stick points his gaze.
 @export var stick_look_distance := 4.0
 ## He looks this high (m) above the ground under the cursor, so a cursor
@@ -22,8 +32,8 @@ const DROWN_MESSAGE := "You went too deep..."
 ##   "what's under the cursor" is ambiguous (head radii from its middle),
 ## - round behind him (degrees off where he's facing).
 @export var look_dead_zone := Vector2(0.4, 0.9)
-@export var head_zone := Vector2(1.1, 2.4)
-@export var behind_zone := Vector2(145.0, 165.0)
+@export var head_zone := Vector2(0.9, 1.8)
+@export var behind_zone := Vector2(125.0, 168.0)
 
 @onready var motor: CharacterMotor = get_parent()
 
@@ -47,7 +57,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	if mouse_look and event is InputEventMouseMotion and not event.relative.is_zero_approx():
 		_stick_last = false
 
 
@@ -55,46 +65,58 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	var v := motor.visual
 	if v == null:
 		return
+	if motor.frozen:
+		v.set_head_look()
+		return
 	var stick := Input.get_vector("look_left", "look_right", "look_forward", "look_back")
 	if stick.length() > 0.3:
 		_stick_last = true
 		var out := Basis(Vector3.UP, cam_yaw) * Vector3(stick.x, 0, stick.y).normalized()
 		v.look_at_point(motor.global_position + out * stick_look_distance + Vector3.UP * look_height)
 		return
-	var target = null if motor.frozen or _stick_last or not mouse_look or cam == null else _point_under_mouse(cam)
+	if _stick_last or not mouse_look or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
+		v.set_head_look()
+		return
+	_track_cursor(cam, motor.get_viewport().get_mouse_position())
+
+
+func _track_cursor(cam: Camera3D, at: Vector2) -> void:
+	var v := motor.visual
+	var target = _point_under_mouse(cam, at)
 	if target == null:
 		v.set_head_look()
 		return
-	var facing := Basis(Vector3.UP, motor.facing_yaw) * Vector3.FORWARD
-	var to := Vector2(target.x - motor.global_position.x, target.z - motor.global_position.z)
-	var keen := _cursor_off_head(cam, v) * smoothstep(look_dead_zone.x, look_dead_zone.y, to.length())
-	keen *= 1.0 - smoothstep(behind_zone.x, behind_zone.y, rad_to_deg(absf(Vector2(facing.x, facing.z).angle_to(to))))
 	var head := v.get_attachment(CharacterVisual.ATTACH_NECK)
 	var eyes: Vector3 = head.global_position + Vector3.UP * 0.3 if head else motor.global_position + Vector3.UP
-	var ahead := eyes + facing * 3.0
-	v.look_at_point(ahead.lerp(target + Vector3.UP * look_height, keen))
+	var off := _cursor_off_head(cam, eyes, at)
+	v.look_at_point(_cursor_target(eyes, target + Vector3.UP * look_height, off))
+
+
+func _cursor_target(eyes: Vector3, point: Vector3, off_head: float) -> Vector3:
+	var facing := Basis(Vector3.UP, motor.facing_yaw)
+	var d := facing.inverse() * (point - eyes)
+	var flat := Vector2(d.x, d.z).length()
+	var yaw := atan2(-d.x, -d.z)
+	var keen := off_head * smoothstep(look_dead_zone.x, look_dead_zone.y, flat)
+	keen *= 1.0 - smoothstep(behind_zone.x, behind_zone.y, absf(rad_to_deg(yaw)))
+	# Blend angles, so distant points behind him can't drag the target
+	# through his head. Ease back to a point ahead at eye height.
+	var pitch := atan2(d.y, flat)
+	var aim := Basis.from_euler(Vector3(pitch, yaw, 0.0) * keen)
+	return eyes + facing * aim * Vector3.FORWARD * lerpf(3.0, d.length(), keen)
 
 
 ## 0 with the cursor over his head on screen, rising to 1 clear of it.
-func _cursor_off_head(cam: Camera3D, v: CharacterVisual) -> float:
-	var head := v.get_attachment(CharacterVisual.ATTACH_NECK)
-	if head == null:
-		return 1.0
-	var centre: Vector3 = head.global_position + Vector3.UP * 0.3
+func _cursor_off_head(cam: Camera3D, centre: Vector3, cursor: Vector2) -> float:
 	var at := cam.unproject_position(centre)
 	var radius := at.distance_to(cam.unproject_position(centre + cam.global_basis.x * 0.3))
-	var off := motor.get_viewport().get_mouse_position().distance_to(at) / maxf(radius, 1.0)
+	var off := cursor.distance_to(at) / maxf(radius, 1.0)
 	return smoothstep(head_zone.x, head_zone.y, off)
 
 
-## The point in the world under the cursor (what it's over, else the ground
-## at his feet' height), or null with the cursor off the game view.
-func _point_under_mouse(cam: Camera3D):
-	if DisplayServer.get_name() == "headless":
-		return null  # no screen, no cursor (tests, servers)
-	var vp := motor.get_viewport()
-	var at := vp.get_mouse_position()
-	if not vp.get_visible_rect().has_point(at) or not get_window().has_focus():
+## Resolve one viewport sample for both picking and the head dead zone.
+func _point_under_mouse(cam: Camera3D, at: Vector2):
+	if not motor.get_viewport().get_visible_rect().has_point(at):
 		return null
 	var from := cam.project_ray_origin(at)
 	var dir := cam.project_ray_normal(at)

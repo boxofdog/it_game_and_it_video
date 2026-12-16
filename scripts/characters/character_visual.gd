@@ -39,6 +39,18 @@ func update_ground(_incline: float, _on_stairs: bool, _run: WorldGrid.StairRun, 
 	pass
 
 
+## +1 left, -1 right. An empty plane means the shoulder is clear.
+func set_side_contact(_side: int, _wall: Plane, _delta: float) -> void:
+	pass
+
+
+## Fraction of the way from the shoreline to drowning depth.
+func set_immersion(_depth: float) -> void:
+	pass
+
+
+## Bump and teeter are visual reactions only. Bump amount is impact speed
+## relative to sprint speed.
 ## Called by the motor at moments of motion: &"start" / &"start_sprint"
 ## (steering begins), &"stop" / &"hard_stop" (steering ends; hard after a long
 ## sprint), &"skid" (braking hard before a turnaround), &"pivot_left" /

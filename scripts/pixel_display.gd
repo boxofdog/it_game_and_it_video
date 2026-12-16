@@ -18,7 +18,9 @@ func _ready() -> void:
 	process_priority = 100
 	game_view.stretch = true
 	game_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_update_controls_hint()
+	var controller := world.find_child("Player", true, false).get_node("Controller")
+	controller.mouse_look_changed.connect(_update_controls_hint)
+	_update_controls_hint(controller.mouse_look)
 
 
 func _process(_delta: float) -> void:
@@ -45,7 +47,7 @@ func _key_label(action: StringName) -> String:
 	return "—"
 
 
-func _update_controls_hint() -> void:
+func _update_controls_hint(mouse_look: bool) -> void:
 	var move := PackedStringArray()
 	for action in ["move_forward", "move_left", "move_back", "move_right"]:
 		move.append(_key_label(action))
@@ -53,4 +55,5 @@ func _update_controls_hint() -> void:
 	for key in move:
 		if key.length() != 1:
 			separator = "/"
-	$UI/ControlsHint.text = "%s move  ·  %s sprint  ·  mouse look  ·  %s / %s rotate camera  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), _key_label("camera_rotate_left"), _key_label("camera_rotate_right")]
+	var mouse := "mouse look  ·  " if mouse_look else ""
+	$UI/ControlsHint.text = "%s move  ·  %s sprint  ·  %s%s / %s rotate camera  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), mouse, _key_label("camera_rotate_left"), _key_label("camera_rotate_right")]

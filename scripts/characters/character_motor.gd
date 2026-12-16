@@ -119,6 +119,7 @@ var _last_steer := Vector3.ZERO
 var _pivot_sign := 1.0
 ## Recent top pace (m/s), for telling a speed-up after easing off.
 var _pace := 0.0
+var _impact_cooldown := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
 var blob: BlobShadow
@@ -172,6 +173,7 @@ func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
 	_pace = 0.0
+	_impact_cooldown = 0.0
 	reset_physics_interpolation()  # jump there, don't glide
 
 
@@ -229,7 +231,11 @@ func _physics_process(delta: float) -> void:
 	if steering and not _was_steering:
 		_motion_event(&"start_sprint" if sprinting else &"start")
 	elif _was_steering and not steering:
-		_motion_event(&"hard_stop" if _full_sprint_time >= hard_stop_after else &"stop")
+		if not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
+			_motion_event(&"teeter")
+			_impact_cooldown = 0.5
+		else:
+			_motion_event(&"hard_stop" if _full_sprint_time >= hard_stop_after else &"stop", minf(ground.length() / walk_speed, 1.0))
 	_was_steering = steering
 	var off_course := rad_to_deg(Vector2(direction.x, direction.z).angle_to(ground)) if steering and ground.length() > 0.1 else 0.0
 	if not skidding and not hairpinning and steering and ground.length() > skid_speed and absf(off_course) >= skid_angle:
@@ -333,10 +339,58 @@ func _update_surge(ground: Vector2, target: Vector2, steering: bool) -> void:
 		_pace = maxf(pace, _pace - surge_memory * delta)
 
 
+# Look just past the capsule on release, or across the barrier on impact.
+func _faces_drop(direction: Vector3) -> bool:
+	if not _grid or not is_on_floor():
+		return false
+	var here := _grid.world_to_cell(global_position)
+	var ahead := _grid.world_to_cell(global_position + direction * 0.58)
+	if not _grid.in_bounds(ahead) or here == ahead:
+		return false
+	for cell in [here, ahead]:
+		if _grid.get_kind(cell) in [WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.LAKE, WorldGrid.Kind.WATER]:
+			return false
+	return _grid.get_level(here) > _grid.get_level(ahead)
+
+
+# A parallel walk can skim the wall without a slide collision. Probe both
+# shoulders so the pose also holds when the player pauses alongside it.
+func _probe_shoulders(delta: float) -> void:
+	var start := global_position + Vector3.UP * 0.53
+	var left := Basis(Vector3.UP, facing_yaw) * Vector3.LEFT
+	var space := get_world_3d().direct_space_state
+	for side in [1, -1]:
+		var axis := left * float(side)
+		var ray := PhysicsRayQueryParameters3D.create(start, start + axis * 0.85, collision_mask, [get_rid()])
+		var hit := space.intersect_ray(ray)
+		var wall := Plane()
+		if not hit.is_empty() and hit.collider is StaticBody3D and absf(hit.normal.y) < 0.2:
+			var normal: Vector3 = hit.normal
+			if axis.dot(normal) < -0.48 and not _faces_drop(-normal):
+				wall = Plane(normal, hit.position)
+		visual.set_side_contact(side, wall, delta)
+
+
 func _finish_move(on_stairs: bool, delta: float) -> void:
+	var incoming := Vector3(velocity.x, 0, velocity.z)
 	move_and_slide()
+	_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
+	var busy := frozen or sliding or shaking or pivoting or skidding or hairpinning
+	if is_on_wall() and is_on_floor() and _impact_cooldown <= 0.0 and not busy:
+		# Only the speed into the wall counts. Sliding along it or holding
+		# the stick against it shouldn't keep knocking him back.
+		var into := -get_wall_normal()
+		var impact := incoming.dot(into)
+		if impact > 1.0 and _faces_drop(into):
+			_motion_event(&"teeter")
+			_impact_cooldown = 0.5
+		elif impact > walk_speed * 0.8 and impact > incoming.length() * 0.8:
+			_motion_event(&"bump", clampf(impact / sprint_speed, 0.0, 1.0))
+			_impact_cooldown = 0.35
 	if visual:
 		visual.set_facing(facing_yaw)
+		_probe_shoulders(delta)
+		visual.set_immersion(clampf(get_water_depth() / _grid.deadly_depth, 0.0, 1.0) if _grid else 0.0)
 		visual.update_ground(incline, on_stairs, _grid.stair_support(global_position) if _grid else null, delta)
 		visual.update_locomotion(Vector2(velocity.x, velocity.z).length(), walk_speed, sprint_speed, delta)
 

@@ -244,8 +244,12 @@ func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
 		goal.y = _head_part(look.y, eye_max.y)
 	goal = (goal + Vector3(nod, 0.0, 0.0)).clamp(look_min, look_max)
 	var w := TAU * look_hz
-	_look_vel += (w * w * (goal - look_now) - 2.0 * look_damping * w * _look_vel) * delta
-	look_now += _look_vel * delta
+	# Keep both gaze springs stable even on slow frames.
+	var steps := maxi(1, ceili(delta * 60.0))
+	var dt := delta / steps
+	for i in steps:
+		_look_vel += (w * w * (goal - look_now) - 2.0 * look_damping * w * _look_vel) * dt
+		look_now += _look_vel * dt
 	# Axes in the skeleton's frame (X his left, Y up, Z his front), carried into
 	# the head bone's own frame through its rest pose, so the turn follows
 	# however the clip holds his head.
@@ -278,9 +282,10 @@ func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
 		aim = Vector2(look.x - (look_now.x - nod), look.y - look_now.y)
 	aim = aim.clamp(eye_min, eye_max)
 	var ew := TAU * eye_hz
-	_eyes_vel += (ew * ew * (aim - eyes_now) - 2.0 * eye_damping * ew * _eyes_vel) * delta
-	_eyes_vel = _eyes_vel.limit_length(eye_max_speed)
-	eyes_now += _eyes_vel * delta
+	for i in steps:
+		_eyes_vel += (ew * ew * (aim - eyes_now) - 2.0 * eye_damping * ew * _eyes_vel) * dt
+		_eyes_vel = _eyes_vel.limit_length(eye_max_speed)
+		eyes_now += _eyes_vel * dt
 	var q := Quaternion(Vector3.UP, eyes_now.y) * Quaternion(Vector3.RIGHT, eyes_now.x)
 	if eyes_now.length() > 1e-4:
 		_turn_bone(skeleton, _eyes, q, 0.0)

@@ -33,6 +33,7 @@ extends CharacterVisual
 ## Eyes with a "blink" shape blink every few seconds (see Blinker), and as the
 ## head whips round (pivots, hairpins, a trip).
 
+const Balance := preload("res://scripts/characters/balance.gd")
 const BONE_ATTACHMENTS := {
 	"head": ATTACH_NECK,
 	"handl": ATTACH_HAND_L,
@@ -151,6 +152,8 @@ var _turn_rate := 0.0
 var _last_yaw := NAN
 var _incline := 0.0
 var _step_y := 0.0
+var _balance: Balance
+var _immersion := 0.0
 var _contacts: StairContacts
 var _step_target := 0.0
 var _model: Node3D
@@ -195,6 +198,8 @@ func _ready() -> void:
 		_follow.name = "FollowThrough"
 		skeletons.front().add_child(_follow)
 	if not skeletons.is_empty():
+		_balance = Balance.new()
+		skeletons.front().add_child(_balance)
 		_contacts = StairContacts.new()
 		skeletons.front().add_child(_contacts)
 	if head_guard and not skeletons.is_empty():
@@ -293,9 +298,20 @@ func has_clip(clip: StringName) -> bool:
 	return clips.has(clip)
 
 
+func set_side_contact(side: int, wall: Plane, delta: float) -> void:
+	if _balance:
+		_balance.contact(side, wall, delta)
+
+
+func set_immersion(depth: float) -> void:
+	_immersion = depth
+
+
 func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
+	if _balance:
+		_balance.update(_immersion, speed, delta)
 	_update_follow()
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
@@ -384,6 +400,9 @@ func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: f
 	var sprint := clampf((speed - walk_speed) / maxf(sprint_speed - walk_speed, 0.01), 0.0, 1.0)
 	var limit := lerpf(max_bank_walk, max_bank_sprint, sprint) * clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
 	var target := 0.0 if transition != &"" else clampf(speed * _turn_rate * bank_per_ms2, -limit, limit)
+	if _balance:
+		target += _balance.balance_weight() * sin(_balance.teeter * 15.0) * 8.0
+		target += smoothstep(0.55, 1.0, _balance.depth) * sin(_balance.phase) * 5.0
 	var w := TAU * bank_hz
 	_bank_vel += (w * w * (target - _bank) - 2.0 * bank_damping * w * _bank_vel) * delta
 	_bank += _bank_vel * delta
@@ -413,6 +432,9 @@ func _update_springs(delta: float) -> void:
 		_follow.look_target = _look_point
 		_follow.nod = deg_to_rad(surge_nod) * tuck
 	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
+	if _balance:
+		lean_target += _balance.balance_weight() * (11.0 - cos(_balance.teeter * 12.0) * 6.0)
+		lean_target -= 6.0 * _balance.depth
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
 	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
@@ -444,6 +466,18 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 	if event in BLINK_ON:
 		blink()  # people blink as their head whips round
 	match event:
+		&"bump":
+			close_eyes(0.12)
+			_stretch_vel -= 1.6 * amount
+			_lean_vel -= 230.0 * amount
+			if _follow:
+				_follow.kick(global_basis.z, 5.0 * amount)
+		&"teeter":
+			if _balance:
+				_end_transition()
+				_balance.teeter = Balance.DURATION
+				_lean_vel += 95.0
+				blink()
 		&"surge":
 			# The usual little recoil (a dip, rocking back), then tuck and drive.
 			_stretch_vel -= surge_dip * amount
