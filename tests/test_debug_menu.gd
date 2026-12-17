@@ -22,6 +22,9 @@ func _initialize() -> void:
 	var fid: IdleFidgets = player.get_node("IdleFidgets")
 	check(menu != null and not menu.is_open(), "the menu is there, closed")
 	check(InputMap.has_action("debug_menu"), "it has an input action")
+	var shown: String = (menu.find_child("Version", true, false) as Label).text
+	var version: String = ProjectSettings.get_setting("application/config/version", "")
+	check(version != "" and shown.contains(version) and shown.contains("build "), "it shows the version and build (%s)" % shown)
 
 	var press := InputEventAction.new()
 	press.action = &"debug_menu"

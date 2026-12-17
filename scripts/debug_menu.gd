@@ -158,6 +158,33 @@ func _info_text() -> String:
 	return "\n".join(lines)
 
 
+# --- version ---
+
+## "Version 0.1.0 · build 7eebabb": the game version from project.godot
+## (application/config/version, bumped with every pushed change), plus the
+## git commit when run from the repository (exported builds have no .git).
+static func version_text() -> String:
+	var text := "Version %s" % ProjectSettings.get_setting("application/config/version", "?")
+	var commit := _git_commit()
+	if commit != "":
+		text += "  ·  build %s" % commit.left(7)
+	return text
+
+
+static func _git_commit() -> String:
+	var head := FileAccess.get_file_as_string("res://.git/HEAD").strip_edges()
+	if not head.begins_with("ref: "):
+		return head  # detached: the commit itself (or empty)
+	var ref := head.substr(5)
+	var commit := FileAccess.get_file_as_string("res://.git/" + ref).strip_edges()
+	if commit != "":
+		return commit
+	for line in FileAccess.get_file_as_string("res://.git/packed-refs").split("\n"):
+		if line.ends_with(" " + ref):
+			return line.left(40)
+	return ""
+
+
 # --- building the panel ---
 
 func _build() -> void:
@@ -194,6 +221,11 @@ func _build() -> void:
 	title.text = "Debug  (F1 / Back to close)"
 	title.add_theme_font_size_override("font_size", 24)
 	box.add_child(title)
+	var version := Label.new()
+	version.name = "Version"
+	version.text = version_text()
+	version.add_theme_color_override("font_color", Color(0.7, 0.7, 0.75))
+	box.add_child(version)
 
 	var grid := _section(box, "Teleport", 3)
 	for s in STATIONS:
