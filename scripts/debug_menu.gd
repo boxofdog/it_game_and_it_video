@@ -1,0 +1,265 @@
+class_name DebugMenu
+extends Control
+## Developer menu (F1, or Back/Select on a controller). Opening it pauses the
+## game; close it (F1, Back, Esc or B) to watch what you picked. Teleport to
+## the test range's stations, play any idle animation, shorten the idle
+## rhythm, change the game speed, switch the world outline and curve, and show
+## an info readout (FPS, position, tile, idle schedule) that stays up while you
+## play. A tool for testing, not part of the game: it lives in main.tscn's UI
+## layer and builds itself in code.
+
+## Test-range stations by map cell (see assets/maps/README.md).
+const STATIONS := [
+	["Spawn", Vector2i(27, 21)],
+	["Stairs", Vector2i(23, 16)],
+	["Ramp", Vector2i(31, 16)],
+	["Cliff top", Vector2i(27, 10)],
+	["Riverbank", Vector2i(18, 18)],
+	["Lake shore", Vector2i(19, 34)],
+	["Wall", Vector2i(32, 30)],
+	["House door", Vector2i(21, 35)],
+	["Villager", Vector2i(26, 26)],
+]
+const IDLES := [
+	["Scratch", &"fidget_scratch"], ["Sneeze", &"fidget_sneeze"], ["Nails", &"fidget_hand"],
+	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Wave", &"wave"],
+	["Wave big", &"wave_big"], ["Wave both", &"wave_both"],
+]
+const SPEEDS := [0.25, 0.5, 1.0, 2.0]
+## Idle rhythm with "quick idles" on, in seconds (first wait and gap).
+const QUICK_IDLE := 3.0
+
+var _panel: PanelContainer
+var _info: Label
+var _first_button: Button
+var _speed_buttons: Array[Button] = []
+var _normal_idle := Vector2(-1, -1)  # first_wait, gap as the scene set them
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build()
+	_panel.visible = false
+	_info.visible = false
+
+
+func is_open() -> bool:
+	return _panel.visible
+
+
+func toggle() -> void:
+	set_open(not is_open())
+
+
+func set_open(open: bool) -> void:
+	_panel.visible = open
+	get_tree().paused = open
+	if open and _first_button:
+		_first_button.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("debug_menu") or (is_open() and event.is_action_pressed("ui_cancel")):
+		toggle()
+		get_viewport().set_input_as_handled()
+
+
+func _process(_delta: float) -> void:
+	if _info.visible:
+		_info.text = _info_text()
+
+
+# --- what the buttons do ---
+
+func _player() -> CharacterMotor:
+	return get_tree().get_first_node_in_group("player") as CharacterMotor
+
+
+func _fidgets() -> IdleFidgets:
+	var p := _player()
+	return p.get_node_or_null("IdleFidgets") as IdleFidgets if p else null
+
+
+func _camera() -> IsoCamera:
+	var p := _player()
+	return p.get_viewport().get_camera_3d() as IsoCamera if p else null
+
+
+func teleport(cell: Vector2i) -> void:
+	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	var p := _player()
+	if grid and p:
+		p.teleport(grid.cell_to_world(cell) + Vector3.UP * 0.05)
+
+
+func play_idle(clip: StringName) -> void:
+	var f := _fidgets()
+	if f:
+		set_open(false)
+		f.play_now(clip)
+
+
+func skip_idle() -> void:
+	var f := _fidgets()
+	if f:
+		set_open(false)
+		f.skip_ahead()
+
+
+func set_quick_idles(on: bool) -> void:
+	var f := _fidgets()
+	if f == null:
+		return
+	if _normal_idle.x < 0.0:
+		_normal_idle = Vector2(f.first_wait, f.gap)
+	f.first_wait = QUICK_IDLE if on else _normal_idle.x
+	f.gap = QUICK_IDLE if on else _normal_idle.y
+	f._reset()
+
+
+func set_speed(scale: float) -> void:
+	Engine.time_scale = scale
+	for b in _speed_buttons:
+		b.set_pressed_no_signal(is_equal_approx(b.get_meta("speed"), scale))
+
+
+func set_world_outline(on: bool) -> void:
+	var cam := _camera()
+	var quad := cam.get_node_or_null("ScreenOutline") as Node3D if cam else null
+	if quad:
+		quad.visible = on
+
+
+func set_world_curve(on: bool) -> void:
+	var cam := _camera()
+	if cam:
+		cam.world_curve_enabled = on
+
+
+func set_info(on: bool) -> void:
+	_info.visible = on
+
+
+func _info_text() -> String:
+	var lines := ["%d fps  ·  speed %sx" % [Engine.get_frames_per_second(), str(Engine.time_scale)]]
+	var p := _player()
+	if p:
+		var pos := p.global_position
+		lines.append("pos %.1f, %.1f, %.1f" % [pos.x, pos.y, pos.z])
+		var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+		if grid:
+			var cell := grid.world_to_cell(pos)
+			lines.append("tile %d, %d  %s" % [cell.x, cell.y, WorldGrid.Kind.keys()[grid.get_kind(cell)].to_lower()])
+	var f := _fidgets()
+	if f:
+		lines.append("idle %.0f s: %s" % [f.idle_time, f.describe()])
+	return "\n".join(lines)
+
+
+# --- building the panel ---
+
+func _build() -> void:
+	_info = Label.new()
+	_info.name = "Info"
+	_info.position = Vector2(24, 64)
+	_info.add_theme_font_size_override("font_size", 20)
+	_info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_info.add_theme_constant_override("outline_size", 6)
+	add_child(_info)
+
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	_panel.offset_left = -470
+	_panel.offset_right = -16
+	_panel.offset_top = 16
+	_panel.offset_bottom = -16
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.05, 0.04, 0.07, 0.88)
+	bg.set_corner_radius_all(8)
+	bg.set_content_margin_all(16)
+	_panel.add_theme_stylebox_override("panel", bg)
+	add_child(_panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_panel.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 6)
+	scroll.add_child(box)
+
+	var title := Label.new()
+	title.text = "Debug  (F1 / Back to close)"
+	title.add_theme_font_size_override("font_size", 24)
+	box.add_child(title)
+
+	var grid := _section(box, "Teleport", 3)
+	for s in STATIONS:
+		_button(grid, s[0], teleport.bind(s[1]))
+
+	grid = _section(box, "Idle animations (closes the menu)", 3)
+	for c in IDLES:
+		_button(grid, c[0], play_idle.bind(c[1]))
+	_button(grid, "Skip to next", skip_idle)
+	_toggle(grid, "Quick idles", false, set_quick_idles)
+
+	grid = _section(box, "Game speed", 4)
+	var speeds := ButtonGroup.new()
+	var chosen := StyleBoxFlat.new()
+	chosen.bg_color = Color(0.42, 0.22, 0.6)
+	chosen.set_corner_radius_all(4)
+	for sp in SPEEDS:
+		var b := Button.new()
+		b.text = "%sx" % str(sp)
+		b.toggle_mode = true
+		b.button_pressed = is_equal_approx(sp, 1.0)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("pressed", chosen)
+		b.toggled.connect(func(on): if on: set_speed(sp))
+		grid.add_child(b)
+		b.button_group = speeds
+		b.set_meta("speed", sp)
+		_speed_buttons.append(b)
+
+	grid = _section(box, "Display", 2)
+	_toggle(grid, "World outline", true, set_world_outline)
+	_toggle(grid, "World curve", true, set_world_curve)
+	_toggle(grid, "Info readout", false, set_info)
+
+
+func _section(box: VBoxContainer, heading: String, columns: int) -> GridContainer:
+	var label := Label.new()
+	label.text = heading
+	label.add_theme_color_override("font_color", Color(0.75, 0.6, 0.95))
+	box.add_child(label)
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(grid)
+	return grid
+
+
+func _button(parent: Control, text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(action)
+	parent.add_child(b)
+	if _first_button == null:
+		_first_button = b
+	return b
+
+
+## An on/off switch (or, given a group, one of a set of choices).
+func _toggle(parent: Control, text: String, on: bool, action: Callable) -> Button:
+	var b := CheckButton.new()
+	b.text = text
+	b.toggle_mode = true
+	b.button_pressed = on
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.toggled.connect(action)
+	parent.add_child(b)
+	return b

@@ -1,0 +1,67 @@
+extends SceneTree
+## Run with --headless --fixed-fps 60 -s res://tests/test_debug_menu.gd.
+## The debug menu opens and pauses, teleports, plays idles, and its toggles
+## reach the camera; the idle readout follows the schedule.
+
+var failures := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	if not ok:
+		failures += 1
+
+
+func _initialize() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	for i in 10: await physics_frame
+	var menu: DebugMenu = main.find_child("DebugMenu", true, false)
+	var player: CharacterMotor = main.find_child("Player", true, false)
+	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
+	var fid: IdleFidgets = player.get_node("IdleFidgets")
+	check(menu != null and not menu.is_open(), "the menu is there, closed")
+	check(InputMap.has_action("debug_menu"), "it has an input action")
+
+	var press := InputEventAction.new()
+	press.action = &"debug_menu"
+	press.pressed = true
+	Input.parse_input_event(press)
+	for i in 3: await process_frame
+	check(menu.is_open() and paused, "the action opens it and pauses the game")
+
+	for s in DebugMenu.STATIONS:
+		menu.teleport(s[1])
+		check(grid.world_to_cell(player.global_position) == s[1] and grid.is_walkable(s[1]), "teleports to %s, on walkable ground" % s[0])
+	menu.teleport(DebugMenu.STATIONS[0][1])
+
+	menu.set_world_curve(false)
+	var cam := player.get_viewport().get_camera_3d() as IsoCamera
+	check(not cam.world_curve_enabled, "world curve toggles off")
+	menu.set_world_curve(true)
+	menu.set_world_outline(false)
+	check(not (cam.get_node("ScreenOutline") as Node3D).visible, "world outline toggles off")
+	menu.set_world_outline(true)
+	menu.set_speed(0.5)
+	check(is_equal_approx(Engine.time_scale, 0.5), "game speed changes")
+	menu.set_speed(1.0)
+
+	menu.play_idle(&"fidget_sneeze")
+	check(not menu.is_open() and not paused, "playing an idle closes the menu")
+	for i in 3: await physics_frame
+	check(player.visual.is_playing_action() and player.visual.current == &"fidget_sneeze", "and plays it")
+	for i in 600:
+		await physics_frame
+		if not player.visual.is_playing_action(): break
+
+	menu.set_quick_idles(true)
+	check(fid.first_wait == DebugMenu.QUICK_IDLE and fid.gap == DebugMenu.QUICK_IDLE, "quick idles shorten the rhythm")
+	check(fid.describe().begins_with("fidget 1/5 in"), "the readout says what's next (%s)" % fid.describe())
+	menu.set_quick_idles(false)
+	check(fid.first_wait == 20.0 and fid.gap == 20.0, "and back to the steady 20 s")
+	menu.set_info(true)
+	for i in 2: await process_frame
+	check(menu._info.text.contains("idle") and menu._info.text.contains("tile"), "the info readout shows tile and idle (%s)" % menu._info.text.replace("\n", " | "))
+
+	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
+	quit(failures)

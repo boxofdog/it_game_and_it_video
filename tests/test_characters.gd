@@ -451,10 +451,9 @@ func _initialize() -> void:
 	var fctrl: Node = player.get_node("Controller")
 	fctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	player.move_direction = Vector3.ZERO
-	fid.first_fidget = 0.5
-	fid.fidget_gap_min = 0.5
-	fid.fidget_gap_max = 0.6
-	fid.wave_after = 2000.0
+	fid.first_wait = 0.5
+	fid.gap = 0.5
+	fid.fidgets_before_wave = 99
 	fid._reset()
 	var fidgeted := &""
 	for i in 120:
@@ -470,7 +469,7 @@ func _initialize() -> void:
 	check(Vector2(player.velocity.x, player.velocity.z).length() > 1.0, "and off he goes")
 	player.move_direction = Vector3.ZERO
 	for i in 60: await physics_frame
-	fid.first_fidget = 1000.0
+	fid.first_wait = 1000.0
 	fid._reset()
 	for clip in [&"fidget_sneeze", &"fidget_scratch"]:
 		var before := void_head.fidget_puffs
@@ -487,26 +486,41 @@ func _initialize() -> void:
 			check(lag > 0.06, "the smoke hair trails his head's moves, not stuck rigid (tip shifts %.2f m)" % lag)
 		check(void_head.fidget_puffs - before > 10, "%s lets off void (%d puffs)" % [clip, void_head.fidget_puffs - before])
 		for i in 30: await physics_frame
-	fid.wave_after = 1.5
+	fid.first_wait = 0.5
+	fid.gap = 0.5
+	fid.fidgets_before_wave = 2
+	own.stop_action()  # the scratch above may still be going
+	for i in 30: await physics_frame
 	fid._reset()
-	var waves: Array[StringName] = []
+	var seen: Array[StringName] = []
 	var facing_err := 180.0
-	for i in 1500:
+	for i in 3000:
 		await physics_frame
-		if own.current in IdleFidgets.WAVES and (waves.is_empty() or waves[-1] != own.current):
-			waves.append(own.current)
-			var cam_back := player.get_viewport().get_camera_3d().global_basis.z
-			facing_err = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-cam_back.x, -cam_back.z))))
-		if waves.size() == 3:
+		var c: StringName = own.current if own.is_playing_action() else &""
+		if c != &"" and (c in IdleFidgets.FIDGETS or c in IdleFidgets.WAVES) and (seen.is_empty() or seen[-1] != c):
+			seen.append(c)
+			if c in IdleFidgets.WAVES:
+				var cam_back := player.get_viewport().get_camera_3d().global_basis.z
+				facing_err = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-cam_back.x, -cam_back.z))))
+		if seen.size() == 5:
 			break
-	check(waves == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "after a long wait he faces you and waves, harder, then both arms (%s, %.0f deg off)" % [waves, facing_err])
+	var fidgets_first := seen.size() == 5 and seen[0] in IdleFidgets.FIDGETS and seen[1] in IdleFidgets.FIDGETS and seen[0] != seen[1]
+	check(fidgets_first and seen.slice(2) == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "fidgets each once, then last he faces you and waves, harder, then both arms (%s, %.0f deg off)" % [seen, facing_err])
+	var after_wave := false
+	for i in 1200:
+		await physics_frame
+		if not own.is_playing_action(): break
+	for i in 240:
+		await physics_frame
+		if own.is_playing_action() and own.current in IdleFidgets.FIDGETS:
+			after_wave = true
+	check(not after_wave and fid.state == IdleFidgets.State.DONE, "and after the wave he just waits (%s)" % fid.describe())
 	player.move_direction = Vector3(1, 0, 0)
 	for i in 10: await physics_frame
 	player.move_direction = Vector3.ZERO
-	fid.first_fidget = 6.0
-	fid.fidget_gap_min = 7.0
-	fid.fidget_gap_max = 13.0
-	fid.wave_after = 100.0
+	fid.first_wait = 20.0
+	fid.gap = 20.0
+	fid.fidgets_before_wave = 5
 	fid._reset()
 	fctrl.process_mode = Node.PROCESS_MODE_INHERIT
 	for i in 30: await physics_frame
