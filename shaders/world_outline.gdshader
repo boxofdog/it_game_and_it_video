@@ -25,7 +25,7 @@ stencil_mode write, compare_always, 1;
 
 uniform vec4 color : source_color = vec4(0.09, 0.07, 0.07, 1.0);
 // Outline width in screen pixels (of the low-res render).
-uniform float width_pixels = 1.5;
+uniform float width_pixels = 1.0;
 uniform float push_back = 0.08;
 // Below this height above the model's lowest point, the shell hugs the floor.
 uniform float floor_band = 0.12;
