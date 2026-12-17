@@ -737,7 +737,21 @@ def legs(rots, pelvis, shift, ankles):
         rots[f"shin.{side}"] = q_shin
         rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
 
-def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3, low_at=None):
+# The lowest point of the skinned body and coat at frame f (world z; the floor is 0).
+def lowest_point(f):
+    scene.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get()
+    low = 1e9
+    for o in (body, coat):
+        ev = o.evaluated_get(dg)
+        m = ev.to_mesh()
+        mw = ev.matrix_world
+        low = min(low, min((mw @ v.co).z for v in m.vertices))
+        ev.to_mesh_clear()
+    return low
+
+def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3, low_at=None,
+         ground=False):
     """A hopping peg-step. Each foot is planted for `duty` of the cycle, sliding
     back at an even speed from `reach` x leg length ahead of the hip to the same
     distance behind, then swings forward on an arc `lift` m high (`kick` < 1
@@ -747,7 +761,10 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
     `hop` m between steps (a smooth wave), waddles (`hike` deg, the planted
     side up; `sway` m over the planted foot), twists with the forward leg
     (`twist` deg) and tilts forward (`tilt`). The chest counters the waddle and
-    twist. The right leg runs half a cycle behind the left."""
+    twist. The right leg runs half a cycle behind the left. With `ground`, each
+    frame is checked against the floor (the skinned body and coat, so any
+    outfit or leg shape) and the hips lifted just clear where it would sink, the
+    legs re-solving so the planted foot stays put."""
     new_action(name, frames)
     L = THIGH_LEN + SHIN_LEN
     R = reach * L
@@ -781,10 +798,36 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
             ankles[side] = (z, height, toes)
         return rots, ankles, pelvis, shift, stretch
 
-    for f in range(frames + 1):
+    def place(f, up):
         rots, ankles, pelvis, shift, stretch = frame_at((f % frames) / frames)
+        shift = shift + Vector((0, 0, up))
         legs(rots, pelvis, shift, ankles)
         pose(f, rots, {"hips": (shift.x, 0, shift.z)}, stretch)
+
+    need = [0.0] * frames  # how far each frame's hips must rise to clear the floor
+    for f in range(frames + 1):
+        place(f, 0.0)
+        if ground and f < frames:
+            for _ in range(3):
+                under = lowest_point(f)
+                if under >= -0.001:
+                    break
+                need[f] += -under
+                place(f, need[f])
+    if ground and max(need) > 0.0:
+        # A lift frame by frame would put bumps in the hips (jitter): spread it
+        # into a smooth curve round the cycle that never drops below the need
+        # (the widest need nearby, then softened over a narrower span).
+        # Both steps alike (the right leg is the left half a cycle on), so it
+        # never reads as a limp.
+        need = [max(need[f], need[(f + frames // 2) % frames]) for f in range(frames)]
+        wide = [max(need[(f + k) % frames] for k in range(-4, 5)) for f in range(frames)]
+        weights = [4 - abs(k) for k in range(-3, 4)]
+        smooth = [sum(wide[(f + k) % frames] * w for k, w in zip(range(-3, 4), weights)) / sum(weights)
+                  for f in range(frames)]
+        for f in range(frames + 1):
+            place(f, smooth[f % frames])
+        print("%s: grounded, hips lifted %.3f..%.3f m" % (name, min(smooth), max(smooth)))
     GAIT_FRAME[name] = frame_at
     print("%s: pelvis %.3f..%.3f m below rest" % (name, L - low - hop, L - low))
 
@@ -830,7 +873,9 @@ gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=r
 # Stomp walk: for a while after a tantrum he stomps about in a grump like a
 # little kid, each step the tantrum's stomp (owner's brief): hefty and slow,
 # the knee hauled up late and slammed down, his weight dropping onto it (the
-# pelvis lowest just after each landing, a squash, his head nodding down);
+# pelvis lowest just after each landing, a squash, his head nodding down) but
+# never bouncing: the body stays low, rocking side to side (a grump, not a
+# skip), and nothing of him dips through the floor;
 # chin up glaring; arms held stiff, pointing down and a little behind, fists
 # clenched, trembling with it and jolted back on every slam; a big waddle at
 # under 2 steps a second (proposal).
@@ -849,10 +894,11 @@ def stomp_upper(p, w):
         rots[f"upper_arm.{side}"] = [(X, 34 + 6 * a + 10 * hit + 5 * tremble), (Y, -sx * (9 + 6 * hit + 3 * tremble2))]
         rots[f"forearm.{side}"] = [(X, -12 - 8 * hit)]
         rots[f"hand.{side}"] = [(X, -18)]
-    return rots, {"chest": 1 - 0.1 * hit + 0.03 * w, "belly": 1 - 0.22 * hit, "bum": 1 - 0.18 * hit}
+    # A firm, small squash: much more and the spine pumps like a pogo (bouncy).
+    return rots, {"chest": 1 - 0.025 * hit, "belly": 1 - 0.08 * hit, "bum": 1 - 0.06 * hit}
 
-gait("stomp_walk", 32, duty=0.36, reach=0.7, hop=0.05, lift=0.18, kick=2.2, upper_fn=stomp_upper,
-     twist=5, hike=15, sway=0.03, tilt=4, toe=24, catch=0.0, low_at=0.03)
+gait("stomp_walk", 32, duty=0.36, reach=0.7, hop=0.012, lift=0.18, kick=2.2, upper_fn=stomp_upper,
+     twist=5, hike=7, sway=0.03, tilt=4, toe=24, catch=0.0, low_at=0.03, ground=True)
 
 # Creep: the gentlest stick tilt. Short, careful little steps, arms tucked up
 # in front and hardly swinging, leaning in and peering ahead (proposal).
@@ -1528,18 +1574,6 @@ fidget("wave_both", 172,
 # --- prone get-up and tantrum (owner request; proposal) ----------------------------
 # The skinned body's lowest point at the current frame (world z), so a lying
 # pose can be set down on the floor exactly: no sinking in, no hovering.
-def lowest_point(f):
-    scene.frame_set(f)
-    dg = bpy.context.evaluated_depsgraph_get()
-    low = 1e9
-    for o in (body, coat):
-        ev = o.evaluated_get(dg)
-        m = ev.to_mesh()
-        mw = ev.matrix_world
-        low = min(low, min((mw @ v.co).z for v in m.vertices))
-        ev.to_mesh_clear()
-    return low
-
 # Get up from lying face down after a ragdoll (the game seeks past the roll if
 # he landed on his front). On his back, he rolls over onto his face; his bum
 # goes up as he picks his little pegs up under him (a wiggle); his tiny arms

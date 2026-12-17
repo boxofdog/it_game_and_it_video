@@ -251,6 +251,9 @@ func _initialize() -> void:
 	var paces: Array[float] = []
 	var clips_seen := {}
 	var low_scowl := 1.0
+	var neck: Node3D = player.visual.get_attachment(CharacterVisual.ATTACH_NECK)
+	var neck_ys: Array[float] = []
+	var sunk := INF
 	while player.ragdoll.grumpy_left > 0.0 and t < 12.0:
 		player.move_direction = Vector3(sin(t), 0, cos(t))
 		await physics_frame
@@ -259,11 +262,17 @@ func _initialize() -> void:
 			paces.append(Vector2(player.velocity.x, player.velocity.z).length())
 			clips_seen[player.visual.current] = true
 			low_scowl = minf(low_scowl, blinker.scowl)
+			neck_ys.append(neck.global_position.y - player.global_position.y)
+			if neck_ys.size() % 37 == 0 and neck_ys.size() < 400:
+				sunk = minf(sunk, await drawn_lowest(player))
 	paces.sort()
 	var pace: float = paces[paces.size() / 2] if not paces.is_empty() else 0.0
 	check(clips_seen.keys() == [&"stomp_walk"], "he stomps the whole time, whatever he's asked (%s)" % [clips_seen.keys()])
 	check(stomp_pace > 0.3 and absf(pace - stomp_pace) < 0.15, "at the stomp's own pace, sprint ignored (%.2f m/s; the clip's feet %.2f)" % [pace, stomp_pace])
 	check(low_scowl > 0.9, "scowling all the while (lowest %.2f)" % low_scowl)
+	var bob: float = neck_ys.max() - neck_ys.min()
+	check(bob < 0.025, "heavy, not bouncy: his head bobs %.3f m (a walk is about 0.036)" % bob)
+	check(sunk > -0.006, "nothing of him dips through the floor as he stomps (lowest vertex %.3f m)" % sunk)
 	check(t > 9.0 and t < 11.0, "for about 10 s (%.1f s)" % t)
 	for i in 90:
 		player.move_direction = Vector3(sin(t), 0, cos(t))
