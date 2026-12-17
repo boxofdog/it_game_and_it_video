@@ -362,10 +362,17 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	# Hold a narrow slit through the swings, then relax with the clip.
 	if blinker:
 		blinker.squint = 0.0
+		blinker.scowl = 0.0
 		if transition == &"shake_off" and animation_player:
 			var elapsed := animation_player.current_animation_position
 			var remaining := animation_player.current_animation_length - elapsed
 			blinker.squint = 0.82 * smoothstep(0.0, 0.08, elapsed) * smoothstep(0.0, 0.18, remaining)
+		elif current == &"tantrum" and _action_playing and animation_player:
+			# Glaring all through his tantrum, easing off as he calms down.
+			var elapsed := animation_player.current_animation_position
+			var remaining := animation_player.current_animation_length - elapsed
+			blinker.scowl = smoothstep(0.0, 0.15, elapsed) * smoothstep(0.0, 0.6, remaining)
+			blinker.squint = 0.12 * blinker.scowl
 	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
@@ -703,11 +710,15 @@ func _climb_cadence() -> float:
 	return 1.0 + uphill_cadence * maxf(_incline, 0.0)
 
 
-func play_action(action: StringName, speed := 1.0) -> bool:
+func play_action(action: StringName, speed := 1.0, from := -1.0) -> bool:
 	if animation_player == null or not has_clip(action):
 		return false
 	animation_player.speed_scale = speed
-	animation_player.play(clips[action], blend_time)
+	if from >= 0.0:
+		animation_player.play(clips[action], 0.0)
+		animation_player.seek(from, true)
+	else:
+		animation_player.play(clips[action], blend_time)
 	current = action
 	transition = &""
 	_action_playing = true
@@ -716,6 +727,11 @@ func play_action(action: StringName, speed := 1.0) -> bool:
 
 func is_playing_action() -> bool:
 	return _action_playing
+
+
+func forget_motion() -> void:
+	if _follow:
+		_follow.reset()
 
 
 func stop_action() -> void:

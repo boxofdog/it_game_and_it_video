@@ -165,9 +165,41 @@ func _initialize() -> void:
 	Input.action_press("move_left")
 	await frames(3)
 	Input.action_release("move_left")
-	check(not player.ragdoll.limp and not shape.disabled and not player.frozen, "steering gets him back up")
-	await frames(30)
-	check(player.is_on_floor() and flat(player.global_position, hips) < 0.1, "standing where his hips landed")
+	check(not player.ragdoll.limp and not shape.disabled, "steering gets him back up")
+	check(player.ragdoll.rising and player.frozen and player.visual.current == &"get_up_prone",
+			"with the prone get-up clip, not steerable meanwhile")
+	await frames(2)
+	check(not player.find_children("*", "PoseFade", true, false).is_empty(), "blending from the pose he lay in")
+	await frames(40)
+	var drawn_up: float = await drawn_lowest(player)
+	check(drawn_up > -0.03, "getting up, he doesn't sink into the ground (lowest vertex %.3f m)" % drawn_up)
+	var waited := 0
+	while player.ragdoll.rising and waited < 60 * 5:
+		await physics_frame
+		waited += 1
+	check(not player.ragdoll.rising and not player.frozen, "up and steerable again after %.1f s" % (waited / 60.0 + 0.7))
+	check(player.is_on_floor() and flat(player.global_position, hips) < 0.15, "standing where his hips landed")
+
+	print("Tantrum")
+	var head: VoidHead = player.find_children("*", "VoidHead", false, false)[0]
+	var blinker: Blinker = player.visual.blinker
+	check(player.ragdoll.tumbles_counted() == 1, "that tumble counts toward a tantrum")
+	var scowl := 0.0
+	for round in 2:
+		player.ragdoll.go_limp(Vector3(0, 1.0, 1.0))
+		await frames(60)
+		player.ragdoll.get_up()
+		waited = 0
+		while player.ragdoll.rising and waited < 60 * 10:
+			await physics_frame
+			scowl = maxf(scowl, blinker.scowl)
+			waited += 1
+		if round == 0:
+			check(player.ragdoll.tantrums == 0 and scowl == 0.0, "the second tumble is just a get-up")
+	check(player.ragdoll.tantrums == 1, "the third tumble in a short while ends in a tantrum")
+	check(scowl > 0.9, "glaring with angry eyes (scowl %.2f)" % scowl)
+	check(head.plume_puffs > 40, "and blowing a plume of void smoke out of his head (%d puffs)" % head.plume_puffs)
+	check(not player.frozen and player.ragdoll.tumbles_counted() == 0, "then he can go again, the count starting afresh")
 	var pre := player.get_node("Controller")
 	pre.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -185,8 +217,8 @@ func _initialize() -> void:
 			break
 	check(up, "and gets back up by itself after lying still (%.1f s limp)" % villager.ragdoll.limp_time)
 	check(lowest_v > -0.003, "lying there, nothing of it as drawn sinks into the ground (lowest vertex %.3f m)" % lowest_v)
-	await frames(60 * 11)
-	check(flat(villager.global_position, home) < 0.05, "motionless, it then goes back to its spot")
+	await frames(60 * 14)
+	check(flat(villager.global_position, home) < 0.05, "motionless, once up it then goes back to its spot")
 	brain.set_mode(VillagerBrain.Mode.STATIC)
 
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)

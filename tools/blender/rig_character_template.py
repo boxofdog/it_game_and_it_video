@@ -509,6 +509,30 @@ for isl in islands:
         blink.data[i].co = ball + (shut - ball).normalized() * (v - ball).length
 blink.value = 0.0  # open by default (the game drives it)
 print("blink: %d eye pills" % len(islands))
+# A shape key "scowl" (angry eyes, owner request): the top of each pill is
+# pressed down into a lid slanting toward his nose (the bottom stays put), so
+# the eyes glare. The game drives it (Blinker.scowl) for the tantrum.
+SCOWL_OUTER = 0.55   # the lid's height at the outer edge (fraction of the half-height above the middle)
+SCOWL_INNER = -0.35  # and at the inner edge, by the nose
+scowl = body.shape_key_add(name="scowl", from_mix=False)
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    n = (c - ball).normalized()
+    up = (Vector((0, 0, 1)) - n * n.z).normalized()
+    inward = n.cross(up)
+    if inward.dot(Vector((-c.x, 0, 0))) < 0:
+        inward = -inward  # pointing toward his nose
+    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
+    wide = max(abs((me.vertices[i].co - c).dot(inward)) for i in isl)
+    for i in isl:
+        v = me.vertices[i].co
+        u = (v - c).dot(up)
+        s_ = (v - c).dot(inward) / wide  # -1 outer .. 1 inner
+        lid = half * (SCOWL_OUTER + (SCOWL_INNER - SCOWL_OUTER) * (s_ + 1) / 2)
+        u2 = -half + (u + half) * (lid + half) / (2 * half)
+        moved = v + up * (u2 - u)
+        scowl.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
+scowl.value = 0.0
 
 # --- priest's collar (owner request) -------------------------------------------------
 # He has no neck, so the collar is a small stiff ring tucked up under the head
@@ -1472,6 +1496,157 @@ fidget("wave_both", 172,
                "extra": flag_arm(1 if side == "L" else -1)}
         for side in ("L", "R")})
 
+# --- prone get-up and tantrum (owner request; proposal) ----------------------------
+# The skinned body's lowest point at the current frame (world z), so a lying
+# pose can be set down on the floor exactly: no sinking in, no hovering.
+def lowest_point(f):
+    scene.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get()
+    low = 1e9
+    for o in (body, coat):
+        ev = o.evaluated_get(dg)
+        m = ev.to_mesh()
+        mw = ev.matrix_world
+        low = min(low, min((mw @ v.co).z for v in m.vertices))
+        ev.to_mesh_clear()
+    return low
+
+# Get up from lying face down after a ragdoll (the game seeks past the roll if
+# he landed on his front). On his back, he rolls over onto his face; his bum
+# goes up as he picks his little pegs up under him (a wiggle); his tiny arms
+# push his chest up off the floor; then he careens back up past upright, arms
+# flung out, catches himself with a step back, and wobbles to a stand. The
+# game places him so the hips here match the ragdoll's, his head lying the way
+# he faces. Each lying frame is set down on the floor (lowest_point).
+PRONE_ROLL_END = 16   # frames: the roll is over; the game starts here when he's face down
+PRONE_FRAMES = 72
+PRONE_PITCH = 76.0    # face down, his big head holds his body off the floor at this angle
+PRONE_KEYS = dict(
+    roll=[(0, 180), (3, 176), (12, -12), (16, 0)],
+    pitch=[(0, PRONE_PITCH), (16, PRONE_PITCH), (28, PRONE_PITCH + 3),
+           (31, PRONE_PITCH + 1), (42, 56), (48, 18), (53, -24), (58, 9), (63, -4), (67, 1.5), (72, 0)],
+    tuck=[(16, 0), (27, 1)],
+    push=[(26, 0), (31, 0.55), (34, 0.45), (42, 1)],
+    stretch=[(0, 1), (24, 0.94), (31, 0.92), (42, 0.95), (48, 1.16), (53, 1.07), (57, 0.88), (62, 1.03), (66, 0.99), (72, 1)],
+    fling=[(40, 0), (47, 1), (55, 1), (64, 0)],
+    stand=[(40, 0), (50, 1)],
+)
+def prone_pose(f, lift):
+    k = {n: track(v, f) for n, v in PRONE_KEYS.items()}
+    roll, pitch, tuck, push, fling, stand = k["roll"], k["pitch"], k["tuck"], k["push"], k["fling"], k["stand"]
+    wiggle = math.sin(math.tau * (f - 24) / 6) * env(f, 23, 25, 31, 34)
+    flop = math.sin(math.tau * f / 7) * env(f, 0, 3, 12, 18)
+    # Rolled about his long axis (lying flat), then tipped head-up so his big
+    # head rests on the floor whichever way round he is.
+    pelvis = (Quaternion(X, math.radians(pitch - 90)) @ Quaternion(Y, math.radians(roll)) @ Quaternion(Z, math.radians(9 * wiggle))
+              @ Quaternion(X, math.radians(90)))
+    shift = Vector((0.012 * wiggle, 0.04 * (1 - stand), lift * (1 - stand)))
+    # The head looks up off the floor as he pushes, and is flung back after
+    # the body as he careens up (then nods forward as he catches himself).
+    whip = 0.0 if f < 42 else -0.55 * (track(PRONE_KEYS["pitch"], f - 2.5) - pitch)
+    rots = {
+        "hips": pelvis,
+        "chest": [(X, -6 * push + 4 * (1 - stand) * tuck - 8 * fling * math.sin(math.pi * min(1, (f - 44) / 12)) if f > 44 else -6 * push + 4 * tuck)],
+        "head": [(X, -26 * push * (1 - stand) + max(-38.0, min(38.0, whip))), (Y, 4 * flop)],
+    }
+    mill = math.sin(math.tau * (f - 44) / 9)
+    for side, sx in (("L", 1), ("R", -1)):
+        # Lying: arms by his sides, flopping as he rolls. Pushing: swung
+        # forward (down to the floor), elbows bent, then pressing straight.
+        # Careening: flung out wide and windmilling.
+        bend = lerp(15, lerp(75, 8, smooth01((push - 0.5) / 0.5)), min(1.0, push * 2)) if push > 0 else 15 + 25 * abs(flop)
+        fwd = 82 * min(1.0, push * 1.6) * (1 - stand) + 6 * abs(flop)
+        out = 6 + 8 * abs(flop) + 14 * tuck * (1 - push)  # tucked in as he rolls (or they'd prop him up)
+        rots[f"upper_arm.{side}"] = [(X, -fwd - 50 * fling * mill * sx), (Y, -sx * lerp(out, 95 + 15 * mill, fling))]
+        rots[f"forearm.{side}"] = [(X, -lerp(bend, 30 + 25 * abs(mill), fling))]
+        rots[f"hand.{side}"] = [(X, 25 * push * (1 - stand))]
+    # Legs: straight out behind along his body while lying, then picked up
+    # under him (pegs on the floor) and planted for the rest; the right one
+    # steps back to catch him as he careens past upright, then steps home.
+    hips_head = rig.data.bones["hips"].head_local
+    ankles = {}
+    for side, sx in (("L", 1), ("R", -1)):
+        th = rig.data.bones[f"thigh.{side}"].head_local
+        hip = hips_head + shift + pelvis @ (th - hips_head)
+        out_dir = pelvis @ Vector((sx * 0.12, 0.0, -1.0)).normalized()
+        kick = 0.03 * math.sin(math.tau * f / 5 + sx) * env(f, 0, 3, 12, 16)
+        lying = hip + out_dir * (L_LEG * 0.97) + Vector((0, 0, kick))
+        lie = (lying.y - th.y, max(-0.005, lying.z - ANKLE), 70, lying.x - th.x)
+        plant = [0.03 * (1 - stand), 0.0, 0.0, sx * 0.01]
+        if side == "R":
+            back = track([(50, 0), (54, 1), (60, 1), (64, 0)], f)
+            plant[0] += 0.075 * back
+            plant[1] = 0.04 * math.sin(math.pi * min(1, max(0, (f - 50) / 4))) + 0.035 * math.sin(math.pi * min(1, max(0, (f - 60) / 4)))
+        t = smooth01(tuck)
+        hop = 0.025 * math.sin(math.pi * t)  # each peg lifts as it comes in
+        ankles[side] = tuple(lerp(a, b, t) for a, b in zip(lie, plant))
+        ankles[side] = (ankles[side][0], ankles[side][1] + hop, ankles[side][2], ankles[side][3])
+    legs(rots, pelvis, shift, ankles)
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": k["stretch"], "bum": 1 - 0.15 * (1 - stand) * (1 - tuck),
+                                           "belly": 1 - 0.2 * (1 - stand)})
+
+new_action("get_up_prone", PRONE_FRAMES)
+lift = 0.0
+PRONE_LIFT = []
+for f in range(PRONE_FRAMES + 1):
+    if f <= 44:
+        for _ in range(3):  # settle it onto the floor (the legs re-solve each time)
+            prone_pose(f, lift)
+            lift -= lowest_point(f)
+        prone_pose(f, lift)
+        PRONE_LIFT.append(lift)
+    else:
+        prone_pose(f, PRONE_LIFT[-1])
+print("get_up_prone: hips lift by frame", ["%.3f" % l for l in PRONE_LIFT[::4]],
+      "lowest after", ["%.3f" % lowest_point(f) for f in range(0, PRONE_FRAMES + 1, 6)])
+
+# Tantrum (the Imp's third tumble in a short while): he squares up, fists
+# clenched, stomps twice, then stands rigid and shaking with his fists down at
+# his sides as the pressure builds, and blows (the game shoots void smoke out of
+# his head at TANTRUM_BLOW and narrows his eyes), then sags back to normal.
+TANTRUM_FRAMES = 96
+TANTRUM_BLOW = 64
+def stomp(f, at):
+    """Up-and-slam envelope for a stomp landing on frame `at`: (lift, impact)."""
+    up = math.sin(math.pi * min(1, max(0, (f - (at - 7)) / 7))) if at - 7 <= f <= at else 0.0
+    up = up ** 0.6 if f < at - 2 else up * 0.6
+    hit = math.exp(-(f - at) / 2.5) if f >= at else 0.0
+    return up, hit
+new_action("tantrum", TANTRUM_FRAMES)
+for f in range(TANTRUM_FRAMES + 1):
+    clench = env(f, 0, 5, 84, 92)
+    uL, hL = stomp(f, 16)
+    uR, hR = stomp(f, 28)
+    hit = hL + hR
+    seethe = env(f, 32, 38, TANTRUM_BLOW, TANTRUM_BLOW + 2)  # rigid and shaking
+    build = smooth01((f - 34) / (TANTRUM_BLOW - 34)) * (1 - smooth01((f - TANTRUM_BLOW) / 2))
+    blow = env(f, TANTRUM_BLOW - 1, TANTRUM_BLOW + 1, TANTRUM_BLOW + 4, TANTRUM_BLOW + 14)
+    sag = env(f, TANTRUM_BLOW + 6, TANTRUM_BLOW + 12, 84, 96)
+    shake = math.sin(math.tau * f / 2.2) * seethe * (0.8 + 1.2 * build)
+    shake2 = math.sin(math.tau * f / 3.1 + 1) * seethe * (0.8 + 1.2 * build)
+    lean = 3 * env(f, 0, 6, 32, 40) - 7 * (uL + uR)
+    pelvis = (Quaternion(Y, math.radians(5 * (uR - uL) + 1.5 * shake2)) @ Quaternion(Z, math.radians(2 * shake))
+              @ Quaternion(X, math.radians(lean + 4 * seethe - 5 * blow + 6 * sag)))
+    shift = Vector((0.012 * (uR - uL) + 0.004 * shake, 0, -0.02 * hit - 0.025 * clench * (1 - blow) - 0.02 * build + 0.03 * blow - 0.015 * sag))
+    rots = {
+        "hips": pelvis,
+        # (his chin stays up, glaring at the camera: the high camera loses his
+        # eyes if he glowers down)
+        "chest": [(X, 3 * clench + 6 * hit + 2 * build - 14 * blow + 8 * sag), (Z, 3 * shake), (Y, 2 * shake2)],
+        "head": [(X, -7 * clench + 9 * hit - 4 * seethe - 22 * blow + 12 * sag), (Y, 3 * shake2), (Z, 2 * shake)],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        stomping = 8 * (uL if sx > 0 else uR)
+        # Clenched: fists pulled in tight at his sides, elbows bent; seething:
+        # pushed down stiff and a little out, trembling; blowing: flung out.
+        bend = lerp(6, 95, clench) * (1 - seethe) + 20 * seethe + 4 * shake * seethe
+        rots[f"upper_arm.{side}"] = [(X, -lerp(0, 20, clench) * (1 - seethe) + 6 * seethe - stomping), (Y, -sx * (lerp(-2, 6, clench) + 22 * seethe + 50 * blow - 6 * sag + 3 * shake))]
+        rots[f"forearm.{side}"] = [(X, -bend * (1 - blow) - 15 * blow)]
+        rots[f"hand.{side}"] = [(X, -40 * clench * (1 - blow))]
+    legs(rots, pelvis, shift, {"L": (-0.02 * uL, 0.095 * uL, 22 * uL, 0.02 * uL), "R": (-0.02 * uR, 0.095 * uR, 22 * uR, -0.02 * uR)})
+    pose(f, rots, {"hips": tuple(shift), "belly": (0, 0, -0.01 * hit)},
+         {"chest": 1 - 0.1 * hit - 0.06 * build + 0.14 * blow - 0.04 * sag + 0.012 * shake, "belly": 1 - 0.25 * hit, "bum": 1 - 0.2 * hit})
+
 rig.animation_data.action = None
 new_action("_rest", 0)
 bpy.data.actions.remove(bpy.data.actions["_rest"])
@@ -1613,6 +1788,9 @@ ref.hide_select = True
 ref_coll.hide_select = True
 bpy.context.view_layer.objects.active = skull
 skull.select_set(True)
-bpy.ops.wm.save_as_mainfile(filepath=SKULL_BLEND)
+if os.path.exists(SKULL_BLEND):  # never overwrite the owner's sculpt
+    print("skull: kept the existing", SKULL_BLEND)
+else:
+    bpy.ops.wm.save_as_mainfile(filepath=SKULL_BLEND)
 print("skull: %d verts, %d faces -> %s" % (len(skull_me.vertices), len(skull_me.polygons), SKULL_BLEND))
 print("elbow: largest bend %.0f deg, %d keys capped at %.0f" % (ELBOW_SEEN[0], ELBOW_SEEN[1], ELBOW_MAX))

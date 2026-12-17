@@ -6,9 +6,11 @@ extends Node
 ## animal head mounted later (call refresh() after mounting; mount() does).
 ## Every few seconds a blink, now and then a double one; blink() blinks now
 ## (the visual does on sudden head whips) and close_eyes() screws them shut
-## for a while (a sneeze).
+## for a while (a sneeze). `scowl` drives a "scowl" blend shape too, where a
+## mesh has one (angry eyes: the lids slant down toward the nose).
 
 const SHAPE := &"blink"
+const SCOWL_SHAPE := &"scowl"
 
 ## Seconds between blinks (picked at random in this range), and the chance a
 ## blink comes as a quick double.
@@ -21,12 +23,14 @@ const SHAPE := &"blink"
 
 ## Minimum closure driven by a facial expression. A full blink can still overlap it.
 var squint := 0.0
+## How angry the eyes look (0 .. 1), on meshes with a "scowl" shape.
+var scowl := 0.0
 ## How shut the eyes are now (0 open .. 1 shut).
 var amount := 0.0
 ## Blinks so far (for tests).
 var count := 0
 
-var _meshes: Array = []  # [MeshInstance3D, blend shape index]
+var _meshes: Array = []  # [MeshInstance3D, blink shape index, scowl shape index or -1]
 var _wait := 0.0
 var _t := -1.0  # time into the current blink, or < 0 between blinks
 var _hold := 0.0  # extra time to stay shut (close_eyes)
@@ -51,7 +55,7 @@ func refresh() -> void:
 			continue
 		var idx := mesh.find_blend_shape_by_name(SHAPE)
 		if idx >= 0:
-			_meshes.append([mesh, idx])
+			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE)])
 
 
 ## True if the character has anything to blink.
@@ -110,3 +114,5 @@ func _apply() -> void:
 		var mesh: MeshInstance3D = entry[0]
 		if is_instance_valid(mesh):
 			mesh.set_blend_shape_value(entry[1], amount)
+			if entry[2] >= 0:
+				mesh.set_blend_shape_value(entry[2], scowl)

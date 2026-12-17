@@ -188,6 +188,15 @@ func everyone_up() -> void:
 			motor.ragdoll.get_up()
 
 
+## The Imp's tantrum straight away (normally his third tumble in a while).
+func tantrum_now() -> void:
+	var p := _player()
+	if p == null:
+		return
+	set_open(false)
+	p.ragdoll.throw_tantrum()
+
+
 func set_info(on: bool) -> void:
 	_info.visible = on
 
@@ -202,6 +211,10 @@ func _info_text() -> String:
 		if grid:
 			var cell := grid.world_to_cell(pos)
 			lines.append("tile %d, %d  %s" % [cell.x, cell.y, WorldGrid.Kind.keys()[grid.get_kind(cell)].to_lower()])
+	if p and p.ragdoll:
+		var r := p.ragdoll
+		var state := "limp" if r.limp else "getting up" if r.rising else "standing"
+		lines.append("imp %s  ·  tumbles %d of %d for a tantrum" % [state, r.tumbles_counted(), r.tantrum_after])
 	var f := _fidgets()
 	if f:
 		lines.append("idle %.0f s: %s" % [f.idle_time, f.describe()])
@@ -316,6 +329,7 @@ func _build() -> void:
 	_button(grid, "Shove the Imp over", ragdoll_player.bind(Vector3(0, 1.2, 0)))
 	_button(grid, "Villagers go limp", ragdoll_villagers)
 	_button(grid, "Everyone up", everyone_up)
+	_button(grid, "Imp throws a tantrum", tantrum_now)
 
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()

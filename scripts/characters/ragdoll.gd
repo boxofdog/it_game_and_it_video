@@ -16,12 +16,19 @@ extends Node
 ## body can roll anywhere, its contact shadow is hidden and its outline
 ## switches from hugging the floor to keeping just clear of the ground. The ragdoll collides with the world (layer 1)
 ## from its own layer (2), so characters walk through a heap rather than
-## tripping on it. Getting up puts the motor where the hips landed and plays
-## the get-up clip. The player gets up when you steer again (after a moment);
-## anyone else after lying still a few seconds.
+## tripping on it. Getting up puts the motor where the hips landed, facing
+## the way the head lies, and plays the prone get-up clip (from the roll over
+## if they landed on their back, else from face down), blending from the
+## pose they lay in (PoseFade); they can't be steered until they're up. The
+## player gets up when you steer again (after a moment); anyone else after
+## lying still a few seconds. The player's third tumble in a short while ends
+## in a tantrum (stomping, glaring, blowing void smoke out of his head).
 
 signal went_limp
 signal got_up
+## The get-up clip (and any tantrum after it) is over: steerable again.
+signal stood_up
+signal tantrum_started
 
 const LAYER := 2  # collision layer bit value for ragdoll bodies (layer 2)
 ## bone: [end bone (or length in metres), fallback radius, mass kg, swing deg,
@@ -41,6 +48,16 @@ const LAYOUT := {
 	"shin.R": ["foot.R", 0.05, 0.5, 55.0, 10.0],
 }
 
+## Times in the clips (rig_character_template.py, at 30 fps): where
+## get_up_prone is face down past the roll, where he's up enough to be
+## steered away, and the tantrum's blow.
+const PRONE_ROLL_END := 16.0 / 30.0
+const PRONE_STEERABLE := 60.0 / 30.0
+const TANTRUM_BLOW := 64.0 / 30.0
+## How far behind the clip's root its lying hips are (metres; the root is
+## where he ends up standing).
+const PRONE_HIPS_BEHIND := 0.04
+
 ## Seconds limp before steering gets the player up, and how long anyone
 ## else lies still before getting up on their own (0 = stays down).
 @export var player_min_time := 1.0
@@ -50,10 +67,19 @@ const LAYOUT := {
 @export var skin_margin := 0.015
 @export var linear_damp := 0.3
 @export var angular_damp := 2.5
+## Seconds to blend from the pose they lay in into the get-up clip.
+@export var get_up_blend := 0.35
+## The player's tumble that ends in a tantrum (0 = never), counting those
+## within `tantrum_window` seconds (proposal, awaiting owner review).
+@export var tantrum_after := 3
+@export var tantrum_window := 30.0
 
 var limp := false
 ## Seconds since going limp (for tests and the debug menu).
 var limp_time := 0.0
+## Getting up (the clip, and any tantrum after it, still playing).
+var rising := false
+var tantrums := 0
 
 var _motor: CharacterMotor
 var _sim: PhysicalBoneSimulator3D
@@ -61,6 +87,11 @@ var _bones: Array[PhysicalBone3D] = []
 var _still_time := 0.0
 var _fit_cache: Dictionary = {}  # piece -> fitted shape (see _fit_to_mesh)
 var _floor_offsets: Dictionary = {}  # GeometryInstance3D -> its floor_offset
+var _tumbles: Array[float] = []  # when the player went limp (seconds of game time)
+var _clock := 0.0  # game time (paused and slowed with the game)
+var _tantrum_due := false
+var _in_tantrum := false
+var _blown := false
 
 
 func _ready() -> void:
@@ -95,29 +126,148 @@ func go_limp(push := Vector3.ZERO) -> bool:
 	limp = true
 	limp_time = 0.0
 	_still_time = 0.0
+	rising = false
+	_in_tantrum = false
+	_count_tumble()
 	went_limp.emit()
 	return true
 
 
-## Get back up where the hips landed.
-func get_up() -> void:
+func _count_tumble() -> void:
+	if tantrum_after <= 0 or not _motor.is_in_group("player"):
+		return
+	_tumbles.append(_clock)
+	_tumbles = _tumbles.filter(func(t: float) -> bool: return _clock - t <= tantrum_window)
+	if _tumbles.size() >= tantrum_after:
+		_tantrum_due = true
+		_tumbles.clear()
+
+
+## How many tumbles count toward the next tantrum right now.
+func tumbles_counted() -> int:
+	return _tumbles.filter(func(t: float) -> bool: return _clock - t <= tantrum_window).size()
+
+
+## Get back up where the hips landed: with the get-up clip, or (`animate`
+## false) straight onto their feet, as when being put back somewhere.
+func get_up(animate := true) -> void:
 	if not limp:
 		return
 	var hips := hips_position()
-	var fwd := _chest_forward()
+	var head_body := _body("head")
+	var along := (head_body.global_position - hips) if head_body else -_chest_forward()
+	along.y = 0.0
+	var face_down := _front().y < 0.0
+	var held := {}  # the pose they lie in, to blend from
+	var sk := _skeleton()
+	for b in _bones:
+		held[sk.find_bone(b.bone_name)] = b.global_transform * b.body_offset.affine_inverse()
 	_sim.physical_bones_stop_simulation()
 	_sim.queue_free()
 	_sim = null
 	_bones.clear()
 	limp = false
+	# The clip's head lies the way he faces, its hips a touch behind the root.
+	var ahead := along.normalized() if along.length() > 0.05 else Vector3.ZERO
+	var spot := hips + ahead * PRONE_HIPS_BEHIND
 	var floor_y := _floor_below(hips)
-	_motor.teleport(Vector3(hips.x, floor_y + 0.05, hips.z))
-	if fwd != Vector3.ZERO:
-		_motor.facing_yaw = atan2(-fwd.x, -fwd.z)
+	_motor.teleport(Vector3(spot.x, floor_y + 0.05, spot.z))
+	if ahead != Vector3.ZERO:
+		_motor.facing_yaw = atan2(-ahead.x, -ahead.z)
 	_set_motor_active(true)
-	if _motor.visual and _motor.visual.has_method("has_clip") and _motor.visual.has_clip(&"get_up"):
-		_motor.visual.play_action(&"get_up")
+	var v := _motor.visual
+	var prone: bool = animate and v != null and v.has_method("has_clip") and v.has_clip(&"get_up_prone")
+	if prone:
+		_motor.frozen = true  # no steering till he's up
+		rising = true
+		v.play_action(&"get_up_prone", 1.0, PRONE_ROLL_END if face_down else 0.0)
+		v.forget_motion()
+		if sk:
+			var fade := PoseFade.new()
+			fade.name = "GetUpBlend"
+			fade.poses = held
+			fade.duration = get_up_blend
+			sk.add_child(fade)  # last: over every other pose layer
+	elif animate and v and v.has_method("has_clip") and v.has_clip(&"get_up"):
+		v.play_action(&"get_up")
 	got_up.emit()
+
+
+## Throw a tantrum now, standing (debug menu): as after a third tumble.
+func throw_tantrum() -> void:
+	if limp or rising:
+		return
+	if _motor.visual:
+		_motor.visual.stop_action()
+	_motor.frozen = true
+	rising = true
+	_tantrum_due = true
+
+
+## Stop getting up and stand still right away (a teleport home, say).
+func cancel_rising() -> void:
+	if not rising:
+		return
+	_tantrum_due = false
+	var sk := _skeleton()
+	if sk:
+		for fade in sk.find_children("*", "PoseFade", false, false):
+			fade.queue_free()
+	if _motor.visual:
+		_motor.visual.stop_action()
+	_finish_rising()
+
+
+## Which way the body's front faces (world), from the chest body: +Z of the
+## model (see _chest_forward).
+func _front() -> Vector3:
+	var body := _body("midsection")
+	return body.global_transform.basis.z.normalized() if body else Vector3.FORWARD
+
+
+func _update_rising(delta: float) -> void:
+	var v := _motor.visual
+	var anim: AnimationPlayer = v.get("animation_player") if v else null
+	var playing: bool = v != null and v.is_playing_action()
+	var at: float = anim.current_animation_position if anim and playing else INF
+	if _in_tantrum:
+		if at < 0.5:
+			# He rounds on the camera to throw it (as he does to wave).
+			var cam := get_viewport().get_camera_3d()
+			var toward := cam.global_basis.z if cam else Vector3.BACK
+			var diff := angle_difference(_motor.facing_yaw, atan2(-toward.x, -toward.z))
+			_motor.facing_yaw += diff * (1.0 - exp(-12.0 * delta))
+		if not _blown and at >= TANTRUM_BLOW:
+			_blown = true
+			_motor.motion.emit(&"tantrum_blow")
+		if not playing:
+			_finish_rising()
+		return
+	if _tantrum_due:
+		if not playing or at >= PRONE_STEERABLE:
+			if v.has_method("has_clip") and v.has_clip(&"tantrum"):
+				_in_tantrum = true
+				_blown = false
+				tantrums += 1
+				v.play_action(&"tantrum")
+				tantrum_started.emit()
+			_tantrum_due = false
+		return
+	if not playing:
+		_finish_rising()
+	elif at >= PRONE_STEERABLE:
+		# Up enough: steering cuts the last of the wobble short.
+		_motor.frozen = false
+		if Vector2(_motor.move_direction.x, _motor.move_direction.z).length() > 0.1:
+			v.stop_action()
+			_finish_rising()
+
+
+func _finish_rising() -> void:
+	rising = false
+	_in_tantrum = false
+	_motor.frozen = false
+	stood_up.emit()
 
 
 ## Where the hips are now (world): the hips body while limp (bone poses
@@ -140,6 +290,9 @@ func _body(bone_name: String) -> PhysicalBone3D:
 
 
 func _physics_process(delta: float) -> void:
+	_clock += delta
+	if rising and not limp:
+		_update_rising(delta)
 	if not limp:
 		return
 	limp_time += delta
@@ -165,7 +318,8 @@ func _set_motor_active(on: bool) -> void:
 		shape.set_deferred("disabled", not on)
 	if _motor.blob:
 		_motor.blob.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
-		_motor.blob.visible = on
+		_motor.blob.visible = false  # it shows itself once it has found the ground where he is now
+		_motor.blob.reset_physics_interpolation()
 	# The hull outline hugs the floor near the model's lowest point (see
 	# world_outline.gdshader): lying down that would smear the body into a
 	# dark slab, so it switches to "lying", keeping its edge just above the

@@ -75,7 +75,7 @@ func _setup() -> void:
 	home = _motor.global_position
 	home_facing = deg_to_rad(_motor.start_facing_degrees)
 	_motor.drowned.connect(_on_drowned)
-	_motor.ragdoll.got_up.connect(_on_got_up)
+	_motor.ragdoll.stood_up.connect(_on_got_up)
 	_enter_mode()
 
 
@@ -90,7 +90,8 @@ func set_mode(new_mode: Mode) -> void:
 ## Back to the starting spot and facing at once.
 func go_home() -> void:
 	if _motor.ragdoll.limp:
-		_motor.ragdoll.get_up()
+		_motor.ragdoll.get_up(false)
+	_motor.ragdoll.cancel_rising()
 	_motor.teleport(home)
 	_motor.facing_yaw = home_facing
 	_motor.move_direction = Vector3.ZERO

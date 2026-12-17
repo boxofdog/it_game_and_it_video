@@ -70,8 +70,8 @@ func _physics_process(delta: float) -> void:
 	var busy := _motor.shaking or _motor.sliding or _motor.frozen or not _motor.is_on_floor() \
 			or Vector2(_motor.velocity.x, _motor.velocity.z).length() > 0.1
 	if wants_move or busy or _motor.ledge_direction != Vector3.ZERO or _motor.get_water_depth() > 0.0:
-		if visual.is_playing_action():
-			visual.stop_action()
+		if visual.is_playing_action() and _clip != &"":
+			visual.stop_action()  # only its own clips (not a get-up, say)
 		_reset()
 		return
 	idle_time += delta
