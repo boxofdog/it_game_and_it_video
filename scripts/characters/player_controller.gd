@@ -81,6 +81,9 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	var v := motor.visual
 	if v == null:
 		return
+	if v.channel_target is Vector3:
+		v.look_at_point(v.channel_target)  # eyes on what he's moving with his powers
+		return
 	if motor.frozen:
 		v.set_head_look()
 		return

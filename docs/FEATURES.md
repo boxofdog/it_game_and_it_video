@@ -42,10 +42,11 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ○ | `HOME-01` | TECH-02 | Move an existing resident, replace or upgrade their house and edit its interior without resetting history or requiring departure. |
 | ✓ | `VILL-01` | — | Read local time and date, adjust time through the debug menu and measure absence from UTC logout or the last checkpoint. |
 | ○ | `SOC-02` | VILL-01, BASE-06, TECH-01 | Follow a daily schedule, navigate around obstacles and recover when a route changes. |
+| ○ | `PLACE-01` | WORLD-07, TECH-01 | Pick up a world object kind as a ghost that replaces the cursor, snaps to tiles and shows where it can't go; confirm to place it through WORLD-07 or cancel, with the Imp channelling it. Test cube built and tested; owner review, rotation and controller aiming remain. |
 | ○ | `ITEM-01` | — | Register item IDs, names and variants. Add, inspect, transfer and save inventory without duplicating items. |
 | ○ | `VILL-02` | ITEM-01, SLICE-02, SOC-01 | Give and receive gifts with preference reactions. Showing an item leaves ownership unchanged. |
 | ○ | `VILL-03` | CHAR-02, ITEM-01 | Equip, swap and restore compatible placeholder clothing through attachments. |
-| ○ | `FURN-01` | ITEM-01, HOME-01, WORLD-07, UI-01 | Place, rotate, use and remove furniture. Check footprints and restore the same layout after loading. |
+| ○ | `FURN-01` | ITEM-01, HOME-01, WORLD-07, UI-01, PLACE-01 | Place, rotate, use and remove furniture. Check footprints and restore the same layout after loading. |
 | ○ | `ECON-01` | ITEM-01, VILL-01 | Model business owners, sales and income. Verify an item purchase transfers funds and stock once. |
 | ○ | `VILL-05` | SOC-02 | Schedule an ordinary gathering, track attendance and complete it with placeholders. |
 | ○ | `REQUEST-01` | SLICE-02 | A resident initiates a request. Decline or accept, reload pending work and link a single resolution to the promise. |
@@ -56,7 +57,7 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | Done | Feature | Requires | Verify |
 |---|---|---|---|
 | ○ | `PATRON-01` | VILL-01 | Decide how days, quotas, deadlines and prayer resources work |
-| ○ | `SLICE-04` | BASE-10, SLICE-02 | Place the Abyssal One's pond and receive patron dialogue |
+| ○ | `SLICE-04` | BASE-10, SLICE-02, PLACE-01 | Place the Abyssal One's pond and receive patron dialogue |
 | ○ | `SLICE-03` | SLICE-02 | Recruit a resident and retain membership for the session independently of residency. |
 | ○ | `SLICE-05` | SLICE-03, PATRON-01 | Produce and collect or credit a prayer. Show immediate feedback independently of animation playback. |
 | ○ | `SLICE-06` | SLICE-04, SLICE-05 | Track a prayer quota, submit payment and show the patron's response |

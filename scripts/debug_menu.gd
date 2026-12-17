@@ -3,7 +3,7 @@ extends Control
 ## Developer menu (F1, or Back/Select on a controller). Opening it pauses the
 ## game; close it (F1, Back, Esc or B) to watch what you picked. Teleport to
 ## the test range's stations, play any idle animation, shorten the idle
-## rhythm, change the game speed, switch the world outline and curve, the
+## rhythm, place a test entity, change the game speed, switch the world outline and curve, the
 ## camera drift and the Imp's cursor look, and show
 ## an info readout (FPS, position, tile, idle schedule) that stays up while you
 ## play. A tool for testing, not part of the game: it lives in main.tscn's UI
@@ -273,6 +273,26 @@ func everyone_up() -> void:
 			motor.ragdoll.get_up()
 
 
+func _placer() -> EntityPlacer:
+	return get_tree().get_first_node_in_group("entity_placer") as EntityPlacer
+
+
+## The Imp picks up a `kind` of world object with his powers to place it
+## (click to set it down, right click or Esc to let it go).
+func place(kind: String) -> void:
+	var p := _placer()
+	if p == null:
+		return
+	set_open(false)
+	p.begin(kind)
+
+
+func clear_placed() -> void:
+	var p := _placer()
+	if p:
+		p.clear_placed()
+
+
 ## The Imp's tantrum straight away (normally his third tumble in a while).
 func tantrum_now() -> void:
 	var p := _player()
@@ -302,6 +322,9 @@ func _info_text() -> String:
 		var state := "limp" if r.limp else "getting up" if r.rising else "standing"
 		lines.append("imp %s  ·  tumbles %d of %d for a tantrum%s" % [state, r.tumbles_counted(), r.tantrum_after,
 				"  ·  grumpy %.0f s" % r.grumpy_left if r.grumpy_left > 0.0 else ""])
+	var placer := _placer()
+	if placer:
+		lines.append(placer.describe())
 	var f := _fidgets()
 	if f:
 		lines.append("idle %.0f s: %s" % [f.idle_time, f.describe()])
@@ -445,6 +468,10 @@ func _build() -> void:
 	_button(grid, "Villagers go limp", ragdoll_villagers)
 	_button(grid, "Everyone up", everyone_up)
 	_button(grid, "Imp throws a tantrum", tantrum_now)
+
+	grid = _section(box, "Placement (closes the menu; click to place, right click / Esc to drop)", 2)
+	_button(grid, "Test cube", place.bind("test_cube"))
+	_button(grid, "Clear test cubes", clear_placed)
 
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()

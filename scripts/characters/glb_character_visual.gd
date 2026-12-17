@@ -151,6 +151,20 @@ var _spin_phase := 0.0
 @export var max_bank_sprint: float = 12.0
 @export var bank_hz: float = 3.5
 @export_range(0.1, 1.0) var bank_damping: float = 0.6
+@export_group("Powers")
+## Moving something with his powers (channel_target set, by EntityPlacer):
+## frozen in place, arms held out toward it (FollowThrough.reach) trembling
+## `channel_tremble` degrees, leaning into it `channel_lean` degrees and
+## sinking `channel_crouch` into his stance, squinting with the effort, his
+## whole body shaking `channel_shake` metres. Eases in over `channel_in`
+## seconds and out over `channel_out` (proposal, awaiting owner review).
+@export var channel_in := 0.3
+@export var channel_out := 0.4
+@export var channel_tremble := 2.5
+@export var channel_lean := 5.0
+@export var channel_crouch := 0.03
+@export var channel_squint := 0.45
+@export var channel_shake := 0.009
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -204,6 +218,10 @@ var _on_stairs := false
 var _follow: FollowThrough
 var guard: HeadGuard
 var _jostles := 0.0
+## How far into channelling his powers he is (0..1, eased; VoidHead reads it).
+var channel := 0.0
+var _channel_point := Vector3.ZERO
+var _shake_time := 0.0
 
 
 ## Wrap an instantiated .glb scene.
@@ -353,6 +371,10 @@ func set_immersion(depth: float) -> void:
 func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
+	var channelling: bool = channel_target != null
+	if channelling:
+		_channel_point = channel_target
+	channel = move_toward(channel, 1.0 if channelling else 0.0, delta / (channel_in if channelling else channel_out))
 	if _balance:
 		var holding := ledge_direction != Vector3.ZERO
 		if holding:
@@ -389,6 +411,11 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			# Still glaring for a while after, easing off at the very end.
 			blinker.scowl = maxf(blinker.scowl, smoothstep(0.0, 0.8, grumpy))
 			blinker.squint = 0.12 * blinker.scowl
+		if channel > 0.0:
+			# Concentrating: eyes narrowed, brow knit.
+			var effort := smoothstep(0.0, 1.0, channel)
+			blinker.squint = maxf(blinker.squint, channel_squint * effort)
+			blinker.scowl = maxf(blinker.scowl, 0.35 * effort)
 		var smile := 1.0 if cheery_hold and blinker.scowl == 0.0 else 0.0
 		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
 		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
@@ -493,10 +520,22 @@ func update_ground(incline: float, on_stairs: bool, run: WorldGrid.StairRun, del
 		_contacts.climbing = current == &"clamber"
 	_step_y = move_toward(_step_y, lift, 3.0 * delta)
 	if _model:
-		_model.position = global_basis.inverse() * (Vector3.UP * _step_y)
+		_model.position = global_basis.inverse() * (Vector3.UP * _step_y) + _channel_shake(delta)
 
 
 var _follow_easing := false
+
+
+## The whole body shaking with the strain of his powers (sideways and back
+## and forth, never up through the floor), in the model's own space.
+func _channel_shake(delta: float) -> Vector3:
+	if channel <= 0.0:
+		_shake_time = 0.0
+		return Vector3.ZERO
+	_shake_time += delta
+	var t := _shake_time * TAU
+	var amount := channel_shake * smoothstep(0.5, 1.0, channel)
+	return Vector3(sin(t * 17.0) + 0.5 * sin(t * 29.0 + 1.3), 0.0, sin(t * 13.0 + 0.7) + 0.5 * sin(t * 23.0)) * amount / 1.5
 
 
 func _update_follow(delta: float) -> void:
@@ -521,6 +560,9 @@ func _update_follow(delta: float) -> void:
 		var dip := 0.5 - 0.5 * cos(_spin_phase + k * 0.9)  # down and back up
 		_follow.arm_droop[k] = deg_to_rad(spin_arms_drift) * dip * smoothstep(0.3, 0.8, _spin_lift)
 	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
+	_follow.reach = smoothstep(0.0, 1.0, channel)
+	_follow.reach_target = _channel_point
+	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel)
 	var weight := 1.0
 	if current == &"get_up":
 		weight = 0.0  # baked into the clip already
@@ -578,13 +620,14 @@ func _update_springs(delta: float) -> void:
 		_follow.look = head_look * (PI / 180.0)
 		_follow.look_target = _look_point
 		_follow.nod = deg_to_rad(surge_nod) * tuck
-	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
+	var effort := smoothstep(0.0, 1.0, channel)
+	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck + channel_lean * effort
 	if _balance:
 		lean_target += _balance.balance_weight() * lerpf(9.0, 4.0 + 5.0 * sin(_balance.rock), _balance.perch)
 		lean_target -= 6.0 * _balance.depth
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
-	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
+	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch) - channel_crouch * effort
 	_stretch_vel += (w * w * (stretch_target - _stretch) - 2.0 * spring_damping * w * _stretch_vel) * delta
 	var limit := max_stretch * 1.5
 	_stretch = clampf(_stretch + _stretch_vel * delta, -limit, limit)
@@ -700,6 +743,10 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_jostles = 0.0
 			if not _play_transition(&"shake_off", 0.1) and transition != &"":
 				_end_transition()
+		&"release":
+			# Letting go of what he held: a little spring back up, an exhale.
+			_stretch_vel += 0.45
+			_lean_vel -= 40.0
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time

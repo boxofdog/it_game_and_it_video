@@ -27,6 +27,9 @@ var ledge_direction := Vector3.ZERO
 var intended_speed := -1.0
 ## How much he's spinning round and round, 0..1 (set by the motor).
 var spin := 0.0
+## A world point he's holding with his powers (EntityPlacer sets it while
+## something is being placed), or null. Visuals that can, reach out to it.
+var channel_target = null
 var _attachments: Dictionary = {}
 
 

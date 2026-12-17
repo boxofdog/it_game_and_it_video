@@ -4,7 +4,10 @@ extends RefCounted
 ## One record per object. The reverse tile index and physical bodies are
 ## derived, so neither can become a second source of truth in a save.
 
-const SIZES := {"block": Vector2i.ONE, "bench": Vector2i(2, 1)}
+const SIZES := {"block": Vector2i.ONE, "bench": Vector2i(2, 1), "test_cube": Vector2i.ONE}
+## Kinds drawn from a scene (origin at the middle of its base) rather than a
+## placeholder box; these are the ones EntityPlacer can pick up.
+const SCENES := {"test_cube": "res://scenes/props/test_cube.tscn"}
 var _objects := {}
 var _cells := {}
 var _bodies := {}
@@ -18,6 +21,21 @@ func id_at(cell: Vector2i) -> String:
 
 func at(cell: Vector2i) -> Dictionary:
 	return _objects.get(id_at(cell), {}).duplicate()
+
+
+## Every object's ID.
+func ids() -> Array:
+	return _objects.keys()
+
+
+## An object's kind ("" if there's no such object).
+func kind_of(id: String) -> String:
+	return _objects.get(id, {}).get("kind", "")
+
+
+## The body spawned for an object (null if there's none).
+func body(id: String) -> Node3D:
+	return _bodies.get(id)
 
 
 func footprint(kind: String, origin: Vector2i, turns: int) -> Rect2i:
@@ -90,6 +108,15 @@ func _spawn(grid: WorldGrid, id: String) -> void:
 	var rec: Dictionary = _objects[id]
 	var origin := Vector2i(rec.x, rec.z)
 	var rect := footprint(rec.kind, origin, rec.turns)
+	var middle := grid.to_local((grid.cell_to_world(origin) + grid.cell_to_world(rect.end - Vector2i.ONE)) * 0.5)
+	if SCENES.has(rec.kind):
+		var made := (load(SCENES[rec.kind]) as PackedScene).instantiate() as Node3D
+		made.name = id
+		made.rotation.y = rec.turns * PI / 2.0
+		made.position = middle
+		grid.add_child(made)
+		_bodies[id] = made
+		return
 	var body := StaticBody3D.new()
 	body.name = id
 	var height := 0.48 if rec.kind == "bench" else 0.9
@@ -106,7 +133,7 @@ func _spawn(grid: WorldGrid, id: String) -> void:
 	visual.mesh = mesh
 	body.add_child(visual)
 	body.rotation.y = rec.turns * PI / 2.0
-	body.position = grid.to_local((grid.cell_to_world(origin) + grid.cell_to_world(rect.end - Vector2i.ONE)) * 0.5) + Vector3.UP * height * 0.5
+	body.position = middle + Vector3.UP * height * 0.5
 	grid.add_child(body)
 	_bodies[id] = body
 

@@ -136,6 +136,9 @@ const SHED_POOL := 240
 ## more often), easing off as the grump ends.
 @export var simmer_puffs_per_second := 14.0
 @export var grump_agitation := 0.45
+## Using his powers (GlbCharacterVisual.channel), his hair stands up and flares
+## this worked up (proposal).
+@export var channel_agitation := 0.6
 
 var puffs_flung := 0
 var plume_puffs := 0
@@ -366,6 +369,9 @@ func _after_pose() -> void:
 	agitation = maxf(agitation, _jolt * 1.6)
 	var grump := smoothstep(0.0, 1.0, float(_visual.get(&"grumpy"))) if _visual and _visual.get(&"grumpy") != null else 0.0
 	agitation = maxf(agitation, grump_agitation * grump)
+	var channel = _visual.get(&"channel") if _visual else null
+	if channel != null:
+		agitation = maxf(agitation, channel_agitation * smoothstep(0.0, 1.0, float(channel)))
 	if grump > 0.0 and not _seething and _plume_left <= 0.0:
 		# Simmering: bubbles off the top and sides of his skull, rising away.
 		_simmer_debt += simmer_puffs_per_second * grump * delta
