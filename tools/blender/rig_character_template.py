@@ -1358,19 +1358,25 @@ for clip, phase, s_plant, s_back in (("settle_l", 0.0, "L", "R"), ("settle_r", 0
         legs(rots, pelvis, shift, ankles)
         pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.04 * squash + 0.02 * max(0.0, rock)})
 
-# Turn step: turning round on the spot, the game spinning him while his feet
-# patter round under him (left, right) with a little bob, arms swinging out
-# as he goes round (proposal). 0.33 s, about a half turn's worth.
+# Turn step: turning round on the spot, the game turning him while his peg
+# feet take half-steps round under him, left then right: each foot picks up
+# (knee lifting, toe hanging) clear enough to read at the game's resolution,
+# swings a touch out and lands back under him as his weight shifts onto the
+# other, his body dipping a little as it lands. Arms swing out as he goes
+# round (proposal). 0.33 s; the game turns him while a foot is up.
 TURN_FRAMES = 10
+TURN_LIFT = 0.08  # m each foot picks up
+for_land = lambda t, at: math.exp(-((t - at) / 0.07) ** 2)  # landing dip pulse
 new_action("turn_step", TURN_FRAMES)
 for f in range(TURN_FRAMES + 1):
     t = f / TURN_FRAMES
-    stepL = math.sin(math.pi * min(1.0, max(0.0, t / 0.5)))         # left foot up and down
-    stepR = math.sin(math.pi * min(1.0, max(0.0, (t - 0.45) / 0.5)))  # then the right
+    stepL = math.sin(math.pi * min(1.0, max(0.0, t / 0.48)))           # left foot up and down
+    stepR = math.sin(math.pi * min(1.0, max(0.0, (t - 0.5) / 0.48)))   # then the right
     bob = math.sin(math.pi * t * 2)
-    roll = 4 * (stepL - stepR)
+    roll = 6 * (stepL - stepR)
     pelvis = Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(3))
-    shift = Vector((0.006 * (stepR - stepL), 0, -0.01 + 0.012 * max(stepL, stepR)))
+    dip = for_land(t, 0.48) + for_land(t, 0.98)
+    shift = Vector((0.016 * (stepR - stepL), 0, -0.008 + 0.01 * max(stepL, stepR) - 0.014 * dip))
     rots = {
         "hips": pelvis,
         "chest": [(X, -3), (Y, -0.7 * roll)],
@@ -1379,8 +1385,9 @@ for f in range(TURN_FRAMES + 1):
     for side, sx in (("L", 1), ("R", -1)):
         rots[f"upper_arm.{side}"] = [(X, -8), (Y, sx * (10 + 8 * math.sin(math.pi * t)))]
         rots[f"forearm.{side}"] = [(X, -14)]
-    legs(rots, pelvis, shift, {"L": (0.0, 0.03 * stepL, 10 * stepL, 0.004 * stepL),
-                               "R": (0.0, 0.03 * stepR, 10 * stepR, -0.004 * stepR)})
+    legs(rots, pelvis, shift, {
+        "L": (-0.015 * stepL, TURN_LIFT * stepL, 22 * stepL, 0.022 * stepL),
+        "R": (-0.015 * stepR, TURN_LIFT * stepR, 22 * stepR, -0.022 * stepR)})
     pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 + 0.02 * bob})
 
 # Idle: breathing, a slow sway, the head tilting a beat behind, arms hanging loose.

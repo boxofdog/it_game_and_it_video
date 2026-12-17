@@ -792,6 +792,13 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
+	if transition == &"turn_step" and animation_player:
+		# Still going round: his feet keep pattering, left then right, until
+		# "turn_done" (a long turn takes several), never stopping to idle.
+		animation_player.play(clips[&"turn_step"], 0.0)
+		animation_player.seek(0.0, true)
+		_stretch_vel -= 0.25
+		return
 	if transition in [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r", &"turn_step"]:
 		_end_transition()
 

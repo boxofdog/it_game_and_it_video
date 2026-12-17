@@ -28,6 +28,7 @@ func _initialize() -> void:
 	var follow: FollowThrough = sk.get_node("FollowThrough")
 	var hands := [sk.find_bone("hand.L"), sk.find_bone("hand.R")]
 	var arms := [sk.find_bone("upper_arm.L"), sk.find_bone("upper_arm.R")]
+	var feet := [sk.find_bone("foot.L"), sk.find_bone("foot.R")]
 	check(placer != null and not placer.is_placing(), "the placer is in the level, idle")
 	check(InputMap.has_action("place_confirm") and InputMap.has_action("place_cancel"), "it has confirm and cancel actions")
 	placer.follow_mouse = false
@@ -37,7 +38,7 @@ func _initialize() -> void:
 	# skeleton updates, so sample them then.
 	var pose := {}
 	sk.skeleton_updated.connect(func() -> void:
-		for b in hands + arms:
+		for b in hands + arms + feet:
 			pose[b] = sk.global_transform * sk.get_bone_global_pose(b).origin)
 	for i in 3: await process_frame
 	var bone_at := func(b: int) -> Vector3: return pose[b]
@@ -113,10 +114,16 @@ func _initialize() -> void:
 	var pattering := 0
 	var biggest_frame := 0.0
 	var last_yaw := player.facing_yaw
+	var low := [INF, INF]
+	var high := [-INF, -INF]
 	for i in 150:
 		await process_frame
 		if v.transition == &"turn_step":
 			pattering += 1
+		for k in 2:
+			var y: float = bone_at.call(feet[k]).y
+			low[k] = minf(low[k], y)
+			high[k] = maxf(high[k], y)
 		biggest_frame = maxf(biggest_frame, absf(angle_difference(last_yaw, player.facing_yaw)))
 		last_yaw = player.facing_yaw
 	var off := rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-to.x, -to.z))))
@@ -126,6 +133,8 @@ func _initialize() -> void:
 	var steps := placer.steps_taken - steps_before
 	check(steps >= expected and steps <= expected + 1, "in half-steps: %d for %.0f°, each %.0f° at most" % [steps, rad_to_deg(whole), placer.step_angle])
 	check(pattering > 20, "his peg feet patter round (turn_step for %d frames)" % pattering)
+	var lifts: Array[float] = [high[0] - low[0], high[1] - low[1]]
+	check(lifts.min() > 0.05, "each foot really picks up as he steps (left %.1f cm, right %.1f cm)" % [lifts[0] * 100.0, lifts[1] * 100.0])
 	check(rad_to_deg(biggest_frame) < 8.0, "his body eases round with each step, never snapping (%.1f° a frame at most)" % rad_to_deg(biggest_frame))
 	check(v.transition != &"turn_step", "and settles once he's facing it")
 
