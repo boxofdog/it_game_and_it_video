@@ -130,6 +130,12 @@ const SHED_POOL := 240
 @export var bubble_rise := 2.6
 @export var bubble_drag := 2.4
 @export var bubble_size := Vector2(0.3, 0.55)
+## In a grump after (Ragdoll.get_grumpy, owner's brief): his head simmers,
+## bubbling smoke off his skull (`simmer_puffs_per_second`) and his hair kept
+## worked up (`grump_agitation`: standing up longer, swaying harder, flaring
+## more often), easing off as the grump ends.
+@export var simmer_puffs_per_second := 14.0
+@export var grump_agitation := 0.45
 
 var puffs_flung := 0
 var plume_puffs := 0
@@ -138,6 +144,8 @@ var bubble_puffs := 0
 var _seething := false
 var _seethe_time := 0.0
 var _bubble_debt := 0.0
+var simmer_puffs := 0
+var _simmer_debt := 0.0
 var _plume_debt := 0.0
 ## The smoke hair mesh, and each strand's points in world space (for tests).
 var hair: MultiMeshInstance3D
@@ -356,6 +364,16 @@ func _after_pose() -> void:
 	var agitation := sin(PI * clampf(_shake_left / shake_time, 0.0, 1.0)) if shaking else 0.0
 	_jolt = maxf(0.0, _jolt - delta)
 	agitation = maxf(agitation, _jolt * 1.6)
+	var grump := smoothstep(0.0, 1.0, float(_visual.get(&"grumpy"))) if _visual and _visual.get(&"grumpy") != null else 0.0
+	agitation = maxf(agitation, grump_agitation * grump)
+	if grump > 0.0 and not _seething and _plume_left <= 0.0:
+		# Simmering: bubbles off the top and sides of his skull, rising away.
+		_simmer_debt += simmer_puffs_per_second * grump * delta
+		while _simmer_debt >= 1.0:
+			_simmer_debt -= 1.0
+			var dir := _head_dir(Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.2, 1.0), _rng.randf_range(-1, 1)))
+			_add_puff(xform.origin + dir * head_radius * 1.02, dir * 0.3 + Vector3.UP * 0.25, _rng.randf_range(bubble_size.x, bubble_size.y), Puff.BUBBLE)
+			simmer_puffs += 1
 	if _scratching:
 		# Off-gassing where his right hand is scratching (his right, up a bit).
 		_scratch_debt += scratch_puffs_per_second * delta

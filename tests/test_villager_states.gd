@@ -270,6 +270,7 @@ func _initialize() -> void:
 	check(clips_seen.keys() == [&"stomp_walk"], "he stomps the whole time, whatever he's asked (%s)" % [clips_seen.keys()])
 	check(stomp_pace > 0.3 and absf(pace - stomp_pace) < 0.15, "at the stomp's own pace, sprint ignored (%.2f m/s; the clip's feet %.2f)" % [pace, stomp_pace])
 	check(low_scowl > 0.9, "scowling all the while (lowest %.2f)" % low_scowl)
+	check(head.simmer_puffs > 80, "his head simmering, bubbling smoke as he stomps (%d puffs)" % head.simmer_puffs)
 	var bob: float = neck_ys.max() - neck_ys.min()
 	check(bob < 0.025, "heavy, not bouncy: his head bobs %.3f m (a walk is about 0.036)" % bob)
 	check(sunk > -0.006, "nothing of him dips through the floor as he stomps (lowest vertex %.3f m)" % sunk)
