@@ -1,15 +1,12 @@
 # Feature dependencies
 
-Choose work by its direct prerequisites. Independent rows can proceed together. A dash means no listed dependency. Mark verified rows ✓ and open rows ○. [Milestones](MILESTONES.md) own integration and playtests.
-
-Use compatible placeholders. Add save coverage with each state change. Extend content through definitions and reusable interactions. A new behavior needs its own implementation and test.
+Read **Requires** as direct prerequisites. Independent work can overlap. Dash means none listed. ✓ verified, ○ open. [Milestones](MILESTONES.md) track integration. Initial BASE status reflects source review through `7400e17`.
 
 ## World and character foundations
-
 | Done | Feature | Requires | Verify |
 |---|---|---|---|
 | ✓ | `BASE-01` | — | Godot project and greybox village |
-| ✓ | `BASE-02` | BASE-01 | Camera-relative movement, sprint and controller bindings. No jumping |
+| ✓ | `BASE-02` | BASE-01 | Camera-relative movement, sprint and controller bindings |
 | ✓ | `BASE-03` | BASE-02 | Rotatable orthographic camera and pixel-snapped follow |
 | ✓ | `BASE-04` | BASE-01 | Low-resolution 3D rendering with separate full-resolution UI |
 | ✓ | `BASE-05` | BASE-04 | Tiny-globe visual curvature with flat physics |
@@ -24,7 +21,6 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ○ | `CHAR-05` | CHAR-04, BASE-03, BASE-06 | Tune movement, turning, collision and camera. Review wading, wall bumps and ledge balance with the owner when available. |
 
 ## Interaction and persistent state
-
 | Done | Feature | Requires | Verify |
 |---|---|---|---|
 | ✓ | `TEXT-02` | — | Context conditions and variations keyed to relationships and events |
@@ -42,7 +38,7 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ○ | `HOME-01` | TECH-02 | Move an existing resident, replace or upgrade their house and edit its interior without resetting history or requiring departure. |
 | ✓ | `VILL-01` | — | Read local time and date, adjust time through the debug menu and measure absence from UTC logout or the last checkpoint. |
 | ○ | `SOC-02` | VILL-01, BASE-06, TECH-01 | Follow a daily schedule, navigate around obstacles and recover when a route changes. |
-| ○ | `PLACE-01` | WORLD-07, TECH-01 | Pick up a world object kind as a ghost that replaces the cursor, snaps to tiles and shows where it can't go; confirm to place it through WORLD-07 or cancel, with the Imp channelling it. Test cube built and tested; owner review, rotation and controller aiming remain. |
+| ○ | `PLACE-01` | WORLD-07, TECH-01 | Confirm or cancel a tile preview with blocked feedback and the Imp’s channel pose. Cube tested. Rotation, controller aim and owner review remain. |
 | ○ | `ITEM-01` | — | Register item IDs, names and variants. Add, inspect, transfer and save inventory without duplicating items. |
 | ○ | `VILL-02` | ITEM-01, SLICE-02, SOC-01 | Give and receive gifts with preference reactions. Showing an item leaves ownership unchanged. |
 | ○ | `VILL-03` | CHAR-02, ITEM-01 | Equip, swap and restore compatible placeholder clothing through attachments. |
@@ -53,7 +49,6 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ○ | `REQUEST-02` | REQUEST-01, VILL-02 | Match a gift to its intended recipient and exact requested item. Leave the request open on a mismatch. |
 
 ## Cult and social systems
-
 | Done | Feature | Requires | Verify |
 |---|---|---|---|
 | ○ | `PATRON-01` | VILL-01 | Decide how days, quotas, deadlines and prayer resources work |
@@ -79,19 +74,18 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ○ | `QUAL-02` | SOC-07, ECON-04, PATRON-02 | Repeatable tests for social rules, economy and progression |
 | ○ | `WORLD-04` | BASE-09 | Decide forest access, traversal options and death consequences |
 | ○ | `WORLD-05` | WORLD-04, BASE-10, TECH-02, SOC-02 | Implement agreed building and terrain interactions beyond the pond. Save changes and refresh affected routes. |
-| ○ | `PATRON-04` | PATRON-02 | Configure demands, personalities, homes and perks. Resolve acceptance or refusal using placeholder consequences. |
-| ○ | `PATRON-05` | PATRON-04 | Select a second configurable patron. Woodland and hearth remain ideas. |
+| ○ | `PATRON-04` | PATRON-02 | Configure demands, personalities, homes and perks. Test accepting and refusing a demand. |
+| ○ | `PATRON-05` | PATRON-04 | Select a second configurable patron. |
 | ○ | `PATRON-07` | SLICE-03 | Support zombie livestock cultists under owner-approved rules. Preserve identity and memories across changes of condition. |
 | ○ | `PATRON-08` | PATRON-02 | Reach freedom and deeper entrenchment through test choices and trigger the corresponding placeholder endings. |
 
 ## Production and release
-
 | Done | Feature | Requires | Verify |
 |---|---|---|---|
 | ○ | `EVENT-01` | TEXT-05, TECH-02 | Configure triggers, conditions and existing actions by ID. Record completion and prevent a one-time event firing again after reload. |
 | ○ | `TOOLS-01` | TEXT-05, TEXT-06 | Provide documented examples, validation, preview and state inspection for supported content. Catch broken references before play. |
 | ○ | `TOOLS-02` | TOOLS-01, QUAL-01 | Load representative catalogs at projected scale. Check import, lookup, save migration, performance and missing assets. |
-| ○ | `WORLD-01` | — | Define final player appearance and Blender model and animation workflow. |
+| ○ | `WORLD-01` | — | Define final player appearance and Blender workflow. |
 | ○ | `CHAR-01` | WORLD-01 | Model and texture one reusable body and the player in Blender. |
 | ○ | `CHAR-03` | CHAR-01, CHAR-04 | Create idle, walk and run animations. Prove reuse with a second character. |
 | ○ | `CHAR-06` | CHAR-03, VILL-03 | Integrate owner-created models and animations. Validate the rig, clothing fit and final movement feel. |

@@ -1,8 +1,8 @@
 # Development milestones
 
-Build a complete playable game with representative content before producing the full catalog. By the end of Phase IV, routine additions should need definitions, writing and assets, with their integration handled by existing systems.
+Build a complete playable game with representative content before full production. By the end of Phase IV, adding compatible assets or writing should require no gameplay code changes.
 
-Choose independent work from [feature dependencies](FEATURES.md). The IDs below group features for integration. Check each scenario only after it works end to end. Keep pending owner reviews open while other work continues. [Dev Ideas](DEV_IDEAS.md) links describe candidate extensions. Their specific examples and unresolved rules remain owner decisions.
+IDs refer to [features](FEATURES.md). Use placeholders while owner reviews are pending. Linked [ideas](DEV_IDEAS.md) illustrate possible scenarios.
 
 ## Phase I — Technical foundations
 
@@ -27,7 +27,7 @@ SOC-01 · SOC-03 · TECH-02 · WORLD-07 · HOME-01
 - Use two members of one species to test [individuality](DEV_IDEAS.md#villager-collectibility). Keep ordinary invitations independent of cult recruitment.
 
 ### M04 Live in a village
-VILL-01/02/03/05 · SOC-02 · ITEM-01 · FURN-01 · ECON-01 · REQUEST-01/02
+VILL-01/02/03/05 · SOC-02 · ITEM-01 · PLACE-01 · FURN-01 · ECON-01 · REQUEST-01/02
 - [ ] `VILL-04` Playtest 3–5 residents following routines, gathering, trading, reacting to gifts and maintaining relationships. Change clothes and furnish a home.
 - [ ] Have a neighbor [initiate a request](DEV_IDEAS.md#villager-depth-and-agency). Compare refusal with acceptance and later fulfillment across a reload. Try a deadline only after clock rules exist.
 - Show an item without gifting it. This supports the [fish reaction](DEV_IDEAS.md#characters-and-village-life) without requiring a fishing system. Test one incidental reaction with no progression reward.
@@ -36,6 +36,7 @@ VILL-01/02/03/05 · SOC-02 · ITEM-01 · FURN-01 · ECON-01 · REQUEST-01/02
 
 ### M05 Recruit, pray and repay
 [Cult systems](FEATURES.md#cult-and-social-systems) · PATRON-01/02/03 · SLICE-03/04/05/06 · QUAL-01
+- Settle offline deadlines and prayer rules before penalties.
 - [ ] `SLICE-07` Playtest a complete talk → recruit → pray → repay loop with the pond, quota and patron response. Verify the resulting save.
 - [ ] WISH-01 · After direct repayment works, test [shared prayer and an item wish](DEV_IDEAS.md#shared-and-answered-prayers). Ordinary gifting can earn separate credit exactly once. Leave presentation and reward values adjustable.
 
@@ -52,7 +53,7 @@ SOC-06/07 · ECON-02/03/04 · QUAL-02
 WORLD-04/05
 - [ ] Test approved traversal, forest and death rules. Change the environment, reload and verify homes, routes and interactions still work.
 - Reuse REQUEST-01 for a [site complaint](DEV_IDEAS.md#villager-depth-and-agency) once placements have stable references. Use a marker until a crossing type is chosen.
-- Resolve [open questions](DEV_IDEAS.md#open-design-questions) as needed. Set clock and prayer rules before penalties, generation scope before scaling construction, and narrative decisions before final writing.
+- Resolve [generation scope](DEV_IDEAS.md#open-design-questions) before scaling construction.
 
 ## Phase IV — Content production readiness
 
@@ -76,8 +77,8 @@ If an example needs a new behavior, add the missing capability to FEATURES and r
 
 ### Populate the game
 WORLD-01/02/03 · CHAR-01/03/06 · TEXT-03/04
-- [ ] Integrate final models, outfits, objects, environment, audio, villager voices, flavor text and patron stories. Check variety and coverage against real play.
-- Owner art and writing can proceed throughout. Test representative finished assets early for attachment fit, body sizes, legibility and movement. Keep placeholders available for independent development.
+- [ ] Integrate final models, outfits, objects, environment, audio, villager voices, flavor text and patron stories. Check variety in play.
+- Owner art and writing can proceed throughout. Test representative assets early for fit, legibility and movement. Settle story decisions before final writing.
 
 ### M10 Release readiness
 WORLD-06 · QUAL-04/05

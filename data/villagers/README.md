@@ -4,7 +4,7 @@ Who the villagers are, and how each save remembers them. Design: [villager conti
 
 ## Two halves
 - **Authored** (`villagers.json`, read-only, shipped with the game): ids, names, species, personalities, colours, models. Also the one list of species and personalities; [dialogue](../dialogue/README.md) reads its speakers from here.
-- **Per save** ([VillagerState](../../scripts/villagers/villager_state.gd)): what has happened to each villager in that game. Saves store only this, keyed by id, so content updates (renames, new villagers, new models) don't break old saves.
+- **Per save** ([VillagerState](../../scripts/villagers/villager_state.gd)): what has happened to each villager in that game. The villager section stores changes by ID so renamed villagers and replacement models retain their history.
 
 ## Adding a villager
 Add an entry to `villagers` in `villagers.json`:
@@ -20,16 +20,14 @@ Add an entry to `villagers` in `villagers.json`:
 Check it: `godot --headless --path . -s res://tools/villagers.gd` lists the catalog and any errors (exit 1 on errors); add `-- --slot <name>` to inspect a save in `user://saves/`.
 
 ## Using villagers from game code
-Through the `GameState` autoload ([source](../../scripts/save/game_state.gd)):
-- `GameState.villagers.introduce(id)`: the one record for that villager in this save, created the first time. Every system that brings a villager in (meeting, recruiting, inviting back) calls this; never build records yourself.
-- Read with `record`, `view` (everything needed to build their body), `relationship`, `memories`, `event`, `property`. They return copies.
-- Change with `arrive`, `depart`, `set_cult`, `set_condition`, `set_override` (a rename or new model in this save), `add_property`, `set_building`, `set_interior`, `assign_home`, `set_relationship`, `record_event`, `remember`, `set_memory_note`.
-- Entities are `"player"` and `"villager:<id>"`. Relationships are directional named values (`set_relationship(a, b, "affinity", 40)`), with no rules attached yet.
-- Bodies in the world are disposable: build them from `view(id)` and keep only the id on the node. A villager exists fully with no body, so offscreen systems can work on `GameState.villagers` directly.
-- Housing never depends on when or how a villager arrived (`can_house`); departing frees their home and keeps everything else.
+
+- Always call `GameState.villagers.introduce(id)` for a meeting, recruitment or return. It reuses the same record.
+- Build a disposable body from `view(id)`. Keep only its ID on the node so [state](../../scripts/villagers/villager_state.gd) can evolve offscreen.
+- Reads return copies. Use state methods for changes. Relationship values have direction, as in `set_relationship(a, b, "affinity", 40)`.
+- Departure releases the house. See [housing rules](../../docs/DESIGN.md#villager-continuity-and-housing).
 
 ## Memories and key events
-Anything a villager might remember (a letter, a gift, a dispute, a settlement) is an **event**: recorded once, never edited, remembered by each participant. New systems need no format change, only a kind name:
+Record an immutable event once. Participants remember it automatically. A settlement links to the original dispute.
 ```gdscript
 var e := GameState.villagers.record_event("dispute_settled",
 	{"player": "mediator", "villager:villager_1": "satisfied", "villager:villager_4": "settled_against"},
@@ -40,8 +38,9 @@ GameState.villagers.set_memory_note("villager:villager_4", e, "feeling", "resent
 - **Links** `{name: ref}`: what it's about. `event:`, `villager:` and `property:` refs are checked; future types (`item:pinecone`, `letter:letter_7`) are kept as written until their system exists. A later turn (a settlement, a reply, a broken promise) is a new event linking back, so history is never overwritten.
 - **Details**: the event's own facts as plain data (a letter's text, the reason for a dispute).
 - **Notes**: one person's take on their memory (`feeling`, `kept`, `heard_from`, `significance`). Others can remember an event they weren't part of with `remember` (overheard, gossip).
-- Find things with `find_events({"kind", "involving", "role", "linked_to"})` and `memories(who, kind)`. Dialogue reads memories through [registry dimensions](../dialogue/README.md#state-from-the-save), so lines can depend on them.
-- Kinds in use: `arrived` (role `arrival`), `departed` (`leaver`), `met` (player and villager, first conversation), `cult_invitation` (`chooser`, `addressed`; details `entry`, `choice`, `outcome`). Systems that add kinds list them and their roles and links here. Letter, gift and dispute shapes appear in the tests as examples only (proposal, awaiting owner review).
+- Query with `find_events` or `memories`. [Dialogue dimensions](../dialogue/README.md#state-from-the-save) can filter events and read notes.
+- Check [residency events](../../scripts/villagers/villager_state.gd) and [dialogue events](../../scripts/dialogue/villager_dialogue.gd) for roles. Letter, gift and dispute examples are provisional.
 
 ## Saves
-`GameState.save_slot(name)` / `load_slot(name)` write and read `user://saves/<name>.json` ([format](../../scripts/save/save_file.gd)): versioned, atomically written, validated on load (every reference must resolve, or the save is refused, never half-loaded). Records of villagers removed from content are kept with a warning. Changing the format: bump `SaveFile.VERSION` and add a migration step. Tests: [test_villagers](../../tests/test_villagers.gd).
+
+Use [GameState](../../scripts/save/game_state.gd) to save or load a full slot. A missing catalog entry retains its saved record with a warning. See [SaveFile](../../scripts/save/save_file.gd) for migration rules and [round-trip tests](../../tests/test_villagers.gd).

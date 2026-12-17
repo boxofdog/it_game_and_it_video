@@ -1,40 +1,56 @@
-# Character models (provisional conventions)
+# Asset authoring
 
-Proposal from `CHAR-02`; confirm or change once the first Blender character exists (`CHAR-06`). Code: [visual base](../../scripts/characters/character_visual.gd), [GLB wrapper](../../scripts/characters/glb_character_visual.gd).
+## Scale and files
 
-## Blender setup
-- 1 unit = 1 m, Z up. Stubby: player and villagers ~1.1–1.3 m tall, fitting the 0.35 m-radius collision capsule.
-- Origin on the floor between the feet. The character looks at you in Front view (numpad 1), i.e. faces -Y.
-- Apply all transforms (Ctrl+A → All Transforms) on mesh and armature before export.
-- Painting in Blockbench is fine; keep the UVs and re-export the .glb from Blender.
+- One Blender unit equals one metre. Use Z up and face −Y in Blender front view. In Godot or Blockbench face −Z. For Blockbench use 16 pixels per metre.
+- Use bold shapes and crisp textures around 16–32 pixels per metre. Subdivide large flat surfaces every 1–2 m for world curvature.
+- Export props and characters as binary glTF with +Y Up and Apply Modifiers. Put each model in `assets/models/<name>/<name>.glb`.
+- Store PNGs in `assets/textures`, OGG music and WAV/OGG effects in `assets/audio`, UI in `assets/ui` and fonts in `assets/fonts`.
+- Commit source assets and Godot’s adjacent `.import` files. Leave the generated `.godot` cache out of Git.
+
+## Character templates
+
+These conventions remain provisional through CHAR-06. See [character sources and tests](../../docs/TECHNICAL.md#characters).
+
+- Start from [the owner’s source](character_template/character_template_source.blend). The [rig script](../../tools/blender/rig_character_template.py) documents Blender requirements and invocation.
+- **Back up manual edits before regenerating.** The script overwrites the rigged templates. For hand edits, open the rigged Blender file and re-export directly.
+- Apply anatomy changes, including the rounded seat, before copying the villager. Both templates share rig, weights, proportions and clips. Keep coat, collar, colors and void effects separate.
+- The placeholder coat replaces covered body surfaces to prevent outline bleed. For swappable outfits, consider hiding covered body regions at runtime.
+- [Test rig](../../tools/make_test_rig.gd) assets are disposable. Keep them while swap tests use them.
+
+## Sculpt a villager head
+
+1. Open [villager_skull.blend](villager_template/villager_skull.blend). Use the locked body for scale. The generator preserves an existing skull file.
+2. Sculpt the full-detail head with its origin at the neck. Keep the object named `Head` and the eyes separate with material `Char_Eyes`.
+3. Hand off for rigging, mesh reduction and face keys. Retain enough geometry for the eyes to bend.
+4. For a fixed head, weight the mesh fully to `head`. Mount a separate head at `attach_neck`.
 
 ## Rig
-- Bone names (`.L`/`.R` suffixes, Blender style): `hips` (root) → `chest` → `head`, optionally with `lower_back` → `midsection` between `hips` and `chest` so the back curls (the template shares each `chest` move down them; `chest` is then the traps and shoulders); `upper_arm.L/R` → `forearm.L/R` → `hand.L/R` (the template puts `forearm_mid` and `forearm_end` between `forearm` and `hand`, sharing each elbow bend down them so the noodle arms curve and keep their thickness; clips bend at most 110° at the elbow; the template's arms are separate pieces: the free arm cut square below the armpit and carried on as a round tube into the torso to a ball at its top corner, where `upper_arm` starts, skinned to the arm bones alone, so it swivels on that ball joint with nothing to fold); `thigh.L/R` → `shin.L/R` → `foot.L/R` (starting at the ankle). Optional `eyes` under `head`, at the head ball's centre, holding only the eyes (separate shapes sitting on the ball), so the game can roll them over it to look about. Optional soft parts under `hips`: `belly` and `bum` (pointing up; the game jiggles them on springs, and clips may squash them by scaling).
-- The `head` bone starts at the neck. In game the head also turns on a limited gimbal (look up/down, side to side, tilt) about a point a little up inside it ([FollowThrough](../../scripts/characters/follow_through.gd)). One rig shared by all bodies lets animations be reused (`CHAR-03`).
-- Modular heads: keep the head a separate object weighted 100% to `head`. Heads exported alone use an origin at the neck and mount on `attach_neck`.
-- Blinking: a shape key named `blink` (eyes shut) on any mesh, the body's or a mounted head's, is blinked by the game ([Blinker](../../scripts/characters/blinker.gd)): every few seconds, as the head whips round, and shut through a sneeze. An optional `scowl` key (angry eyes: the lids slant down toward the nose) is driven the same way, for the Imp's tantrum. Skin weights: at most 4 bones a vertex.
 
-## Attachment points
-- Automatic from bones: `attach_neck` (head), `attach_hand_l/r` (hand.L/R), `attach_body` (chest), `attach_head` (top of the mesh above `head`).
-- Override or add any with an empty named `attach_head`, `attach_face`, `attach_back`, etc., parented to a bone (Ctrl+P → Bone). Code uses `visual.mount(point, scene)` for hats, held items and heads.
+- Aim for a stubby 1.1–1.3 m character within the locomotion capsule. Put the origin on the floor between the feet. Apply mesh and armature transforms. Limit each vertex to four bone influences.
+- Spine runs from `hips` through optional `lower_back` and `midsection` to `chest`, then `head` at the neck. Share chest movement down the spine.
+- Use Blender’s `.L` and `.R` suffixes. Legs run from `thigh` to `shin` to `foot` at the ankle.
+- Arms run from `upper_arm` through `forearm` to `hand`. Distribute bends over `forearm_mid` and `forearm_end`. Preserve the round cross-section.
+- Extend each separate arm into a ball at the upper torso corner. Start the upper arm bone there and weight the tube only to arm bones so the shoulder can swivel.
+- Optional `eyes` under `head` sits at the head sphere’s center and drives only the eyes. Point `belly` and `bum` upward under `hips` for soft motion.
+- Neck, hands, body and head mounts derive from the rig. Parent named empties such as `attach_face` or `attach_back` to a bone for custom mounts. Use `visual.mount(point, scene)`.
 
-## Animations
-- Actions named `idle`, `walk`, `run` (looped, speed-matched to movement; optional `creep`, a looped tiptoe for slow paces), plus one-offs like `pray`, `talk`, `wave`. Prefixes like `Armature|` are ignored.
-- Optional transitions: `stop` (hard stop after a sustained sprint, ending at rest; keep the feet still once he has halted) `settle_l` / `settle_r` (0.7 s, letting go of a walk: starting from the walk's frame where that foot is planted, the back foot steps up, he rocks and settles at rest) `turn_step` (0.33 s, pattering round on the spot before setting off: a half-step on each foot, left then right, each lifting about 8 cm so it reads at the game's resolution; replayed until the turn is done) `clamber` (looped, up stairs on all fours), `shake_off` (stopping to shake himself out, ending at rest), `sit_slide` (looped, after tripping downhill), `sit` (looped, sat calmly on the ground), `get_up`, `skid` (looped while braking into a turnaround), idle fidgets (`fidget_scratch`, `fidget_sneeze`, `fidget_hand`, `fidget_dust`, `fidget_sway`, `wave`, `wave_big`, `wave_both`; ending at rest, played by [IdleFidgets](../../scripts/characters/idle_fidgets.gd)) and `pivot_l` / `pivot_r` (0.3 s, turning round on the inside peg, which sits under his middle so it stays planted), `hairpin_l` / `hairpin_r` (0.33 s, spinning round a tight sprinting turn on the inside peg with a little hop). Lean, squash/stretch and head/arm follow-through are added in-game ([FollowThrough](../../scripts/characters/follow_through.gd)), then [HeadGuard](../../scripts/characters/head_guard.gd) swings any arm whose fist or joints would sink into the head ball back out on its shoulder, so hands rest on the head but never pass through it; see [GlbCharacterVisual](../../scripts/characters/glb_character_visual.gd).
-- 30 fps (Godot samples imports at 30). Feet make cadence automatic: the game measures how far `foot.L` travels while planted and plays walk/run so it matches the character's speed.
-- Planted feet must not slide. With IK legs the pelvis can bob, twist, tilt and sway freely; without IK, move the hips only up/down while a foot is planted. Keep the hip bob a smooth wave; a big or kinked bob reads as vibrating at walking cadence.
-- Short legs need a fast cadence to keep up with walk (2 m/s) and sprint (4 m/s). A short foot contact with a float between steps (a skip) covers more ground per step and calms the cadence.
-- After the first import, open the .glb in Godot's Import dock and turn off each animation's Optimizer (it is lossy), as `character_template` does.
+## Face keys
 
-## Shared animation set (every villager)
-- Every clip the rig script makes goes into both templates, so the villagers' set is the Imp's and any villager (whatever head it wears) can: idle, creep, walk, run and the grumpy `stomp_walk`; clamber up stairs; turn-step, skid, stop and settle; pivot and hairpin; trip into the butt slide and pop back up (`sit_slide`, `get_up`); ragdoll and get up from its back or front (`get_up_prone`); sit; the fidgets, waves and shake-off; the `tantrum` itself. The systems driving them are generic too (motor, visual, Ragdoll), so a villager moving, tumbling or put in a grump (`Ragdoll.get_grumpy`) plays them by itself.
-- Faces: a new head needs `blink`, `scowl`, `cheery` and `annoyed` keys (see Rig) to blink, glare through a tantrum or a grump (`scowl`: lids slanting to the nose), smile with its eyes (`cheery`: each eye bent into an even arch over a hollow, a happy ^, laid out as the game camera sees the face and pressed onto the head along its line of sight, at least about two screen pixels thick so it holds its shape; [test_face_keys](../../tests/test_face_keys.gd) measures it at the game's pixel size, and checks nobody blinks while an emotion shows) and look annoyed (`annoyed`: the top pressed flat, a furrowed brow).
-- The Imp's alone, as part of him rather than clips: his void head (smoke hair, purple flares and poofs, smoke off a scratch, sneeze or shake, the tantrum's face bubbles and plume) and the purple outline round his void limbs. A villager's tantrum is the stomping and fists with no smoke. What sets one off (three tumbles in a short while) is the player's for now.
-- [test_template_bodies](../../tests/test_template_bodies.gd) checks the villager has every clip the Imp has, and both have all four face keys.
+| Key | Pose |
+|---|---|
+| `blink` | Fully closed eyes |
+| `scowl` | Lids slant down toward the nose |
+| `cheery` | Even hollow arches, at least two screen pixels thick from the game camera |
+| `annoyed` | Flat upper edge and furrowed brow |
 
-## Export and use
-- File → Export → glTF 2.0, format glTF Binary (.glb), +Y Up on, Apply Modifiers on, animations on. Save as `assets/models/<name>/<name>.glb`.
-- Drag the .glb onto a character's **Visual Scene** in the Inspector. No other setup is needed.
-- `character_template/`: the owner's model (`character_template_source.blend`, as made), rigged and animated by [rig_character_template](../../tools/blender/rig_character_template.py): scaled to 1.2 m, decimated to low poly for the faceted toon look (the arms and eye pills more gently, so they can bend), joints measured from the mesh, skinned by position, with hand-made idle, walk (a bouncy peg-step) and run, plus a priest's collar (separate `Collar` mesh: a small ring tucked up under the head, riding mostly with it) and a placeholder coat (`Coat`: his body's surface from just below the waist up, sleeves to the wrist, stood off 1.2 cm with the body's skin weights, cut level at the hem and flaring 2.5 cm there; the collar's colour; the body under it is cut away so its purple void outline can't poke out). Apply all body shaping before the villager copy, including the rounded seat. Both templates share one anatomy, rig, weights and clips. Keep player clothing, colours and void effects separate. Outfits later (`VILL-03`): rather than cutting the body per outfit, split it into regions (torso, upper arms, forearms...) and have each outfit name the regions it covers, for the game to hide while it's worn. In game, [VoidHead](../../scripts/characters/void_head.gd) turns the head, body and eye surfaces into the void, outlines the void in purple (his clothes keep the dark outline) and adds the smoke. Clothes need nothing special for their outline: it draws round open, unlined or double-sided pieces too, and hugs the floor at the character's feet whatever the piece's lowest point. Open `character_template.blend` to edit weights, animate or texture, then re-export; re-running the script overwrites it.
-- `villager_template/`: made by the same script, for villagers: the same rig and every clip with a plain orb head (blank clay, dark eyes that blink, no collar), the head and eyes a separate `Head` object to swap for an animal head. `villager_skull.blend` is the full-detail orb head and eyes alone (origin at the neck, the villager body beside it locked as a reference): sculpt an animal head on it, keep the object named `Head` and the eyes as separate pieces with the `Char_Eyes` material, and hand it back to be rigged, decimated and given its `blink`, `scowl`, `cheery` and `annoyed` keys. The script keeps an existing `villager_skull.blend` (it only writes one if there's none), so a sculpt in progress is never overwritten.
-- `test_rig/` is disposable, generated by [make_test_rig](../../tools/make_test_rig.gd); delete it once real models exist.
+Check both templates with [body and clip parity](../../tests/test_template_bodies.gd) and [expression tests](../../tests/test_face_keys.gd).
+
+## Animation and import
+
+- Use the [GLB wrapper](../../scripts/characters/glb_character_visual.gd) for action names, loops and transitions. It ignores armature prefixes.
+- Keep planted feet still. Cadence follows the planted travel of `foot.L`. Use brief contacts and a little float for short legs.
+- With IK, let the pelvis shift. Without IK, move hips vertically during contact. Keep the bob smooth and the inside peg planted through pivots.
+- Start each walk settle on its planted foot. End one-shots at rest where appropriate. Leave secondary motion and head clearance to the runtime.
+- Keep UVs when painting in Blockbench. Export animated models from Blender with animations enabled, matching Godot’s sampling rate.
+- Disable each clip’s lossy Optimizer in the Import dock. Match the [template import](character_template/character_template.glb.import) and assign the GLB to **Visual Scene**.
