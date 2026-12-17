@@ -1,0 +1,156 @@
+extends SceneTree
+## Run with --headless --fixed-fps 60 -s res://tests/test_villager_states.gd.
+## The test villager's three debug modes (Testing, Static, Motionless), the
+## Imp shoving it, and ragdolls going limp and getting back up.
+
+var failures := 0
+var player: CharacterMotor
+var villager: CharacterMotor
+var brain: VillagerBrain
+
+
+func check(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	if not ok:
+		failures += 1
+
+
+func flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## The lowest point of any of a ragdoll's shapes (world y; the ground here is 0).
+func deepest_shape(who: CharacterMotor) -> float:
+	var low := INF
+	for b in who.ragdoll._bones:
+		var shape := (b.get_child(0) as CollisionShape3D).shape
+		var xf := b.global_transform
+		if shape is SphereShape3D:
+			low = minf(low, xf.origin.y - shape.radius)
+		elif shape is CapsuleShape3D:
+			var half: float = maxf(shape.height * 0.5 - shape.radius, 0.0)
+			low = minf(low, xf.origin.y - absf(xf.basis.y.normalized().y) * half - shape.radius)
+	return low
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+## The Imp walks into the villager from 2 m north for `secs`.
+func push_villager(secs: float) -> void:
+	player.teleport(villager.global_position + Vector3(0, 0.05, -2.0))
+	await frames(5)
+	player.move_direction = Vector3(0, 0, 1)
+	await frames(int(secs * 60))
+	player.move_direction = Vector3.ZERO
+	player.teleport(brain.home + Vector3(4, 0.05, -4))  # out of the way
+	await frames(5)
+
+
+func _initialize() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await frames(10)
+	player = main.find_child("Player", true, false)
+	player.get_node("Controller").process_mode = Node.PROCESS_MODE_DISABLED
+	player.get_node("IdleFidgets").process_mode = Node.PROCESS_MODE_DISABLED
+	villager = main.find_child("TestVillager", true, false)
+	brain = villager.get_node("Brain")
+	var home := brain.home
+
+	print("Static")
+	check(brain.mode == VillagerBrain.Mode.STATIC and not villager.pushable, "it starts static, as before")
+	await push_villager(1.5)
+	check(flat(villager.global_position, home) < 0.05, "walking into it doesn't move it (%.2f m)" % flat(villager.global_position, home))
+
+	print("Motionless")
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	check(villager.pushable, "it can be shoved")
+	await frames(180)
+	check(flat(villager.global_position, home) < 0.05, "it doesn't walk off by itself")
+	await push_villager(1.5)
+	var shoved := flat(villager.global_position, home)
+	check(shoved > 0.5, "the Imp shoves it off its spot (%.2f m)" % shoved)
+	await frames(60 * 8)
+	check(flat(villager.global_position, home) > 0.4, "it stays there for a while (%.1f s to go)" % brain.return_in)
+	await frames(60 * 3)
+	check(flat(villager.global_position, home) < 0.05, "10 s after the shove it's back on its spot")
+	await push_villager(1.0)
+	check(flat(villager.global_position, home) > 0.3, "shoved again")
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	await frames(2)
+	check(flat(villager.global_position, home) < 0.05, "picking Motionless again sends it straight back")
+	player.teleport(home + Vector3(2.0, 0.05, 0.0))  # to its side (it faces +Z)
+	await frames(60 * 3)
+	var to := player.global_position - villager.global_position
+	var err := rad_to_deg(absf(angle_difference(villager.facing_yaw, atan2(-to.x, -to.z))))
+	check(err < 12.0, "with the Imp beside it, it turns to face him (%.0f deg off)" % err)
+	player.teleport(home + Vector3(6, 0.05, -6))
+	await frames(10)
+
+	print("Testing")
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	var furthest := 0.0
+	var travelled := 0.0
+	var last := villager.global_position
+	for i in 60 * 25:
+		await physics_frame
+		furthest = maxf(furthest, flat(villager.global_position, home))
+		travelled += flat(villager.global_position, last)
+		last = villager.global_position
+	check(travelled > 1.0, "it strolls about on its own (%.1f m walked)" % travelled)
+	check(furthest < brain.wander_radius + 0.5, "staying near home (at most %.1f m away)" % furthest)
+	await push_villager(1.0)
+	check(villager.pushable, "and can be shoved")
+
+	print("Static again")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+	await frames(2)
+	check(flat(villager.global_position, home) < 0.05 and absf(angle_difference(villager.facing_yaw, brain.home_facing)) < 0.01, "switching to static locks it back on its spot, facing as it started")
+
+	print("Ragdoll")
+	player.teleport(Vector3(4.5, 0.05, -2.5))
+	await frames(10)
+	check(player.ragdoll.go_limp(Vector3(1.5, 1.0, 0)), "the Imp goes limp")
+	await frames(2)
+	var shape := player.get_node("Collision") as CollisionShape3D
+	check(shape.disabled and player.frozen, "his capsule is off and he stops steering")
+	await frames(120)
+	var lowest := INF
+	for b in player.ragdoll._bones:
+		lowest = minf(lowest, b.global_position.y)
+	var hips := player.ragdoll.hips_position()
+	check(lowest > -0.05 and hips.y < 0.3, "he flops down onto the ground, not through it (hips %.2f m up, lowest body %.2f)" % [hips.y, lowest])
+	check(deepest_shape(player) > -0.03, "his shapes, fitted round his mesh, rest on the ground, not in it (lowest %.3f m)" % deepest_shape(player))
+	check(flat(hips, Vector3(4.5, 0, -2.5)) > 0.2, "carried along by the shove (%.2f m)" % flat(hips, Vector3(4.5, 0, -2.5)))
+	Input.action_press("move_left")
+	await frames(3)
+	Input.action_release("move_left")
+	check(not player.ragdoll.limp and not shape.disabled and not player.frozen, "steering gets him back up")
+	await frames(30)
+	check(player.is_on_floor() and flat(player.global_position, hips) < 0.1, "standing where his hips landed")
+	var pre := player.get_node("Controller")
+	pre.process_mode = Node.PROCESS_MODE_DISABLED
+
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	await frames(2)
+	check(villager.ragdoll.go_limp(Vector3(0, 0, 2.0)), "the villager goes limp")
+	var up := false
+	var lowest_v := INF
+	for i in 60 * 10:
+		await physics_frame
+		if villager.ragdoll.limp and villager.ragdoll.limp_time > 1.5:
+			lowest_v = minf(lowest_v, deepest_shape(villager))
+		if not villager.ragdoll.limp:
+			up = true
+			break
+	check(up, "and gets back up by itself after lying still (%.1f s limp)" % villager.ragdoll.limp_time)
+	check(lowest_v > -0.03, "lying there, nothing of it sinks into the ground (lowest %.3f m)" % lowest_v)
+	await frames(60 * 11)
+	check(flat(villager.global_position, home) < 0.05, "motionless, it then goes back to its spot")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+
+	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
+	quit(failures)

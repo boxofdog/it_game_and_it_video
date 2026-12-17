@@ -19,6 +19,11 @@ signal motion(event: StringName)
 ## (0 = facing -Z, away from the default camera; 180 = toward it). Turn this,
 ## not the node: the body's own rotation stays put.
 @export_range(-180.0, 180.0, 1.0) var start_facing_degrees := 0.0
+## Whether others walking into this character shove it along (villagers in
+## some debug states; see VillagerBrain), and how much of the pusher's speed
+## into it carries over.
+@export var pushable := false
+@export_range(0.0, 1.0) var push_share := 0.85
 @export_group("Movement")
 @export var walk_speed: float = 2.0
 @export var sprint_speed: float = 4.0
@@ -157,10 +162,18 @@ var _ledge_push := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
 var blob: BlobShadow
+## Goes limp and gets back up (see Ragdoll); every character has one.
+var ragdoll: Ragdoll
+## Being shoved by someone walking into it (m/s, horizontal), kept apart from
+## its own steering so its feet don't think they chose it. Dies away quickly.
+var _shove := Vector3.ZERO
 
 
 func _ready() -> void:
 	facing_yaw = deg_to_rad(start_facing_degrees)
+	ragdoll = Ragdoll.new()
+	ragdoll.name = "Ragdoll"
+	add_child(ragdoll)
 	if contact_shadow:
 		blob = BlobShadow.new()
 		blob.name = "ContactShadow"
@@ -453,9 +466,37 @@ func _probe_shoulders(delta: float) -> void:
 		visual.set_side_contact(side, wall, delta)
 
 
+## Someone walked into this character: carry it along at `v` (if pushable).
+func shove(v: Vector3) -> void:
+	if not pushable:
+		return
+	v.y = 0.0
+	if v.length() > _shove.length():
+		_shove = v
+
+
 func _finish_move(on_stairs: bool, delta: float) -> void:
 	var incoming := Vector3(velocity.x, 0, velocity.z)
+	var shoved := _shove
+	velocity += shoved
 	move_and_slide()
+	velocity -= shoved
+	_shove *= exp(-10.0 * delta)
+	if _shove.length() < 0.02:
+		_shove = Vector3.ZERO
+	# Walking into someone pushable carries them along.
+	var pushed_someone := false
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var other := hit.get_collider() as CharacterMotor
+		if other and other.pushable:
+			var into := -hit.get_normal()
+			into.y = 0.0
+			into = into.normalized()
+			var impact := incoming.dot(into)
+			if impact > 0.1:
+				other.shove(into * impact * other.push_share)
+				pushed_someone = true
 	_impact_cooldown = maxf(0.0, _impact_cooldown - delta)
 	var busy := frozen or sliding or shaking or pivoting or skidding or hairpinning
 	# Once perched, no input is needed. A stationary capsule loses its
@@ -477,7 +518,7 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 				_ledge_push += delta
 				if _ledge_push >= 0.32:
 					ledge_direction = into
-		elif _impact_cooldown <= 0.0 and impact > walk_speed * 0.8 and impact > incoming.length() * 0.8:
+		elif not pushed_someone and _impact_cooldown <= 0.0 and impact > walk_speed * 0.8 and impact > incoming.length() * 0.8:
 			_motion_event(&"bump", clampf(impact / sprint_speed, 0.0, 1.0))
 			_impact_cooldown = 0.35
 	if not pushing:

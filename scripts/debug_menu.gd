@@ -33,6 +33,7 @@ var _panel: PanelContainer
 var _info: Label
 var _first_button: Button
 var _speed_buttons: Array[Button] = []
+var _mode_buttons: Array[Button] = []
 var _normal_idle := Vector2(-1, -1)  # first_wait, gap as the scene set them
 
 
@@ -144,6 +145,49 @@ func set_camera_drift(on: bool) -> void:
 		cam.idle_drift = on
 
 
+func _brains() -> Array[Node]:
+	return get_tree().get_nodes_in_group("villager_brain")
+
+
+## Every villager into a mode; picking Motionless again sends them home.
+func set_villager_mode(mode: VillagerBrain.Mode) -> void:
+	for b in _brains():
+		(b as VillagerBrain).set_mode(mode)
+	_sync_mode_buttons()
+
+
+func _sync_mode_buttons() -> void:
+	var brains := _brains()
+	var current: int = (brains[0] as VillagerBrain).mode if not brains.is_empty() else -1
+	for b in _mode_buttons:
+		b.set_pressed_no_signal(b.get_meta("mode") == current)
+
+
+## The Imp goes limp, keeping his momentum plus `push` (m/s, plus a nudge
+## the way he faces when there's an upward pop, so he topples over).
+func ragdoll_player(push: Vector3) -> void:
+	var p := _player()
+	if p == null:
+		return
+	if push != Vector3.ZERO:
+		push += Basis(Vector3.UP, p.facing_yaw) * Vector3.FORWARD * 1.5
+	set_open(false)
+	p.ragdoll.go_limp(push)
+
+
+func ragdoll_villagers() -> void:
+	set_open(false)
+	for b in _brains():
+		(b.get_parent() as CharacterMotor).ragdoll.go_limp()
+
+
+func everyone_up() -> void:
+	for m in get_tree().get_nodes_in_group("player") + _brains().map(func(b): return b.get_parent()):
+		var motor := m as CharacterMotor
+		if motor and motor.ragdoll.limp:
+			motor.ragdoll.get_up()
+
+
 func set_info(on: bool) -> void:
 	_info.visible = on
 
@@ -161,6 +205,14 @@ func _info_text() -> String:
 	var f := _fidgets()
 	if f:
 		lines.append("idle %.0f s: %s" % [f.idle_time, f.describe()])
+	for b in _brains():
+		var brain := b as VillagerBrain
+		var text := "%s: %s" % [brain.get_parent().name, VillagerBrain.Mode.keys()[brain.mode].to_lower()]
+		if brain.return_in >= 0.0:
+			text += ", back to its spot in %.0f s" % brain.return_in
+		if (brain.get_parent() as CharacterMotor).ragdoll.limp:
+			text += ", limp"
+		lines.append(text)
 	return "\n".join(lines)
 
 
@@ -242,6 +294,28 @@ func _build() -> void:
 		_button(grid, c[0], play_idle.bind(c[1]))
 	_button(grid, "Skip to next", skip_idle)
 	_toggle(grid, "Quick idles", false, set_quick_idles)
+
+	grid = _section(box, "Villagers (Motionless again: back to its spot)", 3)
+	var chosen_mode := StyleBoxFlat.new()
+	chosen_mode.bg_color = Color(0.42, 0.22, 0.6)
+	chosen_mode.set_corner_radius_all(4)
+	for m in [["Testing", VillagerBrain.Mode.TESTING], ["Static", VillagerBrain.Mode.STATIC], ["Motionless", VillagerBrain.Mode.MOTIONLESS]]:
+		var b := Button.new()
+		b.text = m[0]
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_stylebox_override("pressed", chosen_mode)
+		b.set_meta("mode", m[1])
+		b.pressed.connect(set_villager_mode.bind(m[1]))
+		grid.add_child(b)
+		_mode_buttons.append(b)
+	_sync_mode_buttons()
+
+	grid = _section(box, "Ragdoll (closes the menu; steer to get the Imp up)", 2)
+	_button(grid, "Imp goes limp", ragdoll_player.bind(Vector3.ZERO))
+	_button(grid, "Shove the Imp over", ragdoll_player.bind(Vector3(0, 1.2, 0)))
+	_button(grid, "Villagers go limp", ragdoll_villagers)
+	_button(grid, "Everyone up", everyone_up)
 
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()
