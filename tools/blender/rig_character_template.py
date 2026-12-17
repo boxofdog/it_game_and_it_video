@@ -296,11 +296,16 @@ me.update()
 # Low-poly: the game's toon look lights each triangle flat (owner's choice),
 # so keep few, big facets. Normals stay smooth for the outline pass. The arms
 # are decimated on their own, more gently (ARM_POLY), so they keep enough
-# rings to bend with; everything else is decimated exactly as before.
+# rings to bend with, and so are the eye pills (EYE_POLY): the face keys bend
+# them into arches and slits, and a pill of a dozen big triangles can't bend
+# (its long edges cut straight across the hollow under a smiling eye).
+# Everything else is decimated exactly as before.
 LOW_POLY = 0.1  # (with the arms done separately this lands on the same head, eyes and body facets as 0.08 overall did)
 ARM_POLY = 0.3
+EYE_POLY = 0.4
+eye_mat_ids = {i for i, m in enumerate(me.materials) if m.name.startswith("Char_Eyes")}
 bpy.ops.object.mode_set(mode='EDIT')
-for ratio, want in ((LOW_POLY, False), (ARM_POLY, True)):
+for ratio, part in ((LOW_POLY, "rest"), (ARM_POLY, "arm"), (EYE_POLY, "eye")):
     bm = bmesh.from_edit_mesh(me)
     arm_vs = set()
     for sx in (1, -1):  # the arms are their own pieces now: flood from each fist
@@ -308,7 +313,8 @@ for ratio, want in ((LOW_POLY, False), (ARM_POLY, True)):
         arm_vs |= island(min(bm.verts, key=lambda v: (v.co - fist).length))
     keep = bm.faces.layers.int.get("ball_joint")
     for f in bm.faces:
-        f.select = (f.verts[0] in arm_vs) == want and not f[keep]
+        kind = "eye" if f.material_index in eye_mat_ids else "arm" if f.verts[0] in arm_vs else "rest"
+        f.select = kind == part and not f[keep]
     bmesh.update_edit_mesh(me)
     bpy.ops.mesh.decimate(ratio=ratio)
 bpy.ops.mesh.select_all(action='DESELECT')
@@ -534,29 +540,59 @@ for isl in islands:
         scowl.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
 scowl.value = 0.0
 # A shape key "cheery" (smiling eyes, a "smize"; owner request): each pill
-# folds up into its top, the bottom edge pushed up into an arch, highest in
-# the middle, so the eye reads as a happy crescent (^ ^). The top keeps its
-# round shape, and the eye widens a little so the arch has pixels to show at
-# the game's low resolution. The game drives it (Blinker.cheery).
-CHEERY_MID = 0.75    # the bottom edge's height mid-pill (fraction of the half-height above the middle)
-CHEERY_EDGE = -0.6  # and at the pill's left and right ends
-CHEERY_WIDEN = 1.4   # how much wider the eye gets
+# becomes an arch (^ ^): a band of even thickness bent over the eye's middle,
+# with a clear hollow under it. It is laid out as the game camera sees the
+# face (from VIEW_PITCH above) and then pressed onto the ball along the
+# camera's line of sight, like a sticker: drawn on the ball's own curve, the
+# outer end of each arch turns away from the camera and rises on screen,
+# flattening the hollow. Every column of the pill (measured from the pill's
+# own outline, so a reshaped or denser eye still works) is laid along the arch
+# at the same thickness, so no part of it thins below a couple of screen
+# pixels and shimmers between pixel rows (tests/test_face_keys.gd measures it
+# through the game camera). The eye widens so the hollow has pixels to show,
+# and slides out a little so the two arches stay apart. The game drives it
+# (Blinker.cheery).
+VIEW_PITCH = 25.0    # degrees the game camera looks down (IsoCamera.pitch_degrees)
+CHEERY_TOP = 0.95    # the arch's top mid-pill (fraction of the half-height above the middle)
+CHEERY_BAND = 0.6    # the band's thickness (fraction of the half-height)
+CHEERY_DROP = 0.8    # how far the arch falls from its middle to its ends (fraction of the half-height)
+CHEERY_WIDEN = 1.75  # how much wider the eye gets
+CHEERY_OUT = 0.35    # how far it slides away from the nose (fraction of the pill's half-width)
+_p = math.radians(VIEW_PITCH)
+view_right = Vector((1, 0, 0))
+view_up = Vector((0, math.sin(_p), math.cos(_p)))  # screen up: further back shows higher
+toward_cam = Vector((0, -math.cos(_p), math.sin(_p)))  # he faces -Y
 cheery = body.shape_key_add(name="cheery", from_mix=False)
 for isl in islands:
     c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
-    n = (c - ball).normalized()
-    up = (Vector((0, 0, 1)) - n * n.z).normalized()
-    side = n.cross(up)
-    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
-    wide = max(abs((me.vertices[i].co - c).dot(side)) for i in isl)
+    out_ = 1.0 if c.x > 0 else -1.0  # away from the nose, on screen
+    # The pill as the camera sees it: (across, up) on screen, across +1 away from the nose.
+    flat = {i: ((me.vertices[i].co - c).dot(view_right) * out_, (me.vertices[i].co - c).dot(view_up)) for i in isl}
+    half = max(abs(f[1]) for f in flat.values())
+    wide = max(abs(f[0]) for f in flat.values())
+    # Its outline: the edges, crossed by a vertical line to find its bottom and
+    # top at any point across it (exact for any vertex count: the game's eyes
+    # are a ring of a dozen or so).
+    rims = [(flat[e.vertices[0]], flat[e.vertices[1]]) for e in me.edges if e.vertices[0] in isl and e.vertices[1] in isl]
+    def extent(x):  # the pill's (bottom, top) on screen at x across it
+        x = min(0.999 * wide, max(-0.999 * wide, x))
+        hits = [a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]) for a, b in rims if (a[0] - x) * (b[0] - x) <= 0 and a[0] != b[0]]
+        return (min(hits), max(hits)) if hits else (0.0, 0.0)
+    shell = max((me.vertices[i].co - ball).length for i in isl)  # the pill's front-most height
     for i in isl:
-        v = me.vertices[i].co
-        u = (v - c).dot(up)
-        s_ = (v - c).dot(side) / wide  # -1 .. 1 across the pill
-        floor_ = half * (CHEERY_EDGE + (CHEERY_MID - CHEERY_EDGE) * (1 - s_ * s_))
-        u2 = floor_ + (u + half) * (half - floor_) / (2 * half)
-        moved = v + up * (u2 - u) + side * (v - c).dot(side) * (CHEERY_WIDEN - 1)
-        cheery.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
+        x, u = flat[i]
+        lo, hi = extent(x)
+        t = (u - lo) / (hi - lo) if hi - lo > 1e-6 else 0.5  # 0 bottom .. 1 top of its column
+        t = min(1.0, max(0.0, t))
+        s_ = x / wide
+        mid = half * (CHEERY_TOP - CHEERY_BAND / 2 - CHEERY_DROP * s_ * s_)  # the arch's centre line
+        u2 = mid + (t - 0.5) * CHEERY_BAND * half
+        x2 = x * CHEERY_WIDEN + CHEERY_OUT * wide
+        # On screen at (x2, u2): along the line of sight onto the shell, its near side.
+        o = c + view_right * (x2 * out_) + view_up * u2 - ball
+        b_ = o.dot(toward_cam)
+        k = -b_ + math.sqrt(max(0.0, b_ * b_ - (o.dot(o) - shell * shell)))
+        cheery.data[i].co = ball + o + toward_cam * k
 cheery.value = 0.0
 # A shape key "annoyed" (owner request): the top of each pill is pressed flat,
 # a level lid across it as if the brow were furrowed (the scowl slants instead);
