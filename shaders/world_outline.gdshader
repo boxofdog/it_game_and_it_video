@@ -1,7 +1,12 @@
 // Toon outline, drawn as a second pass over things that should have one
-// (characters and props; not terrain or water). The back faces are pushed out
-// along the normals and back away from the camera, so only a rim shows past
-// the silhouette. Bends with the world and fades with it like the main pass.
+// (characters and props; not terrain or water). Every face, front and back,
+// is grown out across the screen along its normal and pushed back away from
+// the camera, so only a rim shows past the silhouette. Drawing both sides
+// (not just the back faces of a classic inverted hull) means open or
+// double-sided parts, like a coat with no lining or a body cut away under its
+// clothes, still get a full rim, whatever their geometry or texture: front
+// faces are always tucked behind their own surface, so they never draw over
+// it. Bends with the world and fades with it like the main pass.
 // Near the model's floor (its lowest point, `floor_offset` below its origin,
 // set per object by WorldCurve) the shell is kept just above the ground and
 // not pushed back, so the ground can't swallow the outline under the feet.
@@ -13,7 +18,7 @@
 // WorldCurve adds it automatically; see scripts/world_curve.gd.
 
 shader_type spatial;
-render_mode world_vertex_coords, unshaded, cull_front;
+render_mode world_vertex_coords, unshaded, cull_disabled;
 stencil_mode write, compare_always, 1;
 
 #include "res://shaders/world_curve.gdshaderinc"
@@ -42,7 +47,10 @@ void vertex() {
 	vec3 n = NORMAL;
 	// Seen from above, ground distance looks shorter: widen the rim along the
 	// ground near the floor so it still reads as about width_pixels.
-	vec3 grow = n * width_pixels * pixel_world_size;
+	// Grow across the screen only: toward or away from the camera adds nothing
+	// to the rim, and front faces must not come forward over their surface.
+	vec3 across = n - camera_back * dot(n, camera_back);
+	vec3 grow = across * width_pixels * pixel_world_size;
 	grow.xz *= mix(1.0, 1.0 / max(abs(camera_back.y), 0.35), near_floor);
 	vec3 shell = VERTEX + grow;
 	shell.y = max(shell.y, mix(shell.y, floor_y + 0.015, near_floor));
@@ -54,7 +62,10 @@ void vertex() {
 	vec3 right;
 	vec3 p = curve_point(shell, theta, right);
 	world_pos = curve_point(VERTEX, theta, right);
-	VERTEX = p - camera_back * push_back * (1.0 - near_floor) * (1.0 - on_ground);
+	// Faces turned toward the camera always go back behind their surface
+	// (if that sinks them into the floor, the back faces still draw the rim).
+	float facing = smoothstep(-0.15, 0.15, dot(n, camera_back));
+	VERTEX = p - camera_back * push_back * max((1.0 - near_floor) * (1.0 - on_ground), facing);
 }
 
 void fragment() {

@@ -171,6 +171,9 @@ func _initialize() -> void:
 	await frames(2)
 	check(not player.find_children("*", "PoseFade", true, false).is_empty(), "blending from the pose he lay in")
 	await frames(40)
+	var coat := player.find_child("Coat", true, false) as GeometryInstance3D
+	var lying_mid: float = coat.get_instance_shader_parameter("lying")
+	check(lying_mid > 0.5, "face down in the get-up, his outline keeps clear of the ground as when limp (lying %.2f)" % lying_mid)
 	var drawn_up: float = await drawn_lowest(player)
 	check(drawn_up > -0.03, "getting up, he doesn't sink into the ground (lowest vertex %.3f m)" % drawn_up)
 	var waited := 0
@@ -179,6 +182,14 @@ func _initialize() -> void:
 		waited += 1
 	check(not player.ragdoll.rising and not player.frozen, "up and steerable again after %.1f s" % (waited / 60.0 + 0.7))
 	check(player.is_on_floor() and flat(player.global_position, hips) < 0.15, "standing where his hips landed")
+	var floors_ok := true
+	for g: GeometryInstance3D in player.visual.find_children("*", "GeometryInstance3D", true, false):
+		var lying_now = g.get_instance_shader_parameter("lying")
+		var feet: float = player.global_position.y - g.global_position.y
+		if g.get_instance_shader_parameter("floor_offset") != null:
+			floors_ok = floors_ok and absf(float(g.get_instance_shader_parameter("floor_offset")) - feet) < 0.02 \
+					and (lying_now == null or float(lying_now) == 0.0)
+	check(floors_ok, "standing again, every part's outline (coat and collar too) hugs the floor at his feet, not its own lowest point")
 
 	print("Tantrum")
 	var head: VoidHead = player.find_children("*", "VoidHead", false, false)[0]

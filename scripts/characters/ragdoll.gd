@@ -86,7 +86,7 @@ var _sim: PhysicalBoneSimulator3D
 var _bones: Array[PhysicalBone3D] = []
 var _still_time := 0.0
 var _fit_cache: Dictionary = {}  # piece -> fitted shape (see _fit_to_mesh)
-var _floor_offsets: Dictionary = {}  # GeometryInstance3D -> its floor_offset
+var _lying_shown := 0.0  # the outline's lying weight as last set
 var _tumbles: Array[float] = []  # when the player went limp (seconds of game time)
 var _clock := 0.0  # game time (paused and slowed with the game)
 var _tantrum_due := false
@@ -293,10 +293,10 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	if rising and not limp:
 		_update_rising(delta)
+	_update_outline(lying_weight())
 	if not limp:
 		return
 	limp_time += delta
-	_track_ground()
 	var moving := 0.0
 	for b in _bones:
 		moving = maxf(moving, b.linear_velocity.length())
@@ -320,22 +320,8 @@ func _set_motor_active(on: bool) -> void:
 		_motor.blob.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 		_motor.blob.visible = false  # it shows itself once it has found the ground where he is now
 		_motor.blob.reset_physics_interpolation()
-	# The hull outline hugs the floor near the model's lowest point (see
-	# world_outline.gdshader): lying down that would smear the body into a
-	# dark slab, so it switches to "lying", keeping its edge just above the
-	# ground under the body (updated as it rolls; see _track_ground).
 	if not on:
-		_floor_offsets.clear()
-	for geo in _motor.visual.find_children("*", "GeometryInstance3D", true, false):
-		var g := geo as GeometryInstance3D
-		if not on:
-			_floor_offsets[g] = g.get_instance_shader_parameter("floor_offset")
-			g.set_instance_shader_parameter("lying", 1.0)
-		elif _floor_offsets.has(g):
-			g.set_instance_shader_parameter("lying", 0.0)
-			g.set_instance_shader_parameter("floor_offset", _floor_offsets[g] if _floor_offsets[g] != null else 0.0)
-	if not on:
-		_track_ground()
+		_update_outline(1.0)
 
 
 func _build(sk: Skeleton3D) -> void:
@@ -514,13 +500,43 @@ func _chest_forward() -> Vector3:
 	return -f.normalized() if f.length() > 0.2 else Vector3.ZERO
 
 
-## Tell the outline where the ground under the body is (relative to each
-## mesh's origin, which stays where the character stood).
-func _track_ground() -> void:
-	var ground := _floor_below(hips_position())
-	for g in _floor_offsets:
-		if is_instance_valid(g):
-			(g as GeometryInstance3D).set_instance_shader_parameter("floor_offset", ground - (g as GeometryInstance3D).global_position.y)
+## How much the body lies down right now (0 upright .. 1 flat), from its
+## pose: how far the hips-to-head line tips from upright. Limp counts as lying.
+func lying_weight() -> float:
+	if limp:
+		return 1.0
+	var sk := _skeleton()
+	if sk == null:
+		return 0.0
+	var hips := sk.find_bone("hips")
+	var head := sk.find_bone("head")
+	if hips < 0 or head < 0:
+		return 0.0
+	var up := sk.global_basis * (sk.get_bone_global_pose(head).origin - sk.get_bone_global_pose(hips).origin)
+	if up.length() < 1e-4:
+		return 0.0
+	var tilt := rad_to_deg(up.angle_to(Vector3.UP))
+	return smoothstep(35.0, 60.0, tilt)
+
+
+## The hull outline hugs the floor near the character's feet (see
+## world_outline.gdshader): lying down, in a ragdoll or in any clip (the
+## get-up, a slide), that would smear the body into a dark slab, so it
+## switches to "lying" by how much the body lies down, keeping its edge just
+## above the ground under the body (followed as it rolls). It reads the pose,
+## not the clip or the clothes, so new clips and outfits need nothing.
+func _update_outline(weight: float) -> void:
+	if weight == 0.0 and _lying_shown == 0.0:
+		return
+	_lying_shown = weight
+	var visual := _motor.visual
+	if visual == null:
+		return
+	var ground := _floor_below(hips_position()) if weight > 0.0 else _motor.global_position.y
+	for geo in visual.find_children("*", "GeometryInstance3D", true, false):
+		var g := geo as GeometryInstance3D
+		g.set_instance_shader_parameter("lying", weight)
+		g.set_instance_shader_parameter("floor_offset", ground - g.global_position.y)
 
 
 func _floor_below(at: Vector3) -> float:

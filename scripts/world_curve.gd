@@ -53,7 +53,7 @@ func apply_to(node: Node) -> void:
 	geo.extra_cull_margin = maxf(geo.extra_cull_margin, EXTRA_CULL_MARGIN)
 	var hull := wants_hull(geo)
 	if hull:
-		geo.set_instance_shader_parameter("floor_offset", _lowest_point(geo))
+		geo.set_instance_shader_parameter("floor_offset", floor_offset_for(geo))
 	geo.material_override = curved(geo.material_override, hull)
 
 	if geo is CSGShape3D and "material" in geo:
@@ -76,6 +76,19 @@ func wants_hull(node: Node) -> bool:
 			return true
 		n = n.get_parent()
 	return false
+
+
+## Where a hull-outlined node's floor is, below its origin (world metres):
+## for any part of a character, the character's feet (its motor's origin), so
+## a coat, collar or hat hugs the ground he stands on, not its own lowest
+## point; for a prop, its own lowest point (see below).
+func floor_offset_for(geo: GeometryInstance3D) -> float:
+	var n: Node = geo
+	while n:
+		if n is CharacterMotor:
+			return (n as Node3D).global_position.y - geo.global_position.y
+		n = n.get_parent()
+	return _lowest_point(geo)
 
 
 ## How far below its origin a node's lowest point sits, in world metres, so
