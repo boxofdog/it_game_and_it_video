@@ -12,8 +12,10 @@
 // Both tests allow for how steeply the surface already slopes away, so the
 // ground curving off over the globe doesn't fill with lines.
 //
-// Characters keep their own hull outline (purple for his void bits) and mark
-// the stencil, which this pass skips. It also skips what's dithered away round
+// Characters are off limits: they keep their own hull outline (purple for his
+// void bits), and they and an invisible shell a few pixels round them (the
+// outline masks, drawn just before this at priority -128) mark the stencil,
+// which this pass skips, so they never get a second, heavier line. It also skips what's dithered away round
 // the player, so fading trees don't speckle with lines.
 
 shader_type spatial;
@@ -64,7 +66,12 @@ void fragment() {
 	float slope = max(abs(r - l), abs(d - u)) * 0.5;
 	float t = crease * pixel_world_size + slope_tolerance * slope;
 	bool convex = max(sx, sy) > t;
-	bool far_side = c - min(min(l, r), min(u, d)) > jump_pixels * pixel_world_size + 2.0 * slope;
+	// The surface's own slope, from the gentler side of each axis, so a drop
+	// beside the pixel can't count as slope and excuse itself: otherwise the
+	// background just outside a silhouette (a character's own outline) got a
+	// second line.
+	float own_slope = max(min(abs(r - c), abs(c - l)), min(abs(d - c), abs(c - u)));
+	bool far_side = c - min(min(l, r), min(u, d)) > jump_pixels * pixel_world_size + 2.0 * own_slope;
 	bool concave = min(sx, sy) < -t && !far_side;
 	if (!(convex || concave)) {
 		discard;

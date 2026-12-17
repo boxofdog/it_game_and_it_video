@@ -14,6 +14,7 @@ extends Node
 
 const HEAD_SHADER := preload("res://shaders/void_head.gdshader")
 const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
+const PUFF_MASK_SHADER := preload("res://shaders/void_puff_mask.gdshader")
 
 ## Smoke hair roots: degrees down from the crown, degrees round from the back
 ## of the head (+ = toward his right), strand length (metres).
@@ -425,6 +426,10 @@ func _puff_multimesh(count: int) -> MultiMesh:
 	mat.shader = PUFF_SHADER
 	mat.set_shader_parameter("core", smoke_color)
 	mat.set_shader_parameter("fringe", smoke_fringe)
+	var mask := ShaderMaterial.new()  # keeps the world outline out of the smoke
+	mask.shader = PUFF_MASK_SHADER
+	mask.render_priority = -128
+	mat.next_pass = mask
 	quad.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

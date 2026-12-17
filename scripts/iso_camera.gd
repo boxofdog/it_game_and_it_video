@@ -128,7 +128,7 @@ func _add_screen_outline() -> void:
 	quad.set_meta("no_curve", true)
 	var mat := ShaderMaterial.new()
 	mat.shader = SCREEN_OUTLINE
-	mat.render_priority = -128  # before other see-through things, so they cover it
+	mat.render_priority = -127  # after the characters' masks (-128), before other see-through things, so they cover it
 	var env := get_world_3d().environment if get_world_3d() else null
 	if env and env.fog_enabled:
 		mat.set_shader_parameter("fog_begin", env.fog_depth_begin)

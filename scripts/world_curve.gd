@@ -15,7 +15,10 @@ extends Node
 ##  - Characters (anything under a CharacterMotor or CharacterVisual), and any
 ##    node with a "hull_outline" metadata entry (on it or a parent), keep a hull
 ##    outline: a second pass per material, so it can be coloured per part (his
-##    void bits purple, his coat dark). They mark the stencil.
+##    void bits purple, his coat dark). They mark the stencil, and so does an
+##    invisible shell a few pixels bigger (outline_mask.gdshader), which keeps
+##    the world outline from drawing a second line round them: characters are
+##    off limits to it.
 ##  - Everything else is outlined by the camera's screen-space pass (see
 ##    screen_outline.gdshader), which follows the finished picture, so a
 ##    building made of several pieces gets one clean outline along its real
@@ -24,6 +27,7 @@ extends Node
 const CURVED_SHADER := preload("res://shaders/world_curved.gdshader")
 const CURVED_HULL_SHADER := preload("res://shaders/world_curved_hull.gdshader")
 const OUTLINE_SHADER := preload("res://shaders/world_outline.gdshader")
+const MASK_SHADER := preload("res://shaders/outline_mask.gdshader")
 
 ## Bent geometry can land somewhere its original bounding box wasn't, so give
 ## the renderer some slack before it decides something is off-screen.
@@ -85,6 +89,16 @@ func _lowest_point(geo: GeometryInstance3D) -> float:
 	return low if low < INF else 0.0
 
 
+## The invisible shell that keeps the world outline off a character (shared).
+var _mask_mat: ShaderMaterial
+func _mask() -> ShaderMaterial:
+	if _mask_mat == null:
+		_mask_mat = ShaderMaterial.new()
+		_mask_mat.shader = MASK_SHADER
+		_mask_mat.render_priority = -128  # just before the world outline (-127)
+	return _mask_mat
+
+
 ## Returns the curved version of a material (shared, so it's only made once).
 ## With `hull`, it marks the stencil and carries the hull outline pass.
 func curved(mat: Material, hull := false) -> Material:
@@ -114,6 +128,7 @@ func curved(mat: Material, hull := false) -> Material:
 		var outline := ShaderMaterial.new()
 		outline.shader = OUTLINE_SHADER
 		outline.set_shader_parameter("occlusion_fade", src.get_meta("occlusion_fade", false))
+		outline.next_pass = _mask()
 		out.next_pass = outline
 	_cache[key] = out
 	return out
