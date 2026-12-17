@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/character_motor.gd" id="1_motor"]
+[ext_resource type="PackedScene" path="res://assets/models/villager_template/villager_template.glb" id="2_vis"]
+
+[sub_resource type="CapsuleShape3D" id="Shape_body"]
+radius = 0.35
+height = 1.1
+
+[node name="TestVillager" type="CharacterBody3D"]
+floor_snap_length = 0.35
+script = ExtResource("1_motor")
+visual_scene = ExtResource("2_vis")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("Shape_body")
+
+[node name="Visual" type="Node3D" parent="."]

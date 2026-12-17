@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bg2flfj0t0mpx"
-path="res://.godot/imported/village_height.png-f5736dd1050c418e721f1b173a65569c.ctex"
+uid="uid://d36sckwclbmrm"
+path="res://.godot/imported/test_range_height.png-b6248c57680ddec6fd6ab7221cbb936b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/maps/village_height.png"
-dest_files=["res://.godot/imported/village_height.png-f5736dd1050c418e721f1b173a65569c.ctex"]
+source_file="res://assets/maps/test_range_height.png"
+dest_files=["res://.godot/imported/test_range_height.png-b6248c57680ddec6fd6ab7221cbb936b.ctex"]
 
 [params]
 
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

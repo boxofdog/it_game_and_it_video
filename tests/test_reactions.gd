@@ -32,8 +32,7 @@ func _initialize() -> void:
 	var ctrl := player.get_node("Controller")
 	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	var grid := main.find_child("WorldGrid", true, false) as WorldGrid
-	for item in ["Cabins", "Altar"]:
-		main.find_child(item, true, false).queue_free()
+	main.find_child("Props", true, false).queue_free()
 	grid._resize(24, 24)
 	for z in range(12, 24):
 		for x in 24:

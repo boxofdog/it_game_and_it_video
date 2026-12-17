@@ -18,12 +18,12 @@ func _initialize() -> void:
 	player.get_node("Controller").process_mode = Node.PROCESS_MODE_DISABLED
 	var visual := player.visual as GlbCharacterVisual
 	var skeleton := visual.guard.get_skeleton()
-	start = grid.cell_to_world(Vector2i(42, 34)) + Vector3(0.5, 0, -0.5)
+	start = grid.cell_to_world(Vector2i(23, 16)) + Vector3(0.5, 0, -0.5)
 	skeleton.skeleton_updated.connect(_sample.bind(skeleton, visual))
 	var ok := true
 	for sprint in [false, true]:
 		for up in [true, false]:
-			var cell := Vector2i(42, 35 if up else 30)
+			var cell := Vector2i(23, 17 if up else 12)
 			player.teleport(grid.cell_to_world(cell) + Vector3(0.5, 0.05, 0))
 			for i in 20: await physics_frame
 			player.sprinting = sprint

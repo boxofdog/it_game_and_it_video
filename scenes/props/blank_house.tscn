@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_walls"]
+albedo_color = Color(0.78, 0.76, 0.72, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_roof"]
+albedo_color = Color(0.42, 0.4, 0.4, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_door"]
+albedo_color = Color(0.3, 0.26, 0.24, 1)
+
+[node name="BlankHouse" type="Node3D"]
+
+[node name="Walls" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+use_collision = true
+size = Vector3(4, 2.4, 4)
+material = SubResource("Mat_walls")
+
+[node name="Roof" type="CSGPolygon3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 2.2)
+use_collision = true
+polygon = PackedVector2Array(-2.3, 0, 0, 1.4, 2.3, 0)
+depth = 4.4
+material = SubResource("Mat_roof")
+
+[node name="Door" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 2.04)
+size = Vector3(0.9, 1.5, 0.1)
+material = SubResource("Mat_door")

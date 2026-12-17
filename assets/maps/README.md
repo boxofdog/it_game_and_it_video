@@ -1,18 +1,21 @@
-# Village maps
+# Maps
 
-The village is painted as two small PNG images. **1 pixel = 1 tile = 1 metre.**
-Top of the image is north. Both images must be the same size (currently 80 × 80).
+A level's ground is painted as two small PNG images. **1 pixel = 1 tile = 1 metre.**
+Top of the image is north. Both images must be the same size.
 
-**The lake and the forest are not in these images.** They're generated on top by the game
-(see "The wilds" below), so just paint the village: its levels, ramps, paths and any ponds.
-Leave a margin of about 12 tiles around the edge for the forest to grow into.
+The current level is the **test range** (`test_range_height.png`, `test_range_ground.png`,
+46 × 48): a plateau and cliff with a slope and stairs, a river with a waterfall, a lake
+edge, a forest enclosure, and open ground for the wall, blank house and villager placed in
+[its scene](../../scenes/levels/test_range.tscn). Its lake and forest are painted, so they
+never move; a village can instead let the game generate them (see "The wilds" below).
+The game camera looks north-west: keep forest north and west of anything you'll want to see.
 
 Open them in Photoshop, zoom way in, and paint with the **Pencil tool** (hard edges, no
 anti-aliasing). Save as PNG, switch back to Godot, and the village rebuilds itself.
 
-## `village_height.png`: how high each tile is
+## `…_height.png`: how high each tile is
 
-Use the `HEIGHT_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L34-L40). Each entry names its level or ramp.
+Use the `HEIGHT_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L36-L43). Each entry names its level or ramp.
 
 Cliffs appear automatically wherever two levels meet. Players can't climb or fall off them.
 
@@ -24,13 +27,13 @@ a warning telling you which tile.
 
 **Stairs:** exactly like ramps, but paint the strip in the `stairs` colour (cyan). They walk
 like a ramp and are drawn as steps (about `stair_rise` tall each, set on the WorldGrid).
-The starter flight sits just east of the south ramp.
 
-## `village_ground.png`: what's on top
+
+## `…_ground.png`: what's on top
 
 Transparent = grass. Paint on top with:
 
-Use the `GROUND_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L41-L45).
+Use the `GROUND_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L44-L50): path, sand, water, and the painted `lake` (shelving deeper away from its shore, wadeable until it's deadly) and `forest` (impassable, with trees). Painted lake and forest carry on past the map's edge.
 
 Painted water (ponds, streams) is carved *down into* whatever level it's on, and can't be
 walked into. A stream on level 1 that meets water on level 0 makes a waterfall.
@@ -40,6 +43,8 @@ The colours don't have to be exact: each pixel snaps to the closest legend colou
 ## The wilds (procedural)
 
 Select the **WorldGrid** node in the level to find these under *Wilds (procedural)*:
+
+- **Generate Lake** / **Generate Forest**: off in the test range, which paints its own.
 
 - **World Seed**: the number that decides the lake and forest. Same seed, same world.
   Click **Reroll lake & forest** to try a new one (you'll see it change right in the editor).

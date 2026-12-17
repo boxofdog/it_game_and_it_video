@@ -64,6 +64,8 @@ func _initialize() -> void:
 	await physics_frame
 	check(own.transition in [&"settle_l", &"settle_r"], "letting go of a short sprint settles, not the hard stop (%s)" % own.transition)
 	for i in 30: await physics_frame
+	player.teleport(spawn)  # each run starts back at the spawn, so they fit in the range
+	for i in 10: await physics_frame
 	Input.action_press("move_left")
 	for i in 100: await physics_frame
 	Input.action_release("move_left")
@@ -72,6 +74,8 @@ func _initialize() -> void:
 	check(own.transition == &"stop" and own.current == &"stop", "letting go of a long sprint plays the hard stop")
 	for i in 60: await physics_frame
 	check(own.current == &"idle" and absf(own.scale.y - 1.0) < 0.01, "the hard stop settles to idle, back to shape (%.3f)" % own.scale.y)
+	player.teleport(spawn)
+	for i in 10: await physics_frame
 	Input.action_press("move_left")
 	for i in 60: await physics_frame
 	var yaw_before := player.facing_yaw
@@ -538,9 +542,9 @@ func _initialize() -> void:
 	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
 	var controller: Node = player.get_node("Controller")
 	controller.process_mode = Node.PROCESS_MODE_DISABLED
-	for course in [["stairs", Vector2i(42, 34)], ["ramp", Vector2i(38, 34)]]:
+	for course in [["stairs", Vector2i(23, 16)], ["ramp", Vector2i(31, 16)]]:
 		var start := grid.cell_to_world(course[1]) + Vector3(0.5, 0.05, 0.0)
-		check(grid.get_kind(course[1] + Vector2i(0, -1)) == (WorldGrid.Kind.STAIRS if course[0] == "stairs" else WorldGrid.Kind.RAMP), "%s are painted in the village map" % course[0])
+		check(grid.get_kind(course[1] + Vector2i(0, -1)) == (WorldGrid.Kind.STAIRS if course[0] == "stairs" else WorldGrid.Kind.RAMP), "%s are painted in the test range map" % course[0])
 		player.teleport(start)
 		for i in 20: await physics_frame
 		for leg in [["up", Vector3(0, 0, -1)], ["down", Vector3(0, 0, 1)]]:
@@ -591,7 +595,7 @@ func _initialize() -> void:
 			else:
 				check(hops == 0 and own._model.position.y == 0.0, "ramp %s: no step hops" % leg[0])
 	print("Tripping down a slope too fast")
-	player.teleport(grid.cell_to_world(Vector2i(38, 26)) + Vector3(0.5, 0.05, 0.0))
+	player.teleport(grid.cell_to_world(Vector2i(31, 8)) + Vector3(0.5, 0.05, 0.0))
 	for i in 20: await physics_frame
 	player.sprinting = true
 	player.move_direction = Vector3(0, 0, 1)
@@ -612,7 +616,7 @@ func _initialize() -> void:
 		slow = minf(slow, Vector2(player.velocity.x, player.velocity.z).length())
 		if not player.sliding:
 			break
-	var ramp_foot: float = grid.cell_to_world(Vector2i(38, 34)).z - 0.5
+	var ramp_foot: float = grid.cell_to_world(Vector2i(31, 16)).z - 0.5
 	var past := player.global_position.z - ramp_foot
 	check(not player.sliding and own.current == &"get_up" and past > 0.0 and past < 1.0,
 		"slides down and pops back up just past the slope (%.2f m past, %s)" % [past, own.current])
@@ -633,7 +637,7 @@ func _initialize() -> void:
 	player.sprinting = false
 	player.move_direction = Vector3(0, 0, -1)
 	for i in 20: await physics_frame
-	player.teleport(grid.cell_to_world(Vector2i(38, 26)) + Vector3(0.5, 0.05, 0.0))
+	player.teleport(grid.cell_to_world(Vector2i(31, 8)) + Vector3(0.5, 0.05, 0.0))
 	player.move_direction = Vector3(0, 0, 1)
 	var walk_tripped := false
 	for i in 120:

@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/pixel_display.gd" id="1_display"]
-[ext_resource type="PackedScene" path="res://scenes/levels/test_level.tscn" id="2_level"]
+[ext_resource type="PackedScene" path="res://scenes/levels/test_range.tscn" id="2_level"]
 [ext_resource type="Script" path="res://scripts/death_screen.gd" id="3_death"]
 
 [node name="Main" type="Control"]
@@ -27,7 +27,7 @@ handle_input_locally = false
 size = Vector2i(642, 362)
 render_target_update_mode = 4
 
-[node name="TestLevel" parent="GameView/World" instance=ExtResource("2_level")]
+[node name="TestRange" parent="GameView/World" instance=ExtResource("2_level")]
 
 [node name="UI" type="CanvasLayer" parent="."]
 

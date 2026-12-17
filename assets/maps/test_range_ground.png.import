@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b144nn8qg2uhm"
-path="res://.godot/imported/village_ground.png-f10a627414d1289c75f134ff40de2eb7.ctex"
+uid="uid://kulloncbcy6u"
+path="res://.godot/imported/test_range_ground.png-8be3f89305386d4f24475e2b64770172.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/maps/village_ground.png"
-dest_files=["res://.godot/imported/village_ground.png-f10a627414d1289c75f134ff40de2eb7.ctex"]
+source_file="res://assets/maps/test_range_ground.png"
+dest_files=["res://.godot/imported/test_range_ground.png-8be3f89305386d4f24475e2b64770172.ctex"]
 
 [params]
 
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

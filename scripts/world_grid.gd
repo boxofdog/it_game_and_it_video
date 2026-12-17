@@ -45,6 +45,8 @@ const GROUND_LEGEND := {
 	Kind.PATH: Color8(200, 170, 120),
 	Kind.SAND: Color8(240, 220, 150),
 	Kind.WATER: Color8(32, 80, 160),
+	Kind.LAKE: Color8(10, 30, 90),
+	Kind.FOREST: Color8(20, 60, 30),
 }
 
 @export var height_map: Texture2D:
@@ -471,6 +473,23 @@ func load_from_maps() -> void:
 		_detect_ramp(cell, ramp_cells)
 	for cell in stair_cells:
 		_detect_ramp(cell, stair_cells, true)
+	_shelve_painted_lake()
+
+
+## A painted lake sits on level 0 and shelves away from its shore like the
+## generated one (`lake_shelf_slope` deeper per tile, down to `lake_max_depth`).
+func _shelve_painted_lake() -> void:
+	var mask := PackedByteArray()
+	mask.resize(width * depth)
+	for i in mask.size():
+		mask[i] = 1 if _kind[i] == Kind.LAKE else 0
+	if mask.count(1) == 0:
+		return
+	var dist := WorldGenerator._distance_from_shore(mask, width, depth)
+	for i in mask.size():
+		if mask[i] == 1:
+			_level[i] = 0
+			_lake_depth[i] = minf(lake_max_depth, dist[i] * lake_shelf_slope)
 
 
 ## A ramp (or stairs) tile works out which way it goes by looking for a run of
