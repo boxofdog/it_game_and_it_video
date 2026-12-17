@@ -1607,6 +1607,7 @@ print("get_up_prone: hips lift by frame", ["%.3f" % l for l in PRONE_LIFT[::4]],
 # his head at TANTRUM_BLOW and narrows his eyes), then sags back to normal.
 TANTRUM_FRAMES = 96
 TANTRUM_SEETHE = 36
+TANTRUM_SMEAR = 0.45  # how much wider the head smears at the fastest of a shake
 TANTRUM_BLOW = 64
 def stomp(f, at):
     """Up-and-slam envelope for a stomp landing on frame `at`: (lift, impact)."""
@@ -1626,8 +1627,14 @@ for f in range(TANTRUM_FRAMES + 1):
     sag = env(f, TANTRUM_BLOW + 6, TANTRUM_BLOW + 12, 84, 96)
     shake = math.sin(math.tau * f / 2.2) * seethe * (0.8 + 1.2 * build)
     shake2 = math.sin(math.tau * f / 3.1 + 1) * seethe * (0.8 + 1.2 * build)
-    # A vigorous "no no no" head shake through the seethe, about 4 a second.
-    nono = math.sin(math.tau * (f - TANTRUM_SEETHE) / 7) * env(f, TANTRUM_SEETHE, TANTRUM_SEETHE + 3, TANTRUM_BLOW - 5, TANTRUM_BLOW)
+    # A vigorous "no no no" head shake through the seethe, about 4 a second:
+    # turning on his neck's axis (Z, up), left and right, no tilt. At the
+    # fastest part of each swing the head smears: stretched sideways and thinned,
+    # like a cartoon smear frame, snapping back round as it slows to turn.
+    shaking = env(f, TANTRUM_SEETHE, TANTRUM_SEETHE + 3, TANTRUM_BLOW - 5, TANTRUM_BLOW)
+    phase = math.tau * (f - TANTRUM_SEETHE) / 7
+    nono = math.sin(phase) * shaking
+    smear = shaking * max(0.0, abs(math.cos(phase)) - 0.35) / 0.65
     lean = 3 * env(f, 0, 6, 32, 40) - 7 * (uL + uR)
     pelvis = (Quaternion(Y, math.radians(5 * (uR - uL) + 1.5 * shake2)) @ Quaternion(Z, math.radians(2 * shake))
               @ Quaternion(X, math.radians(lean + 4 * seethe - 5 * blow + 6 * sag)))
@@ -1636,8 +1643,8 @@ for f in range(TANTRUM_FRAMES + 1):
         "hips": pelvis,
         # (his chin stays up, glaring at the camera: the high camera loses his
         # eyes if he glowers down)
-        "chest": [(X, 3 * clench + 6 * hit + 2 * build - 14 * blow + 8 * sag), (Z, 3 * shake), (Y, 2 * shake2 - 6 * nono)],
-        "head": [(X, -7 * clench + 9 * hit - 4 * seethe - 22 * blow + 12 * sag), (Y, 3 * shake2 + 32 * nono), (Z, 2 * shake + 7 * nono)],
+        "chest": [(X, 3 * clench + 6 * hit + 2 * build - 14 * blow + 8 * sag), (Z, 3 * shake - 6 * nono), (Y, 2 * shake2)],
+        "head": [(X, -7 * clench + 9 * hit - 4 * seethe - 12 * shaking - 22 * blow + 12 * sag), (Y, 3 * shake2 * (1 - shaking)), (Z, 2 * shake + 38 * nono)],
     }
     for side, sx in (("L", 1), ("R", -1)):
         stomping = 8 * (uL if sx > 0 else uR)
@@ -1650,6 +1657,11 @@ for f in range(TANTRUM_FRAMES + 1):
     legs(rots, pelvis, shift, {"L": (-0.02 * uL, 0.095 * uL, 22 * uL, 0.02 * uL), "R": (-0.02 * uR, 0.095 * uR, 22 * uR, -0.02 * uR)})
     pose(f, rots, {"hips": tuple(shift), "belly": (0, 0, -0.01 * hit)},
          {"chest": 1 - 0.1 * hit - 0.06 * build + 0.14 * blow - 0.04 * sag + 0.012 * shake, "belly": 1 - 0.25 * hit, "bum": 1 - 0.2 * hit})
+    # The smear (the head bone's own axes: X across, Y up its length, Z front to back).
+    hb = rig.pose.bones["head"]
+    wide = 1 + TANTRUM_SMEAR * smear
+    hb.scale = (wide, 1 / math.sqrt(wide), 1 / math.sqrt(wide))
+    hb.keyframe_insert("scale", frame=f)
 
 rig.animation_data.action = None
 new_action("_rest", 0)

@@ -203,6 +203,8 @@ func _initialize() -> void:
 	var head_bone := skel.find_bone("head")
 	var chest_bone := skel.find_bone("chest")
 	var head_poses: Array[Quaternion] = []
+	var smear := 1.0
+	var tilt := 0.0
 	var plume_before_bubbles := -1
 	for round in 2:
 		player.ragdoll.go_limp(Vector3(0, 1.0, 1.0))
@@ -217,6 +219,10 @@ func _initialize() -> void:
 				if head.bubble_puffs > 0 and head.plume_puffs == 0:
 					var rel := skel.get_bone_global_pose(chest_bone).basis.inverse() * skel.get_bone_global_pose(head_bone).basis
 					head_poses.append(rel.get_rotation_quaternion())
+					smear = maxf(smear, skel.get_bone_pose_scale(head_bone).x)
+					# A shake turns round his neck: the head's up axis doesn't roll
+					# sideways on the chest (his chin lifting is fine).
+					tilt = maxf(tilt, rad_to_deg(asin(absf(rel.y.normalized().x))))
 				if plume_before_bubbles < 0 and head.bubble_puffs > 0:
 					plume_before_bubbles = head.plume_puffs
 			waited += 1
@@ -229,6 +235,7 @@ func _initialize() -> void:
 		for b in head_poses:
 			swing = maxf(swing, rad_to_deg(a.angle_to(b)))
 	check(swing > 40.0, "shaking his head hard as he seethes (it swings through %.0f degrees)" % swing)
+	check(smear > 1.25 and tilt < 10.0, "turning on his neck (rolling at most %.0f degrees sideways) and smearing wide on the fastest swings (%.2fx)" % [tilt, smear])
 	check(head.bubble_puffs > 20 and plume_before_bubbles == 0, "smoke bubbling out of his face before he blows (%d puffs)" % head.bubble_puffs)
 	check(head.plume_puffs > 40, "and blowing a plume of void smoke out of his head (%d puffs)" % head.plume_puffs)
 	check(not player.frozen and player.ragdoll.tumbles_counted() == 0, "then he can go again, the count starting afresh")
