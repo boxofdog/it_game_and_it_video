@@ -15,6 +15,10 @@ signal motion(event: StringName)
 
 ## A round contact shadow under his feet (see BlobShadow) in place of his cast shadow.
 @export var contact_shadow := true
+## Which way the character faces when the scene starts, in degrees around Y
+## (0 = facing -Z, away from the default camera; 180 = toward it). Turn this,
+## not the node: the body's own rotation stays put.
+@export_range(-180.0, 180.0, 1.0) var start_facing_degrees := 0.0
 @export_group("Movement")
 @export var walk_speed: float = 2.0
 @export var sprint_speed: float = 4.0
@@ -156,6 +160,7 @@ var blob: BlobShadow
 
 
 func _ready() -> void:
+	facing_yaw = deg_to_rad(start_facing_degrees)
 	if contact_shadow:
 		blob = BlobShadow.new()
 		blob.name = "ContactShadow"
