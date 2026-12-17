@@ -71,5 +71,40 @@ func _initialize() -> void:
 	for i in 2: await process_frame
 	check(menu._info.text.contains("idle") and menu._info.text.contains("tile"), "the info readout shows tile and idle (%s)" % menu._info.text.replace("\n", " | "))
 
+	print("Villager animations")
+	var brain: VillagerBrain = get_first_node_in_group(&"villager_brain")
+	var villager := brain.get_parent() as CharacterMotor
+	var vv := villager.visual
+	var missing := DebugMenu.VILLAGER_ANIMS.filter(func(c): return not vv.has_clip(c[1]))
+	check(missing.is_empty(), "every clip on the villagers' list is in the villager model (missing %s)" % [missing])
+	menu.play_villagers(&"fidget_dust")
+	await physics_frame
+	check(vv.is_playing_action() and vv.current == &"fidget_dust" and villager.frozen, "a villager plays one where it stands")
+	for i in 60 * 10:
+		await physics_frame
+		if not villager.frozen: break
+	check(not villager.frozen and not vv.is_playing_action(), "then carries on")
+	var scowl_mesh: MeshInstance3D = null
+	for m in vv.find_children("*", "MeshInstance3D", true, false):
+		if (m as MeshInstance3D).find_blend_shape_by_name(&"scowl") >= 0:
+			scowl_mesh = m
+	check(scowl_mesh != null, "the villager's head has a scowl")
+	menu.set_villager_scowl(true)
+	for i in 3: await physics_frame
+	check(scowl_mesh != null and scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) > 0.9, "the Scowl toggle holds it")
+	menu.set_villager_scowl(false)
+	for i in 3: await physics_frame
+	check(scowl_mesh != null and scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) == 0.0, "and lets it go")
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	menu.grumpy_villagers()
+	var stomped := false
+	var held := 1.0
+	for i in 60 * 6:
+		await physics_frame
+		stomped = stomped or vv.current == &"stomp_walk"
+		held = minf(held, scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) if scowl_mesh else 0.0)
+	check(stomped and held > 0.9, "Grumpy: it sets off stomping, scowling all the way (lowest %.2f)" % held)
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)

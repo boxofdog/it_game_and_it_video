@@ -75,6 +75,9 @@ const PRONE_HIPS_BEHIND := 0.04
 ## within `tantrum_window` seconds (proposal, awaiting owner review).
 @export var tantrum_after := 3
 @export var tantrum_window := 30.0
+## After a tantrum he stays in a grump this long (seconds; owner's brief):
+## scowling, and stomping about at the stomp walk's own pace, no sprinting.
+@export var grumpy_time := 10.0
 
 var limp := false
 ## Seconds since going limp (for tests and the debug menu).
@@ -82,6 +85,8 @@ var limp_time := 0.0
 ## Getting up (the clip, and any tantrum after it, still playing).
 var rising := false
 var tantrums := 0
+## Seconds left of his grump (paused while limp or mid-tantrum).
+var grumpy_left := 0.0
 
 var _motor: CharacterMotor
 var _sim: PhysicalBoneSimulator3D
@@ -245,6 +250,7 @@ func _update_rising(delta: float) -> void:
 			_motor.motion.emit(&"tantrum_seethe")
 		if not _blown and at >= TANTRUM_BLOW:
 			_blown = true
+			get_grumpy()
 			_motor.motion.emit(&"tantrum_blow")
 		if not playing:
 			_finish_rising()
@@ -277,6 +283,26 @@ func _finish_rising() -> void:
 	stood_up.emit()
 
 
+## Puts anyone in a grump for `seconds` (the Imp after a tantrum; villagers
+## from the debug menu): scowling, stomping about at the stomp walk's pace.
+func get_grumpy(seconds := grumpy_time) -> void:
+	grumpy_left = seconds
+	_apply_grump()
+
+
+## Hands his grump to the visual (scowl, stomp walk) and the motor (the
+## stomp's own pace, so his feet keep to the ground).
+func _apply_grump() -> void:
+	var v := _motor.visual
+	var pace := 0.0
+	if v:
+		v.set(&"grumpy", grumpy_left)
+		var speeds = v.get(&"natural_speed")
+		if grumpy_left > 0.0 and speeds is Dictionary:
+			pace = speeds.get(&"stomp_walk", 0.0)
+	_motor.pace_override = pace
+
+
 ## Where the hips are now (world): the hips body while limp (bone poses
 ## only carry the physics while the skeleton draws), else the bone.
 func hips_position() -> Vector3:
@@ -298,6 +324,9 @@ func _body(bone_name: String) -> PhysicalBone3D:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
+	if not limp and not _in_tantrum:
+		grumpy_left = maxf(0.0, grumpy_left - delta)
+	_apply_grump()
 	if rising and not limp:
 		_update_rising(delta)
 	_update_outline(lying_weight())

@@ -51,6 +51,7 @@ var return_in := -1.0
 var _motor: CharacterMotor
 var _goal := Vector3.ZERO
 var _walking := false
+var _performing := false  # playing a clip from the debug menu, held still
 var _pause := 0.0
 var _stuck := 0.0
 var _last_pos := Vector3.ZERO
@@ -114,6 +115,11 @@ func _enter_mode() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _performing and _motor and not (_motor.ragdoll and _motor.ragdoll.limp):
+		if _motor.visual and _motor.visual.is_playing_action():
+			return
+		_performing = false
+		_motor.frozen = false
 	if _motor == null or _motor.ragdoll == null or _motor.ragdoll.limp or _motor.frozen:
 		return
 	match mode:
@@ -128,6 +134,25 @@ func _physics_process(delta: float) -> void:
 		Mode.TESTING:
 			_wander(delta)
 			_notice(delta, not _walking)
+
+
+## Play `clip` once where it stands (debug menu), held still till it ends.
+func perform(clip: StringName) -> bool:
+	if _motor == null or _motor.visual == null or (_motor.ragdoll and (_motor.ragdoll.limp or _motor.ragdoll.rising)):
+		return false
+	_motor.move_direction = Vector3.ZERO
+	_motor.velocity = Vector3.ZERO
+	if not _motor.visual.play_action(clip):
+		return false
+	_motor.frozen = true
+	_performing = true
+	return true
+
+
+## TESTING: set off on the next stroll now instead of after the pause.
+func stroll_now() -> void:
+	if mode == Mode.TESTING and not _walking:
+		_pause = 0.0
 
 
 func _wander(delta: float) -> void:

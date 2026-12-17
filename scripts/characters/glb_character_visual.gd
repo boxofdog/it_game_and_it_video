@@ -47,7 +47,7 @@ const GAITS := [&"creep", &"walk", &"run"]
 const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
-const LOOPED := [&"idle", &"creep", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
+const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -159,6 +159,11 @@ var clips: Dictionary = {}
 var current: StringName = &""
 ## Measured ground speed (m/s) of each locomotion clip at 1x playback.
 var natural_speed: Dictionary = {}
+## Seconds left of a grump after a tantrum (Ragdoll sets it): he scowls, and
+## stomps (the stomp_walk clip) in place of creeping, walking or running.
+var grumpy := 0.0
+## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
+var scowl_hold := false
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
@@ -300,7 +305,7 @@ func _measure_strides() -> void:
 	if foot < 0:
 		return
 	var to_world := skeleton.global_transform.basis
-	for clip in GAITS:
+	for clip in GAITS + [&"stomp_walk"]:
 		if not has_clip(clip):
 			continue
 		var length := animation_player.get_animation(clips[clip]).length
@@ -373,6 +378,13 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			var remaining := animation_player.current_animation_length - elapsed
 			blinker.scowl = smoothstep(0.0, 0.15, elapsed) * smoothstep(0.0, 0.6, remaining)
 			blinker.squint = 0.12 * blinker.scowl
+		if scowl_hold:
+			blinker.scowl = 1.0
+			blinker.squint = 0.12
+		elif grumpy > 0.0:
+			# Still glaring for a while after, easing off at the very end.
+			blinker.scowl = maxf(blinker.scowl, smoothstep(0.0, 0.8, grumpy))
+			blinker.squint = 0.12 * blinker.scowl
 	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
@@ -397,10 +409,12 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		want = &"creep"  # only when a slow pace is asked for, not passing through one
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
+	if grumpy > 0.0 and want in GAITS and has_clip(&"stomp_walk"):
+		want = &"stomp_walk"
 	if want != current and has_clip(want):
 		# Keep the step phase when switching gaits.
 		var phase := 0.0
-		var both := current in GAITS and want in GAITS
+		var both := (current in GAITS or current == &"stomp_walk") and (want in GAITS or want == &"stomp_walk")
 		if both:
 			phase = animation_player.current_animation_position / maxf(animation_player.current_animation_length, 0.001)
 		animation_player.play(clips[want], gait_blend if both else blend_time)
@@ -411,6 +425,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		&"creep", &"walk":
 			animation_player.speed_scale = _gait_rate(current, speed, creep_at, jog_at) * _climb_cadence()
 		&"clamber": animation_player.speed_scale = clampf(speed / clamber_speed, 0.5, 1.3)
+		&"stomp_walk": animation_player.speed_scale = clampf(speed / natural_speed.get(&"stomp_walk", 1.0), 0.3, 1.6)
 		&"run":
 			var rate := _gait_rate(&"run", speed, creep_at, jog_at)
 			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))

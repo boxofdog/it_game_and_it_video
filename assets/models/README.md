@@ -26,6 +26,12 @@ Proposal from `CHAR-02`; confirm or change once the first Blender character exis
 - Short legs need a fast cadence to keep up with walk (2 m/s) and sprint (4 m/s). A short foot contact with a float between steps (a skip) covers more ground per step and calms the cadence.
 - After the first import, open the .glb in Godot's Import dock and turn off each animation's Optimizer (it is lossy), as `character_template` does.
 
+## Shared animation set (every villager)
+- Every clip the rig script makes goes into both templates, so the villagers' set is the Imp's and any villager (whatever head it wears) can: idle, creep, walk, run and the grumpy `stomp_walk`; clamber up stairs; turn-step, skid, stop and settle; pivot and hairpin; trip into the butt slide and pop back up (`sit_slide`, `get_up`); ragdoll and get up from its back or front (`get_up_prone`); sit; the fidgets, waves and shake-off; the `tantrum` itself. The systems driving them are generic too (motor, visual, Ragdoll), so a villager moving, tumbling or put in a grump (`Ragdoll.get_grumpy`) plays them by itself.
+- Faces: a new head needs `blink` and `scowl` keys (see Rig) to blink, glare through a tantrum and scowl in a grump.
+- The Imp's alone, as part of him rather than clips: his void head (smoke hair, purple flares and poofs, smoke off a scratch, sneeze or shake, the tantrum's face bubbles and plume) and the purple outline round his void limbs. A villager's tantrum is the stomping and fists with no smoke. What sets one off (three tumbles in a short while) is the player's for now.
+- [test_template_bodies](../../tests/test_template_bodies.gd) checks the villager has every clip and face key the Imp has.
+
 ## Export and use
 - File → Export → glTF 2.0, format glTF Binary (.glb), +Y Up on, Apply Modifiers on, animations on. Save as `assets/models/<name>/<name>.glb`.
 - Drag the .glb onto a character's **Visual Scene** in the Inspector. No other setup is needed.

@@ -109,6 +109,10 @@ signal motion(event: StringName)
 ## Set by the controller each frame: desired world-space direction (length 0..1).
 var move_direction := Vector3.ZERO
 var sprinting := false
+## When above 0, the pace (m/s) he moves at whatever is asked (a gentle push
+## or a sprint alike):
+## stomping about in a grump after a tantrum (Ragdoll sets it).
+var pace_override := 0.0
 ## While frozen the body ignores steering (cutscenes, dialogue, dying...).
 var frozen := false
 ## Which way the character faces, in radians around Y (0 = facing -Z).
@@ -253,7 +257,7 @@ func _physics_process(delta: float) -> void:
 		drowned.emit()
 
 	var direction := Vector3.ZERO if frozen else Vector3(move_direction.x, 0, move_direction.z).limit_length(1.0)
-	var speed := sprint_speed if sprinting else walk_speed
+	var speed := pace_override if pace_override > 0.0 else sprint_speed if sprinting else walk_speed
 	speed *= lerpf(1.0, deep_water_speed, clampf(water_depth / deadly, 0.0, 1.0))
 	var steering := direction.length() > 0.1
 	# Climbing is a little slower and going downhill a little faster.
@@ -267,7 +271,8 @@ func _physics_process(delta: float) -> void:
 	var on_stairs := _grid != null and _grid.get_kind(_grid.world_to_cell(global_position)) == WorldGrid.Kind.STAIRS
 	if on_stairs and incline > 0.2:
 		speed *= stairs_climb_speed
-	var target := direction * speed
+	# Stomping in a grump there's one pace, however gently he's steered.
+	var target := (direction.normalized() if pace_override > 0.0 and steering else direction) * speed
 	var ground := Vector2(velocity.x, velocity.z)
 	_update_spin(direction, steering, delta)
 	if _update_shake(direction, steering, delta):
@@ -280,7 +285,7 @@ func _physics_process(delta: float) -> void:
 	# Moments the visual can react to: setting off, letting go, skidding into
 	# a turnaround, pivoting round on one peg and scrambling off.
 	if steering and not _was_steering:
-		_motion_event(&"start_sprint" if sprinting else &"start")
+		_motion_event(&"start_sprint" if sprinting and pace_override <= 0.0 else &"start")
 	elif _was_steering and not steering:
 		if ledge_direction == Vector3.ZERO and not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
 			_motion_event(&"teeter")
@@ -383,7 +388,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = out.x
 		velocity.z = out.z
 		_motion_event(&"scramble")
-	if sprinting and steering and now.length() > sprint_speed * 0.9:
+	if sprinting and pace_override <= 0.0 and steering and now.length() > sprint_speed * 0.9:
 		_full_sprint_time += delta
 	else:
 		_full_sprint_time = 0.0

@@ -26,6 +26,15 @@ const IDLES := [
 	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Wave", &"wave"],
 	["Wave big", &"wave_big"], ["Wave both", &"wave_both"],
 ]
+## Clips from the shared animation set (assets/models/README.md) for villagers
+## to show off on demand; the rest play by themselves as they move or tumble.
+## A villager's tantrum has no smoke: the void head is the Imp's alone.
+const VILLAGER_ANIMS := [
+	["Scratch", &"fidget_scratch"], ["Sneeze", &"fidget_sneeze"], ["Nails", &"fidget_hand"],
+	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Shake off", &"shake_off"],
+	["Wave", &"wave"], ["Wave big", &"wave_big"], ["Wave both", &"wave_both"],
+	["Tantrum", &"tantrum"],
+]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]
 ## Idle rhythm with "quick idles" on, in seconds (first wait and gap).
 const QUICK_IDLE := 3.0
@@ -184,6 +193,33 @@ func ragdoll_player(push: Vector3) -> void:
 	p.ragdoll.go_limp(push)
 
 
+## Every villager plays `clip` once where it stands, then carries on.
+func play_villagers(clip: StringName) -> void:
+	set_open(false)
+	for b in _brains():
+		(b as VillagerBrain).perform(clip)
+
+
+## Every villager in a grump for the usual while (as the Imp is after a
+## tantrum): scowling, and stomping wherever it walks; a Testing villager sets
+## off on a stroll straight away to show it.
+func grumpy_villagers() -> void:
+	set_open(false)
+	for b in _brains():
+		var motor := b.get_parent() as CharacterMotor
+		if motor.ragdoll:
+			motor.ragdoll.get_grumpy()
+		(b as VillagerBrain).stroll_now()
+
+
+## Villagers hold a scowl (on any head with a "scowl" key).
+func set_villager_scowl(on: bool) -> void:
+	for b in _brains():
+		var v := (b.get_parent() as CharacterMotor).visual
+		if v:
+			v.set(&"scowl_hold", on)
+
+
 func ragdoll_villagers() -> void:
 	set_open(false)
 	for b in _brains():
@@ -223,7 +259,8 @@ func _info_text() -> String:
 	if p and p.ragdoll:
 		var r := p.ragdoll
 		var state := "limp" if r.limp else "getting up" if r.rising else "standing"
-		lines.append("imp %s  ·  tumbles %d of %d for a tantrum" % [state, r.tumbles_counted(), r.tantrum_after])
+		lines.append("imp %s  ·  tumbles %d of %d for a tantrum%s" % [state, r.tumbles_counted(), r.tantrum_after,
+				"  ·  grumpy %.0f s" % r.grumpy_left if r.grumpy_left > 0.0 else ""])
 	var f := _fidgets()
 	if f:
 		lines.append("idle %.0f s: %s" % [f.idle_time, f.describe()])
@@ -332,6 +369,12 @@ func _build() -> void:
 		grid.add_child(b)
 		_mode_buttons.append(b)
 	_sync_mode_buttons()
+
+	grid = _section(box, "Villager animations (closes the menu)", 3)
+	for c in VILLAGER_ANIMS:
+		_button(grid, c[0], play_villagers.bind(c[1]))
+	_button(grid, "Grumpy: stomp 10 s", grumpy_villagers)
+	_toggle(grid, "Scowl", false, set_villager_scowl)
 
 	grid = _section(box, "Ragdoll (closes the menu; steer to get the Imp up)", 2)
 	_button(grid, "Imp goes limp", ragdoll_player.bind(Vector3.ZERO))

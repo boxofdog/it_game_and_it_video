@@ -242,6 +242,38 @@ func _initialize() -> void:
 	var pre := player.get_node("Controller")
 	pre.process_mode = Node.PROCESS_MODE_DISABLED
 
+	print("Grump")
+	check(player.ragdoll.grumpy_left > 8.0, "after the tantrum he's in a grump (%.1f s left)" % player.ragdoll.grumpy_left)
+	# Asked to sprint round in a gentle circle (so he meets nothing).
+	player.sprinting = true
+	var t := 0.0
+	var stomp_pace: float = player.visual.natural_speed.get(&"stomp_walk", 0.0)
+	var paces: Array[float] = []
+	var clips_seen := {}
+	var low_scowl := 1.0
+	while player.ragdoll.grumpy_left > 0.0 and t < 12.0:
+		player.move_direction = Vector3(sin(t), 0, cos(t))
+		await physics_frame
+		t += 1.0 / 60.0
+		if t > 1.5 and player.ragdoll.grumpy_left > 1.0:
+			paces.append(Vector2(player.velocity.x, player.velocity.z).length())
+			clips_seen[player.visual.current] = true
+			low_scowl = minf(low_scowl, blinker.scowl)
+	paces.sort()
+	var pace: float = paces[paces.size() / 2] if not paces.is_empty() else 0.0
+	check(clips_seen.keys() == [&"stomp_walk"], "he stomps the whole time, whatever he's asked (%s)" % [clips_seen.keys()])
+	check(stomp_pace > 0.3 and absf(pace - stomp_pace) < 0.15, "at the stomp's own pace, sprint ignored (%.2f m/s; the clip's feet %.2f)" % [pace, stomp_pace])
+	check(low_scowl > 0.9, "scowling all the while (lowest %.2f)" % low_scowl)
+	check(t > 9.0 and t < 11.0, "for about 10 s (%.1f s)" % t)
+	for i in 90:
+		player.move_direction = Vector3(sin(t), 0, cos(t))
+		await physics_frame
+		t += 1.0 / 60.0
+	check(player.visual.current == &"run" and blinker.scowl == 0.0 and player.pace_override == 0.0, "then he's himself again, sprinting (%s)" % player.visual.current)
+	player.sprinting = false
+	player.move_direction = Vector3.ZERO
+	await frames(60)
+
 	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
 	await frames(2)
 	check(villager.ragdoll.go_limp(Vector3(0, 0, 2.0)), "the villager goes limp")

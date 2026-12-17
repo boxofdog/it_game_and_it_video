@@ -825,6 +825,28 @@ gait("walk", 15, duty=0.2, reach=0.65, hop=0.03, lift=0.05, kick=0.7, upper_fn=w
 gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=run_upper,
      twist=10, hike=5, sway=0.008, tilt=7, catch=0.7)
 
+# Stomp walk: for a while after a tantrum he stomps about in a grump, each
+# step the tantrum's stomp (owner's brief): knee hauled up slowly, then slammed
+# down, the whole of him jolting with it (a squash, his head nodding down);
+# chin up glaring, fists clenched at his sides and pumping stiffly; a heavy,
+# hip-swinging waddle at 2.5 steps a second (proposal).
+def stomp_upper(p, w):
+    s = math.sin(p * math.tau)
+    hit = math.exp(-((p % 0.5) * 2) / 0.1)  # each foot slamming down (left at 0, right at 0.5)
+    rots = {
+        "chest": [(X, 6 + 10 * hit), (Y, 4 * s), (Z, 5 * cyc(p))],
+        "head": [(X, -10 + 11 * hit), (Y, 3 * s), (Z, -5 * cyc(p))],
+    }
+    for side, sx, ph in (("L", 1, 0.0), ("R", -1, 0.5)):
+        a = cyc(p - ph)
+        rots[f"upper_arm.{side}"] = [(X, -18 + 26 * a), (Y, -sx * (6 + 8 * hit))]
+        rots[f"forearm.{side}"] = [(X, -95 + 10 * hit)]
+        rots[f"hand.{side}"] = [(X, -40)]
+    return rots, {"chest": 1 - 0.12 * hit + 0.04 * (1 - hit) * w, "belly": 1 - 0.25 * hit, "bum": 1 - 0.2 * hit}
+
+gait("stomp_walk", 24, duty=0.3, reach=0.6, hop=0.045, lift=0.16, kick=1.8, upper_fn=stomp_upper,
+     twist=6, hike=14, sway=0.024, tilt=5, toe=22, catch=0.05)
+
 # Creep: the gentlest stick tilt. Short, careful little steps, arms tucked up
 # in front and hardly swinging, leaning in and peering ahead (proposal).
 def creep_upper(p, w):
