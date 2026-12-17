@@ -3,7 +3,7 @@ extends SceneTree
 ## The player mesh omits covered faces. Every remaining body point must match
 ## the plain villager, including its skin weights so both deform together. And
 ## the villager shares the whole animation set: every clip and face key
-## (blink, scowl) the Imp has (assets/models/README.md).
+## (blink, scowl, cheery, annoyed) the Imp has (assets/models/README.md).
 
 func _initialize() -> void:
 	var player := _body(load("res://assets/models/character_template/character_template.glb"))
@@ -19,9 +19,11 @@ func _initialize() -> void:
 	var missing := imp_clips.filter(func(c): return not villager_clips.has(c))
 	print("Shared clips: ", imp_clips.size(), " the Imp's, villager missing ", missing)
 	var keys := _face_keys(load("res://assets/models/villager_template/villager_template.glb"))
-	print("Villager face keys: ", keys)
-	var ok := mismatches == 0 and not player.is_empty() and missing.is_empty() and imp_clips.has("stomp_walk") \
-			and keys.has("blink") and keys.has("scowl")
+	var imp_keys := _face_keys(load("res://assets/models/character_template/character_template.glb"))
+	print("Villager face keys: ", keys, "; the Imp's: ", imp_keys)
+	var ok := mismatches == 0 and not player.is_empty() and missing.is_empty() and imp_clips.has("stomp_walk")
+	for k in ["blink", "scowl", "cheery", "annoyed"]:
+		ok = ok and keys.has(k) and imp_keys.has(k)
 	quit(0 if ok else 1)
 
 

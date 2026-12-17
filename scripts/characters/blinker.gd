@@ -7,10 +7,14 @@ extends Node
 ## Every few seconds a blink, now and then a double one; blink() blinks now
 ## (the visual does on sudden head whips) and close_eyes() screws them shut
 ## for a while (a sneeze). `scowl` drives a "scowl" blend shape too, where a
-## mesh has one (angry eyes: the lids slant down toward the nose).
+## mesh has one (angry eyes: the lids slant down toward the nose), and
+## `cheery` a "cheery" one (smiling eyes: folded up into happy crescents) and
+## `annoyed` an "annoyed" one (a flat lid: brow furrowed).
 
 const SHAPE := &"blink"
 const SCOWL_SHAPE := &"scowl"
+const CHEERY_SHAPE := &"cheery"
+const ANNOYED_SHAPE := &"annoyed"
 
 ## Seconds between blinks (picked at random in this range), and the chance a
 ## blink comes as a quick double.
@@ -25,12 +29,16 @@ const SCOWL_SHAPE := &"scowl"
 var squint := 0.0
 ## How angry the eyes look (0 .. 1), on meshes with a "scowl" shape.
 var scowl := 0.0
+## How happy the eyes look (0 .. 1), on meshes with a "cheery" shape.
+var cheery := 0.0
+## How annoyed the eyes look (0 .. 1), on meshes with an "annoyed" shape.
+var annoyed := 0.0
 ## How shut the eyes are now (0 open .. 1 shut).
 var amount := 0.0
 ## Blinks so far (for tests).
 var count := 0
 
-var _meshes: Array = []  # [MeshInstance3D, blink shape index, scowl shape index or -1]
+var _meshes: Array = []  # [MeshInstance3D, blink shape index, scowl, cheery and annoyed shape indices or -1]
 var _wait := 0.0
 var _t := -1.0  # time into the current blink, or < 0 between blinks
 var _hold := 0.0  # extra time to stay shut (close_eyes)
@@ -55,7 +63,7 @@ func refresh() -> void:
 			continue
 		var idx := mesh.find_blend_shape_by_name(SHAPE)
 		if idx >= 0:
-			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE)])
+			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE), mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE)])
 
 
 ## True if the character has anything to blink.
@@ -116,3 +124,7 @@ func _apply() -> void:
 			mesh.set_blend_shape_value(entry[1], amount)
 			if entry[2] >= 0:
 				mesh.set_blend_shape_value(entry[2], scowl)
+			if entry[3] >= 0:
+				mesh.set_blend_shape_value(entry[3], cheery)
+			if entry[4] >= 0:
+				mesh.set_blend_shape_value(entry[4], annoyed)

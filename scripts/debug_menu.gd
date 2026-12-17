@@ -230,6 +230,36 @@ func set_villager_scowl(on: bool) -> void:
 			v.set(&"scowl_hold", on)
 
 
+## Villagers' eyes smile (on any head with a "cheery" key).
+func set_villager_cheery(on: bool) -> void:
+	for b in _brains():
+		var v := (b.get_parent() as CharacterMotor).visual
+		if v:
+			v.set(&"cheery_hold", on)
+
+
+## The Imp's eyes smile.
+func set_imp_cheery(on: bool) -> void:
+	var p := _player()
+	if p and p.visual:
+		p.visual.set(&"cheery_hold", on)
+
+
+## Villagers' brows furrow (on any head with an "annoyed" key).
+func set_villager_annoyed(on: bool) -> void:
+	for b in _brains():
+		var v := (b.get_parent() as CharacterMotor).visual
+		if v:
+			v.set(&"annoyed_hold", on)
+
+
+## The Imp's brow furrows.
+func set_imp_annoyed(on: bool) -> void:
+	var p := _player()
+	if p and p.visual:
+		p.visual.set(&"annoyed_hold", on)
+
+
 func ragdoll_villagers() -> void:
 	set_open(false)
 	for b in _brains():
@@ -382,6 +412,8 @@ func _build() -> void:
 		_button(grid, c[0], play_idle.bind(c[1]))
 	_button(grid, "Skip to next", skip_idle)
 	_toggle(grid, "Quick idles", false, set_quick_idles)
+	_toggle(grid, "Cheery eyes", false, set_imp_cheery)
+	_toggle(grid, "Annoyed eyes", false, set_imp_annoyed)
 
 	grid = _section(box, "Villagers (Motionless again: back to its spot)", 3)
 	var chosen_mode := StyleBoxFlat.new()
@@ -404,6 +436,8 @@ func _build() -> void:
 		_button(grid, c[0], play_villagers.bind(c[1]))
 	_button(grid, "Grumpy: stomp 10 s", grumpy_villagers)
 	_toggle(grid, "Scowl", false, set_villager_scowl)
+	_toggle(grid, "Cheery eyes", false, set_villager_cheery)
+	_toggle(grid, "Annoyed eyes", false, set_villager_annoyed)
 
 	grid = _section(box, "Ragdoll (closes the menu; steer to get the Imp up)", 2)
 	_button(grid, "Imp goes limp", ragdoll_player.bind(Vector3.ZERO))

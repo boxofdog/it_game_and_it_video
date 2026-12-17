@@ -95,6 +95,21 @@ func _initialize() -> void:
 	menu.set_villager_scowl(false)
 	for i in 3: await physics_frame
 	check(scowl_mesh != null and scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) == 0.0, "and lets it go")
+	var cheery_idx := scowl_mesh.find_blend_shape_by_name(&"cheery") if scowl_mesh else -1
+	check(cheery_idx >= 0, "the villager's head has cheery eyes")
+	menu.set_villager_cheery(true)
+	for i in 30: await physics_frame
+	check(cheery_idx >= 0 and scowl_mesh.get_blend_shape_value(cheery_idx) > 0.99, "the Cheery eyes toggle smiles them in")
+	menu.set_villager_cheery(false)
+	for i in 30: await physics_frame
+	check(cheery_idx >= 0 and scowl_mesh.get_blend_shape_value(cheery_idx) == 0.0, "and back out")
+	var annoyed_idx := scowl_mesh.find_blend_shape_by_name(&"annoyed") if scowl_mesh else -1
+	menu.set_villager_annoyed(true)
+	for i in 30: await physics_frame
+	check(annoyed_idx >= 0 and scowl_mesh.get_blend_shape_value(annoyed_idx) > 0.99, "the Annoyed eyes toggle furrows its brow")
+	menu.set_villager_annoyed(false)
+	for i in 30: await physics_frame
+	check(annoyed_idx >= 0 and scowl_mesh.get_blend_shape_value(annoyed_idx) == 0.0, "and back out")
 	brain.set_mode(VillagerBrain.Mode.TESTING)
 	menu.grumpy_villagers()
 	var stomped := false

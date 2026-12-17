@@ -533,6 +533,47 @@ for isl in islands:
         moved = v + up * (u2 - u)
         scowl.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
 scowl.value = 0.0
+# A shape key "cheery" (smiling eyes, a "smize"; owner request): each pill
+# folds up into its top, the bottom edge pushed up into an arch, highest in
+# the middle, so the eye reads as a happy crescent (^ ^). The top keeps its
+# round shape, and the eye widens a little so the arch has pixels to show at
+# the game's low resolution. The game drives it (Blinker.cheery).
+CHEERY_MID = 0.75    # the bottom edge's height mid-pill (fraction of the half-height above the middle)
+CHEERY_EDGE = -0.6  # and at the pill's left and right ends
+CHEERY_WIDEN = 1.4   # how much wider the eye gets
+cheery = body.shape_key_add(name="cheery", from_mix=False)
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    n = (c - ball).normalized()
+    up = (Vector((0, 0, 1)) - n * n.z).normalized()
+    side = n.cross(up)
+    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
+    wide = max(abs((me.vertices[i].co - c).dot(side)) for i in isl)
+    for i in isl:
+        v = me.vertices[i].co
+        u = (v - c).dot(up)
+        s_ = (v - c).dot(side) / wide  # -1 .. 1 across the pill
+        floor_ = half * (CHEERY_EDGE + (CHEERY_MID - CHEERY_EDGE) * (1 - s_ * s_))
+        u2 = floor_ + (u + half) * (half - floor_) / (2 * half)
+        moved = v + up * (u2 - u) + side * (v - c).dot(side) * (CHEERY_WIDEN - 1)
+        cheery.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
+cheery.value = 0.0
+# A shape key "annoyed" (owner request): the top of each pill is pressed flat,
+# a level lid across it as if the brow were furrowed (the scowl slants instead);
+# below the lid the eye keeps its shape. The game drives it (Blinker.annoyed).
+ANNOYED_LID = 0.15  # the lid's height (fraction of the half-height above the middle)
+annoyed = body.shape_key_add(name="annoyed", from_mix=False)
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    n = (c - ball).normalized()
+    up = (Vector((0, 0, 1)) - n * n.z).normalized()
+    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
+    for i in isl:
+        v = me.vertices[i].co
+        u = (v - c).dot(up)
+        moved = v + up * (min(u, ANNOYED_LID * half) - u)
+        annoyed.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
+annoyed.value = 0.0
 
 # --- priest's collar (owner request) -------------------------------------------------
 # He has no neck, so the collar is a small stiff ring tucked up under the head

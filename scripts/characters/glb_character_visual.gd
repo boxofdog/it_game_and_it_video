@@ -164,6 +164,10 @@ var natural_speed: Dictionary = {}
 var grumpy := 0.0
 ## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
 var scowl_hold := false
+## Smiling eyes (the "cheery" key), easing in and out; a scowl wins over it.
+var cheery_hold := false
+## A furrowed brow (the "annoyed" key), easing in and out; a scowl wins over it.
+var annoyed_hold := false
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
@@ -385,6 +389,10 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			# Still glaring for a while after, easing off at the very end.
 			blinker.scowl = maxf(blinker.scowl, smoothstep(0.0, 0.8, grumpy))
 			blinker.squint = 0.12 * blinker.scowl
+		var smile := 1.0 if cheery_hold and blinker.scowl == 0.0 else 0.0
+		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
+		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
+		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
 	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
