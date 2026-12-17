@@ -131,7 +131,19 @@ func _initialize() -> void:
 	Input.action_press(&"place_confirm")
 	await process_frame
 	Input.action_release(&"place_confirm")
-	await process_frame
+	# Hands through the release: the rebound flings them up past where he
+	# held them, then they drop, swing back behind their hang and settle.
+	var held_up: float = pose[hands[0]].y - pose[arms[0]].y
+	var fwd := Basis(Vector3.UP, player.facing_yaw) * Vector3.FORWARD
+	var trace := []
+	var squat := INF
+	for i in 90:
+		await process_frame
+		var hl: Vector3 = bone_at.call(hands[0]) - bone_at.call(arms[0])
+		trace.append([hl.y, hl.dot(fwd), follow.rebound])
+		var placed_now := placer.placed_ids()
+		if not placed_now.is_empty():
+			squat = minf(squat, (grid.objects.body(placed_now[0]).get_node("Body") as Node3D).scale.y)
 	var ids := placer.placed_ids()
 	check(not placer.is_placing() and ids.size() == 1, "the confirm action places it")
 	var id: String = ids[0]
@@ -147,16 +159,26 @@ func _initialize() -> void:
 	var mat := mesh.get_surface_override_material(0) as ShaderMaterial
 	check(mat != null and mat.shader.resource_path.ends_with("world_curved.gdshader"), "solid: the world's own toon material")
 	var body := cube.get_node("Body") as Node3D
-	var squat := body.scale.y
-	for i in 8:
-		await process_frame
-		squat = minf(squat, body.scale.y)
 	check(squat < 0.85, "it thunks down with a squash (%.2f)" % squat)
-	for i in 40: await physics_frame
 	check(absf(body.scale.y - 1.0) < 0.01, "and springs back")
 	check(v.channel < 0.01 and follow.reach < 0.01, "he lowers his arms")
 	var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 3.0, spot))
 	check(not hit.is_empty() and hit.collider == cube and absf(hit.position.y - spot.y - 0.8) < 0.01, "it's solid, 0.8 m tall")
+
+	var top_up := -INF
+	var swung := INF
+	var peak_rebound := 0.0
+	for t in trace:
+		peak_rebound = maxf(peak_rebound, t[2])
+	for i in 20:
+		top_up = maxf(top_up, trace[i][0])
+	for i in range(10, 60):
+		swung = minf(swung, trace[i][1])
+	var rest_fwd: float = trace[89][1]
+	check(peak_rebound > deg_to_rad(15.0), "letting go, his arms rebound (%.0f°)" % rad_to_deg(peak_rebound))
+	check(top_up > held_up + 0.03, "flinging his hands up past where he held them (%.2f m)" % (top_up - held_up))
+	check(swung < rest_fwd - 0.015, "then swinging back behind their hang (%.2f m)" % (rest_fwd - swung))
+	check(absf(trace[89][2]) < deg_to_rad(3.0) and absf(bone_at.call(hands[0]).y - (pose[arms[0]].y + trace[89][0])) < 0.01, "and settling")
 
 	print("Beside it")
 	placer.begin("test_cube")
@@ -171,12 +193,18 @@ func _initialize() -> void:
 	placer.aim_at_world(grid.cell_to_world(Vector2i(28, 22)))
 
 	print("Letting go")
+	for i in 90: await process_frame  # the last placement's rebound dies down
 	Input.action_press(&"place_cancel")
 	await process_frame
 	Input.action_release(&"place_cancel")
 	await process_frame
 	check(not placer.is_placing() and placer.placed_ids().size() == 2, "cancel leaves nothing behind")
 	check(not player.frozen and not placer.cursor_hidden, "and frees him")
+	var calm := 0.0
+	for i in 30:
+		await process_frame
+		calm = maxf(calm, absf(follow.rebound))
+	check(calm < 1e-3, "his arms just ease down, no rebound: nothing was placed")
 
 	print("Busy")
 	player.ragdoll.go_limp()

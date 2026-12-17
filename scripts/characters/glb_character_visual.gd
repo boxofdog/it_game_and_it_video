@@ -165,6 +165,13 @@ var _spin_phase := 0.0
 @export var channel_crouch := 0.03
 @export var channel_squint := 0.45
 @export var channel_shake := 0.009
+## Letting go once it's placed: the reach lets go over `release_time` seconds
+## and his arms kick up at `release_kick` degrees a second, then fall back past
+## their hang and wobble to rest (FollowThrough.recoil); he rocks back
+## `release_lean` (degrees a second) with the effort spent (proposal).
+@export var release_time := 0.3
+@export var release_kick := 520.0
+@export var release_lean := 70.0
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -221,6 +228,7 @@ var _jostles := 0.0
 ## How far into channelling his powers he is (0..1, eased; VoidHead reads it).
 var channel := 0.0
 var _channel_point := Vector3.ZERO
+var _releasing := false
 var _shake_time := 0.0
 
 
@@ -374,7 +382,11 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	var channelling: bool = channel_target != null
 	if channelling:
 		_channel_point = channel_target
-	channel = move_toward(channel, 1.0 if channelling else 0.0, delta / (channel_in if channelling else channel_out))
+		_releasing = false
+	var fade := channel_in if channelling else release_time if _releasing else channel_out
+	channel = move_toward(channel, 1.0 if channelling else 0.0, delta / fade)
+	if channel <= 0.0:
+		_releasing = false
 	if _balance:
 		var holding := ledge_direction != Vector3.ZERO
 		if holding:
@@ -744,9 +756,13 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			if not _play_transition(&"shake_off", 0.1) and transition != &"":
 				_end_transition()
 		&"release":
-			# Letting go of what he held: a little spring back up, an exhale.
+			# Letting go of what he held, the effort spent: his arms rebound
+			# up and flop back down, and he springs up and rocks back, exhaling.
+			_releasing = true
+			if _follow:
+				_follow.recoil(deg_to_rad(release_kick) * amount)
 			_stretch_vel += 0.45
-			_lean_vel -= 40.0
+			_lean_vel -= release_lean * amount
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time

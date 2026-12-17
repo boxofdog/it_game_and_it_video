@@ -73,6 +73,16 @@ var reach_straight := 0.8
 var tremble := 0.0
 var tremble_hz := 11.0
 var _tremble_time := 0.0
+## The rebound after letting go of something he held with his powers: a
+## spring (`rebound_hz`, `rebound_damping`) set going by `recoil()`. While the
+## reach is still letting go it raises the held arms (they fly up), and as the
+## reach fades the free arms swing by it about his shoulders (+ forward/up),
+## so they fling up, drop, swing back past their hang and wobble to rest, the
+## noodle forearms whipping after them.
+var rebound := 0.0
+var rebound_hz := 2.0
+var rebound_damping := 0.3
+var _rebound_vel := 0.0
 ## Curling forward (radians) down the spine, more at the top, the way a back
 ## hunches: shares for the lower back, midsection and chest. On a rig with only
 ## a chest it all goes there.
@@ -222,6 +232,8 @@ func reset() -> void:
 			noodle_offsets[side][j] = Vector3.ZERO
 			_noodle_vels[side][j] = Vector3.ZERO
 	_noodle_primed = false
+	rebound = 0.0
+	_rebound_vel = 0.0
 	look_now = Vector3.ZERO
 	_look_vel = Vector3.ZERO
 	eyes_now = Vector2.ZERO
@@ -294,8 +306,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		arm_offsets[k] = r[0]
 		_arm_vels[k] = r[1]
 		_apply(skeleton, _arms[k], arm_offsets[k], world)
+	_update_rebound(skeleton, world, delta)
 	if reach > 1e-3:
 		_apply_reach(skeleton, world, delta)
+	_swing_rebound(skeleton, world)
 	_update_noodles(skeleton, world, delta)
 	# Soft parts: the hips' own acceleration (bounces included) throws them.
 	var hips_vel := (hips_pos - _prev_hips) / delta
@@ -343,6 +357,32 @@ func _update_noodles(skeleton: Skeleton3D, world: Quaternion, delta: float) -> v
 	_noodle_primed = true
 
 
+## Kick the arms up (`speed` radians a second): the release's rebound.
+func recoil(speed: float) -> void:
+	_rebound_vel += speed
+
+
+func _update_rebound(_skeleton: Skeleton3D, _world: Quaternion, delta: float) -> void:
+	if absf(rebound) < 1e-4 and absf(_rebound_vel) < 1e-3:
+		rebound = 0.0
+		_rebound_vel = 0.0
+		return
+	var w := TAU * rebound_hz
+	_rebound_vel += (-w * w * rebound - 2.0 * rebound_damping * w * _rebound_vel) * delta
+	rebound += _rebound_vel * delta
+
+
+## The free arms' share of the rebound (what the reach no longer holds).
+func _swing_rebound(skeleton: Skeleton3D, world: Quaternion) -> void:
+	if rebound == 0.0 or reach >= 1.0:
+		return
+	# About his own left (the skeleton's X): turning against it lifts an arm
+	# held forward up, a hanging one forward.
+	var lift := world * Vector3.RIGHT * -rebound * (1.0 - reach)
+	for arm in _arms:
+		_apply(skeleton, arm, lift, world)
+
+
 ## Arms out toward `reach_target`, straining (see `reach`).
 func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
 	_tremble_time += delta
@@ -355,7 +395,7 @@ func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void
 		var side := signf((shoulder - chest_at).dot(across))
 		var aim := (reach_target + across * side * reach_spread - shoulder).normalized()
 		var level := Vector3(aim.x, 0.0, aim.z).normalized()
-		var rise := minf(asin(clampf(aim.y, -1.0, 1.0)) + reach_raise, deg_to_rad(70.0))
+		var rise := minf(asin(clampf(aim.y, -1.0, 1.0)) + reach_raise + maxf(rebound, 0.0), deg_to_rad(80.0))
 		aim = level * cos(rise) + Vector3.UP * sin(rise)
 		_align(skeleton, arm, aim, reach, world)
 		if tremble > 0.0:
