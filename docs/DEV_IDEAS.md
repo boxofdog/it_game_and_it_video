@@ -1,6 +1,6 @@
 # Development ideas
 
-Unscheduled owner ideas and unresolved design questions. Not a commitment or a second checklist. Once approved for implementation, move the relevant scope into [MILESTONES](MILESTONES.md); settled design belongs in [DESIGN](DESIGN.md).
+Unscheduled owner ideas and unresolved design questions. Not a commitment or a second checklist. [Milestones](MILESTONES.md) link to candidate examples here. Track implementation in [Features](FEATURES.md) and settled decisions in [Design](DESIGN.md).
 
 ## Characters and village life
 - Short and tall reusable body variants (e.g. cubs versus bears); species-specific heads.
@@ -44,12 +44,6 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 ## Patron interference
 - Patrons actively obstruct benevolent play: demand that a follower be zombified; if the player refuses, the patron may drag a villager into its lair at night in a cutscene and forcibly zombify them.
 - Preferentially target the villager the player talks to most. Restoring the victim to normal costs payment or additional debt; exact conditions and costs TBD.
-
-## Movement transitions (proposed list; hard stops, turnarounds, start-offs, banking, slopes, stairs and idle fidgets are built, see [DESIGN](DESIGN.md))
-Suggestions:
-- **Wading:** high knees and arms up as the water deepens; flailing near drowning.
-- **Bump:** soft bonk and wobble when running into a wall or the forest edge.
-- **Cliff edge teeter:** windmilling arms when stopped at a drop.
 
 ## Open design questions
 

@@ -56,7 +56,7 @@ You choose a starting patron. Each one has its own demands, home, personality an
 
 Build a small cozy village first; cult mechanics extend its ordinary social, clothing, gifting and gathering systems. Uniform painting and rituals are planned; exact rules remain open.
 
-[Milestones](MILESTONES.md) contains the full proposed implementation roadmap. See [workflow](WORKFLOW.md) for decision ownership.
+Prove the complete game with representative content before scaling up writing and art. [Milestones](MILESTONES.md) describe playable checkpoints and [Features](FEATURES.md) tracks implementation dependencies. See [workflow](WORKFLOW.md) for decision ownership.
 
 ## Open questions
 

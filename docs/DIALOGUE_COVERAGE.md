@@ -58,4 +58,4 @@ Acceptance tests:
 
 Later integration: in-game state override, live eligibility trace and seeded dialogue/playtest logs (entry ID, state, candidate pool, chosen branch, repetition). Keep observed play coverage separate from theoretical coverage. Manual playtesting remains necessary for naturalness, variety and emotional impact.
 
-On implementation, link the actual command, schema, evaluator and tests from [TECHNICAL](TECHNICAL.md); keep status only in [MILESTONES](MILESTONES.md).
+See [technical references](TECHNICAL.md) for the command, schema, evaluator and tests, and [feature status](FEATURES.md#interaction-and-persistent-state) for TEXT-06.

@@ -2,7 +2,7 @@
 
 The implementation is authoritative. Follow the links for settings and details.
 
-Planned developer tool: [dialogue coverage specification](DIALOGUE_COVERAGE.md).
+See the [dialogue coverage specification](DIALOGUE_COVERAGE.md).
 
 | System | Source |
 | --- | --- |

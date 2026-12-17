@@ -2,7 +2,7 @@
 
 A 3D Godot game. See [design](docs/DESIGN.md) for the pitch.
 
-**Docs:** [Design](docs/DESIGN.md) · [Roadmap](docs/MILESTONES.md) · [Dev ideas](docs/DEV_IDEAS.md) · [Technical](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
+**Docs:** [Design](docs/DESIGN.md) · [Roadmap](docs/MILESTONES.md) · [Features](docs/FEATURES.md) · [Dev ideas](docs/DEV_IDEAS.md) · [Technical](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
 
 **Next:** [Technical character foundation](docs/MILESTONES.md#m01-technical-character-foundation).
 

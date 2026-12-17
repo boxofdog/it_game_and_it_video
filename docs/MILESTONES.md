@@ -1,112 +1,84 @@
 # Development milestones
 
-Claude builds and tests systems with placeholders; owner art runs in parallel. No final models, rigs or owner playtest availability block subsequent prototype work; leave unverified criteria open. Test and extend saves incrementally. Unresolved creative choices use reversible defaults marked as proposals per [workflow](WORKFLOW.md).
+Build a complete playable game with representative content before producing the full catalog. By the end of Phase IV, routine additions should need definitions, writing and assets, with their integration handled by existing systems.
 
-## M00 Prototype foundation
-- [x] `BASE-01` Godot project and greybox village
-- [x] `BASE-02` Camera-relative movement, sprint and controller bindings; no jumping
-- [x] `BASE-03` Rotatable orthographic camera and pixel-snapped follow
-- [x] `BASE-04` Low-resolution 3D rendering with separate full-resolution UI
-- [x] `BASE-05` Tiny-globe visual curvature with flat physics
-- [x] `BASE-06` Painted tile map, heights, ramps, cliffs, water and collision
-- [x] `BASE-07` Seeded lake, shoreline and conifer forest with village exclusions
-- [x] `BASE-08` Tree occlusion fade
-- [x] `BASE-09` Wading, drowning, fade and respawn
-- [x] `BASE-10` Runtime tile editing and terrain rebuild API
+Choose independent work from [feature dependencies](FEATURES.md). The IDs below group features for integration. Check each scenario only after it works end to end. Keep pending owner reviews open while other work continues. [Dev Ideas](DEV_IDEAS.md) links describe candidate extensions. Their specific examples and unresolved rules remain owner decisions.
+
+## Phase I — Technical foundations
+
+### M00 Prototype foundation
+[World foundations](FEATURES.md#world-and-character-foundations) · BASE-01 through BASE-10
 - [x] `BASE-11` Playtest foundation in Godot and record defects or acceptance
 
-## Phase I — Animal Crossing Lite (AI-first)
-
 ### M01 Technical character foundation
-Exit: movement and visual swapping work with disposable art; no final models required.
-- [x] `TECH-01` Separate movement/NPC logic and collision from replaceable visuals; prove model swapping without gameplay changes.
-- [x] `CHAR-02` Define provisional body-part/rig conventions, modular head and attachment points using placeholders; validate with final art later.
-- [x] `CHAR-04` Build repeatable GLB import, visual assembly and animation transitions using a disposable test rig.
-- [ ] `CHAR-05` Tune movement, turning, collision and camera with placeholders; owner reviews feel when available.
+TECH-01 · CHAR-02 · CHAR-04 · CHAR-05
+- [ ] Explore the village, switch visuals and traverse slopes, stairs, walls, water and ledges. Review movement and camera feel with the owner.
 
-### Independent developer tooling
-- [x] `TEXT-06` Implement the [dialogue coverage auditor](DIALOGUE_COVERAGE.md); can start now, independent of character art and runtime dialogue.
+## Phase II — Ordinary village gameplay
 
-### M02 Interaction foundation
-- [ ] `INT-01` Reusable interaction targeting, prompts and input lock during interactions.
-- [ ] `SLICE-01` Interact with a placeholder villager
-- [ ] `TEXT-01` Data-driven editable dialogue and item/patron text
-- [ ] `SLICE-02` Display dialogue and allow a player response
-- [ ] `TEXT-05` Content validation for missing IDs, conditions and references
+### M02 Meet someone
+[Interaction](FEATURES.md#interaction-and-persistent-state) · UI-01 · INT-01 · SLICE-01/02 · TEXT-01/02/05/06
+- [ ] Approach one of two placeholder elk, respond, leave and return. Only that elk recalls the choice. Cancel with either input scheme and regain control.
+- Try [praise](DEV_IDEAS.md#characters-and-village-life) and a [skippable gesture](DEV_IDEAS.md#character-expressiveness) with sample text. Author bulk dialogue after the conditions and presentation work.
 
-### M03 First villager
-- [ ] `SOC-01` Stable villager identities and configurable personality data (identities done; personality is an id only)
-- [ ] `SOC-03` Persistent relationships, opinions, loyalty and fear (persistence done; values undefined)
-- [x] `TEXT-02` Context conditions and variations keyed to relationships and events
-- [ ] `TECH-02` Versioned save/load foundation with stable IDs, migration strategy and a round-trip test for current state (villagers done; world state pending).
+### M03 Build a lasting relationship
+SOC-01 · SOC-03 · TECH-02 · HOME-01
+- [ ] Save, reload, move a resident out and invite them back. A remembered grievance, relationship and dialogue history survive. Upgrade a starter home while occupied.
+- Use two members of one species to test [individuality](DEV_IDEAS.md#villager-collectibility). Keep ordinary invitations independent of cult recruitment.
 
-### M04 Living village
-Exit: 3–5 placeholder villagers form a functioning ordinary village.
-- [ ] `VILL-01` Implement configurable world clock/calendar, simulated time controls and state inspection; final day length TBD.
-- [ ] `SOC-02` Daily schedules and navigation around village obstacles
-- [ ] `VILL-02` Item definitions, basic inventory, give/receive gifts and preference-based reactions.
-- [ ] `VILL-03` Equip/change clothing via placeholder character attachments; final meshes not required.
-- [ ] `ECON-01` Business owners, income and a basic economic model
-- [ ] `VILL-05` Reusable ordinary gatherings: scheduling, attendance and completion with placeholder NPCs.
-- [ ] `VILL-04` Playtest a small village of 3–5 placeholder NPCs with routines, relationships and ordinary interactions.
+### M04 Live in a village
+VILL-01/02/03/05 · SOC-02 · ITEM-01 · FURN-01 · ECON-01 · REQUEST-01/02
+- [ ] `VILL-04` Playtest 3–5 residents following routines, gathering, trading, reacting to gifts and maintaining relationships. Change clothes and furnish a home.
+- [ ] Have a neighbor [initiate a request](DEV_IDEAS.md#villager-depth-and-agency). Compare refusal with acceptance and later fulfillment across a reload. Try a deadline only after clock rules exist.
+- Show an item without gifting it. This supports the [fish reaction](DEV_IDEAS.md#characters-and-village-life) without requiring a fishing system. Test one incidental reaction with no progression reward.
 
-## Phase II — Cult and debt
+## Phase III — Systemic integration
 
-### M05 Core gameplay loop
-Exit: one complete recruit → pray → repay cycle.
-- [ ] `PATRON-01` Decide how days, quotas, deadlines and prayer resources work
-- [ ] `SLICE-04` Place the Abyssal One's pond and receive patron dialogue
-- [ ] `SLICE-03` Recruit a villager and persist membership for the session
-- [ ] `SLICE-05` A recruited villager produces prayers; player can collect or credit them
-- [ ] `SLICE-06` Track a prayer quota, submit payment and show the patron's response
-- [ ] `PATRON-02` Debt progression and missed-payment consequences
-- [ ] `PATRON-03` Define and implement the role of souls in repayment
-- [ ] `QUAL-01` Complete versioned save/load for world, villagers, relationships and debt, extending TECH-02.
-- [ ] `SLICE-07` Playtest the complete talk → recruit → pray → repay loop
+### M05 Recruit, pray and repay
+[Cult systems](FEATURES.md#cult-and-social-systems) · PATRON-01/02/03 · SLICE-03/04/05/06 · QUAL-01
+- [ ] `SLICE-07` Playtest a complete talk → recruit → pray → repay loop with the pond, quota and patron response. Verify the resulting save.
+- [ ] WISH-01 · After direct repayment works, test [shared prayer and an item wish](DEV_IDEAS.md#shared-and-answered-prayers). Ordinary gifting can earn separate credit exactly once. Leave presentation and reward values adjustable.
 
-### M06 Cult management
-- [ ] `SOC-04` Recruitment and indoctrination through distinct optional approaches
-- [ ] `SOC-05` Benevolent and abusive interactions with meaningful consequences
-- [ ] `PATRON-06` Follower roles, jobs and cult functions
-- [ ] `CULT-01` Implement rituals using the ordinary gathering/attendance system (VILL-05).
-- [ ] `CULT-02` Design/paint cult uniforms using the clothing customization system.
-- [ ] `SOC-08` Cult outfits influence followers and nonmembers differently
+### M06 Manage a cult
+SOC-04/05/08 · PATRON-06 · CULT-01/02
+- [ ] Recruit through different approaches, assign a job, hold a ritual using ordinary attendance and customize a uniform. Compare follower and nonmember responses.
 
-## Phase III — Systemic depth
+### M07 Navigate a society
+SOC-06/07 · ECON-02/03/04 · QUAL-02
+- [ ] Replay one [dispute](DEV_IDEAS.md#interpersonal-conflict-and-mediation) with mediation and inaction. Compare the participants and an informed friend. Test business contributions, coercion and a viable alternative.
+- Extend to incompatible wishes after WISH-01. Try a remembered letter reaction separately from deciding how to interpret free text.
 
-### M07 Society and economy
-- [ ] `SOC-06` Villager-to-villager relationships, gossip and reactions to events
-- [ ] `SOC-07` Emergent interaction rules and reproducible simulation tests
-- [ ] `ECON-02` Recruitment-based business contributions
-- [ ] `ECON-03` Racketeering and extortion with economic and social consequences
-- [ ] `ECON-04` Economic balance and viable alternatives to coercion
-- [ ] `QUAL-02` Repeatable tests for social rules, economy and progression
+### M08 Change the village
+WORLD-04/05
+- [ ] Test approved traversal, forest and death rules. Change the environment, reload and verify homes, routes and interactions still work.
+- Reuse REQUEST-01 for a [site complaint](DEV_IDEAS.md#villager-depth-and-agency) once placements have stable references. Use a marker until a crossing type is chosen.
+- Resolve [open questions](DEV_IDEAS.md#open-design-questions) as needed. Set clock and prayer rules before penalties, generation scope before scaling construction, and narrative decisions before final writing.
 
-### M08 World expansion
-- [ ] `WORLD-04` Decide forest access, traversal options and death consequences
-- [ ] `WORLD-05` Implement agreed building/terrain interactions beyond the pond
+## Phase IV — Content production readiness
 
-## Parallel — Owner art and AI integration
-Non-blocking throughout Phases I–III; complete before final release. Owner models/textures; Claude assists with rigging, animation reuse and integration.
-- [ ] `WORLD-01` Define final player appearance and Blender model/animation workflow.
-- [ ] `CHAR-01` Model and texture one reusable body and the player in Blender.
-- [ ] `CHAR-03` Create idle, walk and run animations; prove reuse with a second character.
-- [ ] `CHAR-06` Integrate owner-created models and animations; validate the rig, clothing fit and final movement feel.
-- [ ] `WORLD-02` Villager models, animation and cultist clothing assets
-- [ ] `WORLD-03` Village props, buildings, environment art and audio
+### M09 Prove progression and authoring
+[Production tools](FEATURES.md#production-and-release) · PATRON-04/05/07/08 · EVENT-01 · TOOLS-01/02
+- [ ] Play both paths to a placeholder ending. Switch patrons, refuse a demand and verify consequences across a reload. Test identity continuity through any approved condition changes.
+- Consider [patron interference](DEV_IDEAS.md#patron-interference) only after restoration works. Test whether targeting a favorite discourages conversation before committing to that rule.
+- [ ] Add a second example of each supported content type through its documented workflow without editing gameplay code. Verify examples appear in the correct UI, work in play and survive save upgrades.
+- [ ] Run reference checks, dialogue coverage and representative volume tests. Trace a failed condition, correct a broken definition and reload an older village with its relationships and furniture intact.
 
-## Phase IV — Content and release
+| Production trial | Evidence of reuse |
+|---|---|
+| Villager and compatible model | Change individual preferences, schedule, head and appearance. Reuse movement, emotes and clothing. |
+| Dialogue and event | Add a remembered choice and a later conditional callback. Check fallback, repetition and reachability. |
+| Object, furniture and clothing | Register a variant. Buy or gift it, then place and use it or equip it as appropriate. |
+| Request, ritual and patron | Combine existing conditions, attendance, actions and outcomes. Verify costs and rewards apply once. |
 
-### M09 Content and progression
-- [ ] `PATRON-04` Patron-specific demands, personalities, homes and perks
-- [ ] `PATRON-05` Additional selectable patrons; woodland and hearth are ideas
-- [ ] `PATRON-07` Zombie livestock cultists (mechanics TBD)
-- [ ] `PATRON-08` Paths to freedom or deeper entrenchment and their endings
-- [ ] `TEXT-03` Author villager identities, voices and flavor text
-- [ ] `TEXT-04` Author patron dialogue, lore and narrative progression
+If an example needs a new behavior, add the missing capability to FEATURES and repeat the trial before scaling that content type.
+
+## Phase V — Creative production and release
+
+### Populate the game
+WORLD-01/02/03 · CHAR-01/03/06 · TEXT-03/04
+- [ ] Integrate final models, outfits, objects, environment, audio, villager voices, flavor text and patron stories. Check variety and coverage against real play.
+- Owner art and writing can proceed throughout. Test representative finished assets early for attachment fit, body sizes, legibility and movement. Keep placeholders available for independent development.
 
 ### M10 Release readiness
-- [ ] `WORLD-06` Final UI, readability and feedback for social and debt systems
-- [ ] `QUAL-03` Regression playtest across input, camera, terrain and gameplay
-- [ ] `QUAL-04` Balance, performance and accessibility review
-- [ ] `QUAL-05` Export and validate a playable distribution build
+WORLD-06 · QUAL-04/05
+- [ ] `QUAL-03` Regression playtest across input, camera, terrain and gameplay. Review balance, accessibility, social and debt feedback and performance in a populated save. Validate a playable export.
