@@ -106,12 +106,28 @@ func _initialize() -> void:
 	print("Turning to keep it in front")
 	var behind := grid.cell_to_world(Vector2i(27, 23))  # down the screen
 	var facing_before := player.facing_yaw
+	var steps_before := placer.steps_taken
 	placer.aim_at_world(behind)
-	for i in 90: await process_frame
 	var to := behind - player.global_position
+	var whole := absf(angle_difference(facing_before, atan2(-to.x, -to.z)))
+	var pattering := 0
+	var biggest_frame := 0.0
+	var last_yaw := player.facing_yaw
+	for i in 150:
+		await process_frame
+		if v.transition == &"turn_step":
+			pattering += 1
+		biggest_frame = maxf(biggest_frame, absf(angle_difference(last_yaw, player.facing_yaw)))
+		last_yaw = player.facing_yaw
 	var off := rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-to.x, -to.z))))
 	check(off < 8.0 and absf(angle_difference(facing_before, player.facing_yaw)) > deg_to_rad(45.0), "he turns on the spot to face it (%.0f° off)" % off)
 	check(player.global_position.distance_to(stood) < 0.02, "without stepping off it")
+	var expected := ceili(whole / deg_to_rad(placer.step_angle) - 0.02)
+	var steps := placer.steps_taken - steps_before
+	check(steps >= expected and steps <= expected + 1, "in half-steps: %d for %.0f°, each %.0f° at most" % [steps, rad_to_deg(whole), placer.step_angle])
+	check(pattering > 20, "his peg feet patter round (turn_step for %d frames)" % pattering)
+	check(rad_to_deg(biggest_frame) < 8.0, "his body eases round with each step, never snapping (%.1f° a frame at most)" % rad_to_deg(biggest_frame))
+	check(v.transition != &"turn_step", "and settles once he's facing it")
 
 	print("Where it can't go")
 	placer.aim_at_world(player.global_position)

@@ -367,6 +367,11 @@ func has_clip(clip: StringName) -> bool:
 	return clips.has(clip)
 
 
+## A clip's length in seconds at normal speed (0 if there's no such clip).
+func clip_length(clip: StringName) -> float:
+	return animation_player.get_animation(clips[clip]).length if animation_player and has_clip(clip) else 0.0
+
+
 func set_side_contact(side: int, wall: Plane, delta: float) -> void:
 	if _balance:
 		_balance.contact(side, wall, delta)

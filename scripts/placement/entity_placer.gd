@@ -23,9 +23,13 @@ const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
 ## How far from the Imp (m, along the ground) he can put something.
 @export var reach := 8.0
 ## He turns on the spot once it's this far (degrees) off where he faces, and
-## keeps turning (up to `turn_rate` degrees a second) until it's in front.
+## keeps turning until it's in front, in shuffling half-steps: each one his
+## peg feet's little turn_step patter (or `step_time` seconds without the
+## clip), turning him at most `step_angle` degrees, eased round while his
+## foot is up.
 @export var turn_after := 35.0
-@export var turn_rate := 220.0
+@export var step_angle := 45.0
+@export var step_time := 0.33
 ## The ghost glides to each new tile rather than jumping (per second).
 @export var glide := 22.0
 ## The ghost's see-through purple (alpha = how see-through).
@@ -54,6 +58,12 @@ var _ghost_mat: ShaderMaterial
 var _player: CharacterMotor
 var _was_frozen := false
 var _turning := false
+## Steps taken this placement (for tests and tuning).
+var steps_taken := 0
+var _step_left := 0.0
+var _step_length := 0.0
+var _step_from := 0.0
+var _step_turn := 0.0
 
 
 func _ready() -> void:
@@ -102,6 +112,8 @@ func begin(kind: String) -> bool:
 	_player.frozen = true
 	_player.velocity = Vector3(0.0, _player.velocity.y, 0.0)  # frozen on the spot
 	_turning = false
+	_step_left = 0.0
+	steps_taken = 0
 	# Start in front of him until the cursor says otherwise.
 	aim_at_world(_player.global_position + Basis(Vector3.UP, _player.facing_yaw) * Vector3.FORWARD * 2.0)
 	ghost.global_position = target
@@ -146,6 +158,10 @@ func _finish() -> void:
 		_player.frozen = _was_frozen
 		if _player.visual:
 			_player.visual.channel_target = null
+			if _turning or _step_left > 0.0:
+				_player.visual.motion_event(&"turn_done")
+	_turning = false
+	_step_left = 0.0
 	placing = ""
 	valid = false
 	_set_cursor_hidden(false)
@@ -222,11 +238,19 @@ func _process(delta: float) -> void:
 		cancel()
 
 
-## The Imp holds it with his powers, turning on the spot to keep it in front.
+## The Imp holds it with his powers, turning on the spot to keep it in
+## front: half a step at a time, his body coming round while his foot is up.
 func _channel(delta: float) -> void:
 	var centre := ghost.global_position + Vector3.UP * _footprint.get_center().y
-	if _player.visual:
-		_player.visual.channel_target = centre
+	var v := _player.visual
+	if v:
+		v.channel_target = centre
+	if _step_left > 0.0:
+		_step_left = maxf(_step_left - delta, 0.0)
+		var t := 1.0 - _step_left / _step_length
+		_player.facing_yaw = _step_from + _step_turn * smoothstep(0.0, 1.0, t)
+		if _step_left > 0.0:
+			return
 	var to := centre - _player.global_position
 	if Vector2(to.x, to.z).length() < 0.2:
 		return
@@ -234,10 +258,21 @@ func _channel(delta: float) -> void:
 	if absf(err) > deg_to_rad(turn_after):
 		_turning = true
 	elif absf(err) < deg_to_rad(4.0):
+		if _turning and v:
+			v.motion_event(&"turn_done")
 		_turning = false
-	if _turning:
-		var step := deg_to_rad(turn_rate) * delta * clampf(absf(err) / deg_to_rad(30.0), 0.25, 1.0)
-		_player.facing_yaw += clampf(err, -step, step)
+	if not _turning:
+		return
+	# The next half-step.
+	_step_from = _player.facing_yaw
+	_step_turn = clampf(err, -deg_to_rad(step_angle), deg_to_rad(step_angle))
+	_step_length = step_time
+	if v and v.has_method("clip_length") and v.clip_length(&"turn_step") > 0.0:
+		_step_length = v.clip_length(&"turn_step")
+	_step_left = _step_length
+	steps_taken += 1
+	if v:
+		v.motion_event(&"turn_step", absf(_step_turn) / PI)  # small: a patter, no hop
 
 
 ## Aim at whatever is under screen point `at` of camera `cam`.
