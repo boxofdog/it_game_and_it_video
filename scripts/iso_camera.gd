@@ -181,8 +181,15 @@ func _add_screen_outline() -> void:
 
 
 ## Where the target is drawn this frame: physics moves it in 60 Hz ticks, and
-## physics interpolation smooths the drawn position between them.
+## physics interpolation smooths the drawn position between them. While a
+## character lies limp the camera follows its body (the hips), not the spot it
+## was knocked from, so it doesn't tumble off screen; getting up puts the
+## character back where the hips are, so the camera carries straight on.
 func _target_position() -> Vector3:
+	var motor := target as CharacterMotor
+	if motor and motor.ragdoll and motor.ragdoll.limp:
+		var hips := motor.ragdoll.hips_position()
+		return Vector3(hips.x, motor.global_position.y, hips.z)
 	return target.get_global_transform_interpolated().origin
 
 
