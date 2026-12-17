@@ -199,6 +199,11 @@ func _initialize() -> void:
 	var blinker: Blinker = player.visual.blinker
 	check(player.ragdoll.tumbles_counted() == 1, "that tumble counts toward a tantrum")
 	var scowl := 0.0
+	var skel: Skeleton3D = player.visual.find_children("*", "Skeleton3D", true, false)[0]
+	var head_bone := skel.find_bone("head")
+	var chest_bone := skel.find_bone("chest")
+	var head_poses: Array[Quaternion] = []
+	var plume_before_bubbles := -1
 	for round in 2:
 		player.ragdoll.go_limp(Vector3(0, 1.0, 1.0))
 		await frames(60)
@@ -207,11 +212,24 @@ func _initialize() -> void:
 		while player.ragdoll.rising and waited < 60 * 10:
 			await physics_frame
 			scowl = maxf(scowl, blinker.scowl)
+			if player.ragdoll.tantrums > 0:
+				# His head on his chest while he seethes, before he blows.
+				if head.bubble_puffs > 0 and head.plume_puffs == 0:
+					var rel := skel.get_bone_global_pose(chest_bone).basis.inverse() * skel.get_bone_global_pose(head_bone).basis
+					head_poses.append(rel.get_rotation_quaternion())
+				if plume_before_bubbles < 0 and head.bubble_puffs > 0:
+					plume_before_bubbles = head.plume_puffs
 			waited += 1
 		if round == 0:
 			check(player.ragdoll.tantrums == 0 and scowl == 0.0, "the second tumble is just a get-up")
 	check(player.ragdoll.tantrums == 1, "the third tumble in a short while ends in a tantrum")
 	check(scowl > 0.9, "glaring with angry eyes (scowl %.2f)" % scowl)
+	var swing := 0.0
+	for a in head_poses:
+		for b in head_poses:
+			swing = maxf(swing, rad_to_deg(a.angle_to(b)))
+	check(swing > 40.0, "shaking his head hard as he seethes (it swings through %.0f degrees)" % swing)
+	check(head.bubble_puffs > 20 and plume_before_bubbles == 0, "smoke bubbling out of his face before he blows (%d puffs)" % head.bubble_puffs)
 	check(head.plume_puffs > 40, "and blowing a plume of void smoke out of his head (%d puffs)" % head.plume_puffs)
 	check(not player.frozen and player.ragdoll.tumbles_counted() == 0, "then he can go again, the count starting afresh")
 	var pre := player.get_node("Controller")

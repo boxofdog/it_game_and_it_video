@@ -34,9 +34,10 @@ const SHED_POOL := 240
 @export var smoke_color := Color(0.03, 0.0, 0.05)
 ## The smoke is black, flaring purple (proposal): now and then a strand
 ## lights up purple out along its outer half (over `flare_charge` seconds),
-## pops a few purple poofs out of his skull at its root that drift out over
-## `flare_life` seconds (each a pixel at first, swelling, then hollowing into a
-## ring that dissolves; owner's brief), and goes back to black for a
+## pops a few purple poofs out of his skull at its root that drift out and up
+## over `flare_life` seconds (slowed by `flare_drag`, lifted by `flare_rise`;
+## each a pixel at first, swelling, then hollowing into a ring that dissolves;
+## owner's brief), and goes back to black for a
 ## while (`flare_gap` seconds, shorter when he's agitated). Flung smoke
 ## dithers from black to purple as it thins. All slow on purpose, so it never
 ## grates on repeat.
@@ -45,7 +46,9 @@ const SHED_POOL := 240
 @export var flare_charge := 1.0
 @export var flare_puffs := 2
 @export var flare_speed := 0.9
-@export var flare_life := 2.8
+@export var flare_life := 4.0
+@export var flare_drag := 2.0
+@export var flare_rise := 0.45
 ## The outline round his void head and body: purple, so his void-black limbs
 ## read against the ground (his clothes keep the usual dark outline).
 @export var outline_color := Color(0.46, 0.2, 0.66)
@@ -119,10 +122,22 @@ const SHED_POOL := 240
 @export var plume_drag := 1.4
 @export var plume_life := 1.9
 @export var plume_size := 1.25
+## Seething before he blows (&"tantrum_seethe" to &"tantrum_blow"): smoke
+## bubbles out of his face, faster as he builds up, and flows up over his head
+## into where the plume comes out.
+@export var bubble_puffs_per_second := Vector2(25.0, 90.0)
+@export var bubble_life := 1.0
+@export var bubble_rise := 2.6
+@export var bubble_drag := 2.4
+@export var bubble_size := Vector2(0.3, 0.55)
 
 var puffs_flung := 0
 var plume_puffs := 0
 var _plume_left := 0.0
+var bubble_puffs := 0
+var _seething := false
+var _seethe_time := 0.0
+var _bubble_debt := 0.0
 var _plume_debt := 0.0
 ## The smoke hair mesh, and each strand's points in world space (for tests).
 var hair: MultiMeshInstance3D
@@ -143,8 +158,8 @@ var _puffs_pos: Array[Vector3] = []
 var _puffs_vel: Array[Vector3] = []
 var _puffs_age: Array[float] = []
 var _puffs_scale: Array[float] = []
-var _puffs_ember: Array[bool] = []
-var _puffs_plume: Array[bool] = []
+enum Puff { LOOSE, EMBER, PLUME, BUBBLE }
+var _puffs_kind := PackedInt32Array()
 var _flare := PackedFloat32Array()
 var _flare_wait := PackedFloat32Array()
 ## Purple puffs popped off the hair so far (for tests).
@@ -268,10 +283,8 @@ func _apply(visual: CharacterVisual) -> void:
 	_puffs_vel.resize(SHED_POOL)
 	_puffs_scale.resize(SHED_POOL)
 	_puffs_age.resize(SHED_POOL)
-	_puffs_ember.resize(SHED_POOL)
-	_puffs_ember.fill(false)
-	_puffs_plume.resize(SHED_POOL)
-	_puffs_plume.fill(false)
+	_puffs_kind.resize(SHED_POOL)
+	_puffs_kind.fill(Puff.LOOSE)
 	_puffs_age.fill(puff_life)
 
 
@@ -285,7 +298,11 @@ func _on_motion(event: StringName) -> void:
 			_scratching = false
 		&"sneeze":
 			_sneeze()
+		&"tantrum_seethe":
+			_seething = true
+			_seethe_time = 0.0
 		&"tantrum_blow":
+			_seething = false
 			_plume_left = plume_time
 			_jolt = 0.8
 
@@ -347,6 +364,18 @@ func _after_pose() -> void:
 			var at := _head_dir(Vector3(0.75, 0.55, _rng.randf_range(-0.3, 0.3)))
 			_add_puff(xform.origin + at * head_radius * 1.05, (at * 0.9 + Vector3.UP * 0.45) * _rng.randf_range(0.6, 1.2), _rng.randf_range(0.6, 0.9))
 			fidget_puffs += 1
+	if _seething:
+		# Bubbling out over his face (wherever his shaking head has it), more
+		# and more as the pressure builds; they rise up over his head.
+		_seethe_time += delta
+		_seething = _seethe_time < 1.5  # (in case the tantrum is cut short)
+		var build := clampf(_seethe_time / 0.9, 0.0, 1.0)
+		_bubble_debt += lerpf(bubble_puffs_per_second.x, bubble_puffs_per_second.y, build) * delta
+		while _bubble_debt >= 1.0:
+			_bubble_debt -= 1.0
+			var dir := _head_dir(Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.35, 0.45), -1.0))
+			_add_puff(xform.origin + dir * head_radius * 1.02, dir * 0.35 + Vector3.UP * 0.3, _rng.randf_range(bubble_size.x, bubble_size.y), Puff.BUBBLE)
+			bubble_puffs += 1
 	if _plume_left > 0.0:
 		# Strongest at first, tailing off; out of the crown, whichever way his head is.
 		var k := _plume_left / plume_time
@@ -358,7 +387,7 @@ func _after_pose() -> void:
 			var spread := Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * 0.22
 			var at := xform.origin + (crown + spread).normalized() * head_radius * 0.9
 			var up := (Vector3.UP * 0.75 + crown * 0.25 + spread).normalized()
-			_add_puff(at, up * plume_speed * _rng.randf_range(0.65, 1.0) * (0.6 + 0.4 * k), plume_size * _rng.randf_range(0.7, 1.2), false, true)
+			_add_puff(at, up * plume_speed * _rng.randf_range(0.65, 1.0) * (0.6 + 0.4 * k), plume_size * _rng.randf_range(0.7, 1.2), Puff.PLUME)
 			plume_puffs += 1
 	_simulate(xform, delta, agitation)
 	_update_flares(xform, delta, agitation)
@@ -524,15 +553,14 @@ func _update_flares(xform: Transform3D, delta: float, agitation: float) -> void:
 			var jitter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.35
 			var out := ((pts[0] - xform.origin).normalized() + jitter * 0.4).normalized()
 			var at := xform.origin + out * head_radius * 1.02
-			_add_puff(at, (out * 0.75 + Vector3.UP * 0.45 + jitter * 0.5) * flare_speed * _rng.randf_range(0.7, 1.2), _rng.randf_range(0.3, 0.5), true)
+			_add_puff(at, (out * 0.75 + Vector3.UP * 0.45 + jitter * 0.5) * flare_speed * _rng.randf_range(0.7, 1.2), _rng.randf_range(0.3, 0.5), Puff.EMBER)
 			flares_popped += 1
 		_flare[k] = 0.0
 		_flare_wait[k] = _rng.randf_range(flare_gap.x, flare_gap.y)
 
 
-func _add_puff(pos: Vector3, vel: Vector3, scale: float, ember := false, plume := false) -> void:
-	_puffs_ember[_next_puff] = ember
-	_puffs_plume[_next_puff] = plume
+func _add_puff(pos: Vector3, vel: Vector3, scale: float, kind := Puff.LOOSE) -> void:
+	_puffs_kind[_next_puff] = kind
 	_puffs_pos[_next_puff] = pos
 	_puffs_vel[_next_puff] = vel.limit_length(2.5)
 	_puffs_age[_next_puff] = 0.0
@@ -557,10 +585,13 @@ func _update_puffs(delta: float) -> void:
 	for i in SHED_POOL:
 		if _puffs_age[i] >= puff_life:
 			continue
-		var ember := _puffs_ember[i]
-		var plume := _puffs_plume[i]
-		_puffs_age[i] += delta * (puff_life / flare_life if ember else puff_life / plume_life if plume else 1.0)
-		_puffs_vel[i] = _puffs_vel[i] * exp(-(plume_drag if plume else puff_drag) * delta) + Vector3(0, puff_rise * delta * (0.4 if ember else 1.0), 0)
+		var kind := _puffs_kind[i]
+		var ember := kind == Puff.EMBER
+		var life: float = [puff_life, flare_life, plume_life, bubble_life][kind]
+		var drag: float = [puff_drag, flare_drag, plume_drag, bubble_drag][kind]
+		var rise: float = [puff_rise, flare_rise, puff_rise, bubble_rise][kind]
+		_puffs_age[i] += delta * puff_life / life
+		_puffs_vel[i] = _puffs_vel[i] * exp(-drag * delta) + Vector3(0, rise * delta, 0)
 		_puffs_pos[i] += _puffs_vel[i] * delta
 		var t := _puffs_age[i] / puff_life
 		if t >= 1.0:

@@ -53,7 +53,7 @@ void fragment() {
 		// to the rim, dithered, so it thins to a ring and dissolves.
 		float k = smoothstep(hollow_from, 1.0, age);
 		float hole = k * 1.05;
-		a = (1.0 - smoothstep(0.55, 1.0, d)) * smoothstep(hole - 0.35, hole, d) * (1.0 - smoothstep(0.75, 1.0, age)) * 1.6;
+		a = (1.0 - smoothstep(0.55, 1.0, d)) * smoothstep(hole - 0.35, hole, d) * (1.0 - smoothstep(0.65, 1.0, age)) * 1.6;
 	}
 	if (a < bayer4(FRAGCOORD.xy)) discard;
 	float lit = smoothstep(along_purple.x, along_purple.y, along);

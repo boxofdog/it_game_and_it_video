@@ -50,9 +50,11 @@ const LAYOUT := {
 
 ## Times in the clips (rig_character_template.py, at 30 fps): where
 ## get_up_prone is face down past the roll, where he's up enough to be
-## steered away, and the tantrum's blow.
+## steered away, and the tantrum's seethe (head shaking, smoke bubbling out
+## of his face) and blow.
 const PRONE_ROLL_END := 16.0 / 30.0
 const PRONE_STEERABLE := 60.0 / 30.0
+const TANTRUM_SEETHE := 36.0 / 30.0
 const TANTRUM_BLOW := 64.0 / 30.0
 ## How far behind the clip's root its lying hips are (metres; the root is
 ## where he ends up standing).
@@ -92,6 +94,7 @@ var _clock := 0.0  # game time (paused and slowed with the game)
 var _tantrum_due := false
 var _in_tantrum := false
 var _blown := false
+var _seethed := false
 
 
 func _ready() -> void:
@@ -237,6 +240,9 @@ func _update_rising(delta: float) -> void:
 			var toward := cam.global_basis.z if cam else Vector3.BACK
 			var diff := angle_difference(_motor.facing_yaw, atan2(-toward.x, -toward.z))
 			_motor.facing_yaw += diff * (1.0 - exp(-12.0 * delta))
+		if not _seethed and at >= TANTRUM_SEETHE:
+			_seethed = true
+			_motor.motion.emit(&"tantrum_seethe")
 		if not _blown and at >= TANTRUM_BLOW:
 			_blown = true
 			_motor.motion.emit(&"tantrum_blow")
@@ -248,6 +254,7 @@ func _update_rising(delta: float) -> void:
 			if v.has_method("has_clip") and v.has_clip(&"tantrum"):
 				_in_tantrum = true
 				_blown = false
+				_seethed = false
 				tantrums += 1
 				v.play_action(&"tantrum")
 				tantrum_started.emit()
