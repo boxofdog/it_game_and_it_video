@@ -737,12 +737,13 @@ def legs(rots, pelvis, shift, ankles):
         rots[f"shin.{side}"] = q_shin
         rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
 
-def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3):
+def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3, low_at=None):
     """A hopping peg-step. Each foot is planted for `duty` of the cycle, sliding
     back at an even speed from `reach` x leg length ahead of the hip to the same
     distance behind, then swings forward on an arc `lift` m high (`kick` < 1
     flicks the tip up behind first; `catch` of the ground's speed is kept at
-    lift-off and touchdown, so the foot eases on and off). The pelvis is lowest mid-step and rises
+    lift-off and touchdown, so the foot eases on and off). The pelvis is lowest mid-step (or at
+    phase `low_at` after each touchdown) and rises
     `hop` m between steps (a smooth wave), waddles (`hike` deg, the planted
     side up; `sway` m over the planted foot), twists with the forward leg
     (`twist` deg) and tilts forward (`tilt`). The chest counters the waddle and
@@ -750,7 +751,8 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
     new_action(name, frames)
     L = THIGH_LEN + SHIN_LEN
     R = reach * L
-    wave = lambda p: (1 - math.cos(math.tau * 2 * (p - duty / 2))) / 2  # 0 mid-step, 1 between
+    low_phase = duty / 2 if low_at is None else low_at
+    wave = lambda p: (1 - math.cos(math.tau * 2 * (p - low_phase))) / 2  # 0 mid-step, 1 between
     # Lowest pelvis height that lets a planted leg still reach its foot.
     low = min(math.sqrt((0.99 * L) ** 2 - lerp(-R, R, q / duty) ** 2) - hop * wave(q)
               for q in (i * duty / 40 for i in range(41)))
@@ -825,27 +827,32 @@ gait("walk", 15, duty=0.2, reach=0.65, hop=0.03, lift=0.05, kick=0.7, upper_fn=w
 gait("run", 11, duty=0.14, reach=0.68, hop=0.04, lift=0.07, kick=0.6, upper_fn=run_upper,
      twist=10, hike=5, sway=0.008, tilt=7, catch=0.7)
 
-# Stomp walk: for a while after a tantrum he stomps about in a grump, each
-# step the tantrum's stomp (owner's brief): knee hauled up slowly, then slammed
-# down, the whole of him jolting with it (a squash, his head nodding down);
-# chin up glaring, fists clenched at his sides and pumping stiffly; a heavy,
-# hip-swinging waddle at 2.5 steps a second (proposal).
+# Stomp walk: for a while after a tantrum he stomps about in a grump like a
+# little kid, each step the tantrum's stomp (owner's brief): hefty and slow,
+# the knee hauled up late and slammed down, his weight dropping onto it (the
+# pelvis lowest just after each landing, a squash, his head nodding down);
+# chin up glaring; arms held stiff, pointing down and a little behind, fists
+# clenched, trembling with it and jolted back on every slam; a big waddle at
+# under 2 steps a second (proposal).
 def stomp_upper(p, w):
     s = math.sin(p * math.tau)
-    hit = math.exp(-((p % 0.5) * 2) / 0.1)  # each foot slamming down (left at 0, right at 0.5)
+    x = (p % 0.5) * 2  # through each step, 0 = that foot slamming down
+    hit = math.exp(-x / 0.16)  # the jolt, easing off over a few frames
     rots = {
-        "chest": [(X, 6 + 10 * hit), (Y, 4 * s), (Z, 5 * cyc(p))],
-        "head": [(X, -10 + 11 * hit), (Y, 3 * s), (Z, -5 * cyc(p))],
+        "chest": [(X, 4 + 8 * hit), (Y, 4 * s), (Z, 5 * cyc(p))],
+        "head": [(X, -8 + 9 * hit), (Y, 3 * s), (Z, -5 * cyc(p))],
     }
     for side, sx, ph in (("L", 1, 0.0), ("R", -1, 0.5)):
         a = cyc(p - ph)
-        rots[f"upper_arm.{side}"] = [(X, -18 + 26 * a), (Y, -sx * (6 + 8 * hit))]
-        rots[f"forearm.{side}"] = [(X, -95 + 10 * hit)]
-        rots[f"hand.{side}"] = [(X, -40)]
-    return rots, {"chest": 1 - 0.12 * hit + 0.04 * (1 - hit) * w, "belly": 1 - 0.25 * hit, "bum": 1 - 0.2 * hit}
+        tremble = math.sin(math.tau * (6 * p + ph * 1.5))  # six shakes a cycle (it loops)
+        tremble2 = math.sin(math.tau * (6 * p + ph * 1.5 + 0.25))
+        rots[f"upper_arm.{side}"] = [(X, 34 + 6 * a + 10 * hit + 5 * tremble), (Y, -sx * (9 + 6 * hit + 3 * tremble2))]
+        rots[f"forearm.{side}"] = [(X, -12 - 8 * hit)]
+        rots[f"hand.{side}"] = [(X, -18)]
+    return rots, {"chest": 1 - 0.1 * hit + 0.03 * w, "belly": 1 - 0.22 * hit, "bum": 1 - 0.18 * hit}
 
-gait("stomp_walk", 24, duty=0.3, reach=0.6, hop=0.045, lift=0.16, kick=1.8, upper_fn=stomp_upper,
-     twist=6, hike=14, sway=0.024, tilt=5, toe=22, catch=0.05)
+gait("stomp_walk", 32, duty=0.36, reach=0.7, hop=0.05, lift=0.18, kick=2.2, upper_fn=stomp_upper,
+     twist=5, hike=15, sway=0.03, tilt=4, toe=24, catch=0.0, low_at=0.03)
 
 # Creep: the gentlest stick tilt. Short, careful little steps, arms tucked up
 # in front and hardly swinging, leaning in and peering ahead (proposal).

@@ -384,7 +384,8 @@ func _initialize() -> void:
 		await physics_frame
 		await process_frame
 		if i >= 16 and i <= 36:
-			squinting = squinting and own.blinker.amount > 0.75 and own.blinker.amount < 0.95
+			# (a blink already under way may shut them fully for a moment)
+			squinting = squinting and own.blinker.amount > 0.75 and (own.blinker.amount < 0.95 or own.blinker._t >= 0.0)
 		yaws.append(head_skel.get_bone_pose_rotation(head_bone).get_euler().y)
 		if i > 12 and player.shaking: top_speed = maxf(top_speed, Vector2(player.velocity.x, player.velocity.z).length())
 	var swings := 0
