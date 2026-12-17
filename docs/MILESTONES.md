@@ -1,6 +1,13 @@
 # Development milestones
 
-Build a complete playable game with representative content before full production. By the end of Phase IV, adding compatible assets or writing should require no gameplay code changes.
+<!-- source:production-goal -->
+<a id="shared-production-goal"></a>
+
+> Build a complete playable game with representative content before full production. By the end of Phase IV, adding compatible assets or writing should require no gameplay code changes.
+
+<!-- links -->
+[Source · docs/MILESTONES.md](MILESTONES.md#shared-production-goal) · [docs/DESIGN.md](DESIGN.md#shared-production-goal)
+<!-- /shared -->
 
 IDs refer to [features](FEATURES.md). Use placeholders while owner reviews are pending. Linked [ideas](DEV_IDEAS.md) illustrate possible scenarios.
 

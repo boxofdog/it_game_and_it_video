@@ -1,6 +1,14 @@
 # Technical index
 
-Follow the source for behavior and tuning. See [run and test commands](../README.md#run).
+<!-- mirror:headless-tests -->
+<a id="shared-headless-tests"></a>
+
+> - Import a fresh checkout with `godot --headless --editor --import`.
+> - Run a suite with `godot --headless --fixed-fps 60 -s res://tests/<test>.gd`.
+
+<!-- links -->
+[Source · README.md](../README.md#shared-headless-tests) · [docs/TECHNICAL.md](TECHNICAL.md#shared-headless-tests)
+<!-- /shared -->
 
 ## Game and display
 

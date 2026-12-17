@@ -1,6 +1,15 @@
 # Villager data
 
-Who the villagers are, and how each save remembers them. Design: [villager continuity](../../docs/DESIGN.md#villager-continuity-and-housing).
+<!-- mirror:continuity -->
+<a id="shared-continuity"></a>
+
+> - One identity per save survives changes of residence, appearance, condition and cult membership.
+> - Moving away, returning and reloading preserve relationships and shared memories, including friendships, grudges and reasons for departure.
+> - Any resident can attain their ideal home. Allow moving, upgrading, replacing and refurnishing an occupied house regardless of arrival order.
+
+<!-- links -->
+[Source · docs/DESIGN.md](../../docs/DESIGN.md#shared-continuity) · [data/villagers/README.md](README.md#shared-continuity)
+<!-- /shared -->
 
 ## Two halves
 - **Authored** (`villagers.json`, read-only, shipped with the game): ids, names, species, personalities, colours, models. Also the one list of species and personalities; [dialogue](../dialogue/README.md) reads its speakers from here.
@@ -24,7 +33,7 @@ Check it: `godot --headless --path . -s res://tools/villagers.gd` lists the cata
 - Always call `GameState.villagers.introduce(id)` for a meeting, recruitment or return. It reuses the same record.
 - Build a disposable body from `view(id)`. Keep only its ID on the node so [state](../../scripts/villagers/villager_state.gd) can evolve offscreen.
 - Reads return copies. Use state methods for changes. Relationship values have direction, as in `set_relationship(a, b, "affinity", 40)`.
-- Departure releases the house. See [housing rules](../../docs/DESIGN.md#villager-continuity-and-housing).
+- Departure releases the house.
 
 ## Memories and key events
 Record an immutable event once. Participants remember it automatically. A settlement links to the original dispute.

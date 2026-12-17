@@ -10,3 +10,6 @@ Thumbs.db
 *.blend1
 *.blend2
 reports/
+
+# Python documentation tools
+__pycache__/

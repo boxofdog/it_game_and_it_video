@@ -1,6 +1,18 @@
 # Dialogue coverage
 
-Use the [authoring guide and report command](../data/dialogue/README.md#see-the-coverage-report). The report measures possible selections. Playtesting establishes what people actually hear and whether the dialogue feels right.
+<!-- mirror:coverage-command -->
+<a id="shared-coverage-command"></a>
+
+> ```
+> godot --headless --path . -s res://tools/dialogue_coverage.gd
+> ```
+> Open `reports/dialogue_coverage/index.html`. Rerun after changes.
+
+<!-- links -->
+[Source · data/dialogue/README.md](../data/dialogue/README.md#shared-coverage-command) · [docs/DIALOGUE_COVERAGE.md](DIALOGUE_COVERAGE.md#shared-coverage-command)
+<!-- /shared -->
+
+The report measures possible selections. Playtesting establishes what people actually hear and whether the dialogue feels right.
 
 ## Read the report
 

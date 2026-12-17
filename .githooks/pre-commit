@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+git diff --cached --quiet -- '*.md' tools/sync_docs.py tools/check_docs.py && exit 0
+# Never stage a writer's unrelated work. The main-branch workflow handles partial commits.
+if ! git diff --quiet -- '*.md' tools/sync_docs.py tools/check_docs.py; then
+    echo "Unstaged documentation edits present. Deferring sync to GitHub."
+    exit 0
+fi
+python3 tools/sync_docs.py
+python3 tools/check_docs.py
+git add -u -- '*.md'

@@ -1,13 +1,32 @@
 # It Game
 
+<!-- mirror:pitch -->
+<a id="shared-pitch"></a>
+
+> An *Animal Crossing* × *Cult of the Lamb* **debt-em-up**. You owe your soul to a malevolent patron. Build a following in a small village, generate prayers and decide whether to free yourself or become more deeply entangled.
+
+<!-- links -->
+[Source · docs/DESIGN.md](docs/DESIGN.md#shared-pitch) · [README.md](README.md#shared-pitch)
+<!-- /shared -->
+
 [Design](docs/DESIGN.md) · [Milestones](docs/MILESTONES.md) · [Features](docs/FEATURES.md) · [Dev Ideas](docs/DEV_IDEAS.md) · [Technical index](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
 
 ## Run
 
 1. Install standard [Godot](https://godotengine.org/download) matching `config/features` in [project.godot](project.godot).
 2. Clone the repo, import that file and press F5. See the in-game hint and the project's Input Map for controls.
-3. For a headless checkout, run `godot --headless --editor --import` first.
-4. Run a [test](tests) with `godot --headless --fixed-fps 60 -s res://tests/<test>.gd`.
+
+## Headless tests
+
+<!-- source:headless-tests -->
+<a id="shared-headless-tests"></a>
+
+> - Import a fresh checkout with `godot --headless --editor --import`.
+> - Run a suite with `godot --headless --fixed-fps 60 -s res://tests/<test>.gd`.
+
+<!-- links -->
+[Source · README.md](README.md#shared-headless-tests) · [docs/TECHNICAL.md](docs/TECHNICAL.md#shared-headless-tests)
+<!-- /shared -->
 
 ## Authoring
 

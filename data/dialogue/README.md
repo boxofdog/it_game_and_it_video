@@ -3,10 +3,17 @@
 Replace the sample entries with owner-authored lines. The game and [coverage report](../../docs/DIALOGUE_COVERAGE.md) read the same data.
 
 ## See the coverage report
-```
-godot --headless --path . -s res://tools/dialogue_coverage.gd
-```
-Open `reports/dialogue_coverage/index.html`. Rerun after changes.
+<!-- source:coverage-command -->
+<a id="shared-coverage-command"></a>
+
+> ```
+> godot --headless --path . -s res://tools/dialogue_coverage.gd
+> ```
+> Open `reports/dialogue_coverage/index.html`. Rerun after changes.
+
+<!-- links -->
+[Source · data/dialogue/README.md](README.md#shared-coverage-command) · [docs/DIALOGUE_COVERAGE.md](../../docs/DIALOGUE_COVERAGE.md#shared-coverage-command)
+<!-- /shared -->
 
 ## Files
 - `registry.json`: the states lines can depend on (`dimensions`), conversation `contexts`, choice `actions`, and `exclusions` (impossible states, each with a reason) / `unknown` (not designed yet). Provisional test values for now. Speakers (personalities, species, villagers) come from [villager data](../villagers/README.md).

@@ -2,7 +2,14 @@
 
 ## Elevator pitch
 
-An *Animal Crossing* × *Cult of the Lamb* **debt-em-up**. You owe your soul to a malevolent patron. Build a following in a small village, generate prayers and decide whether to free yourself or become more deeply entangled.
+<!-- source:pitch -->
+<a id="shared-pitch"></a>
+
+> An *Animal Crossing* × *Cult of the Lamb* **debt-em-up**. You owe your soul to a malevolent patron. Build a following in a small village, generate prayers and decide whether to free yourself or become more deeply entangled.
+
+<!-- links -->
+[Source · docs/DESIGN.md](DESIGN.md#shared-pitch) · [README.md](../README.md#shared-pitch)
+<!-- /shared -->
 
 ## Look & feel
 
@@ -47,9 +54,16 @@ The village follows local real time. Terrain changes and placed objects persist.
 
 ## Villager continuity and housing
 
-- One identity per save survives changes of residence, appearance, condition and cult membership.
-- Moving away, returning and reloading preserve relationships and shared memories, including friendships, grudges and reasons for departure.
-- Any resident can attain their ideal home. Allow moving, upgrading, replacing and refurnishing an occupied house regardless of arrival order.
+<!-- source:continuity -->
+<a id="shared-continuity"></a>
+
+> - One identity per save survives changes of residence, appearance, condition and cult membership.
+> - Moving away, returning and reloading preserve relationships and shared memories, including friendships, grudges and reasons for departure.
+> - Any resident can attain their ideal home. Allow moving, upgrading, replacing and refurnishing an occupied house regardless of arrival order.
+
+<!-- links -->
+[Source · docs/DESIGN.md](DESIGN.md#shared-continuity) · [data/villagers/README.md](../data/villagers/README.md#shared-continuity)
+<!-- /shared -->
 
 ## Patrons
 
@@ -57,4 +71,13 @@ Choose a starting patron with distinct demands, a home, personality and voice. P
 
 ## Scope
 
-Ordinary village life comes first. Cult mechanics reuse social interactions, clothing, gifts and gatherings. See [production goals](MILESTONES.md) and [open questions](DEV_IDEAS.md#open-design-questions).
+Ordinary village life comes first. Cult mechanics reuse social interactions, clothing, gifts and gatherings. See [open questions](DEV_IDEAS.md#open-design-questions).
+
+<!-- mirror:production-goal -->
+<a id="shared-production-goal"></a>
+
+> Build a complete playable game with representative content before full production. By the end of Phase IV, adding compatible assets or writing should require no gameplay code changes.
+
+<!-- links -->
+[Source · docs/MILESTONES.md](MILESTONES.md#shared-production-goal) · [docs/DESIGN.md](DESIGN.md#shared-production-goal)
+<!-- /shared -->

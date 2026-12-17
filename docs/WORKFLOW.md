@@ -1,6 +1,13 @@
 # Shared project workflow
 
-All contributors and agents follow this file. Keep agent entry points as links here.
+<!-- source:agent-workflow -->
+<a id="shared-agent-workflow"></a>
+
+> Read and follow the shared project workflow linked below before working in this repository.
+
+<!-- links -->
+[Source · docs/WORKFLOW.md](WORKFLOW.md#shared-agent-workflow) · [AGENTS.md](../AGENTS.md#shared-agent-workflow) · [CLAUDE.md](../CLAUDE.md#shared-agent-workflow)
+<!-- /shared -->
 
 ## Before work
 
@@ -20,16 +27,25 @@ All contributors and agents follow this file. Keep agent entry points as links h
 | How to author an asset or data file | The nearest authoring README, linked from the index |
 | Game launch and test commands | [Project README](../README.md#run) |
 
-- Link to the owner of a fact. Avoid copying checklists, tuning values, method lists or instructions.
+- Prefer links. For wording needed in several places, use a shared block. Keep checklists and settings in their owning file.
 - Edit in place. When an idea advances, move the agreed part and keep only unresolved details in Dev Ideas.
 - Keep docs and replies brief. Prefer one point per bullet. Aim for fewer than 100 lines per document except essential references.
 - Remove stale text. Skip session logs and release histories. Record verification evidence in the commit or PR.
+
+## Shared passages
+
+Edit only the quoted text in the **Source** file. On pushes to main, [GitHub](../.github/workflows/shared-docs.yml) refreshes copies and reciprocal links. A generated refresh belongs to the originating version.
+
+- To share a passage, bracket a Markdown quote or list with `<!-- source:name -->` and `<!-- /shared -->` on separate lines.
+- At each destination, use `<!-- mirror:name -->` and the same closing marker. Use a unique lowercase slug. Keep relative links outside shared text.
+- For local sync before commits, enable the [hook](../.githooks/pre-commit) with `git config --local core.hooksPath .githooks` if no custom hooks are installed. Partial edits defer to GitHub.
+- To preview staged Markdown, run `python3 tools/sync_docs.py`. The next sync replaces edits inside mirrors.
 
 ## Verify and ship
 
 - Run relevant tests and playtest integration changes. Extend save tests when state changes. Mark only verified criteria complete. Explicit playtests require actual play. Reopen regressions.
 - For owner captures, use the game camera at the [configured viewport size](../project.godot). Disable cursor look unless demonstrating it.
-- Run `python3 tools/check_docs.py` after doc changes. Review the diff for repeated facts and conflicting instructions the check cannot detect.
+- Run `python3 tools/check_docs.py` after syncing. Review the diff for repeated facts and conflicting instructions the check cannot detect.
 - Commit affected docs with the work. Increment the last component of `config/version` in [project settings](../project.godot) for every push. Larger bumps are the owner's call.
 - Push to `main`. Use another branch only at the owner's request or when required by the environment. Merge required branches before finishing.
 - Tell the owner which version shipped, what changed and what remains unverified.

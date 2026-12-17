@@ -5,6 +5,8 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from urllib.parse import unquote
 
+from sync_docs import render
+
 ROOT = Path(__file__).resolve().parents[1]
 FEATURES = "docs/FEATURES.md"
 MILESTONES = "docs/MILESTONES.md"
@@ -17,10 +19,15 @@ def check():
     ).decode().split("\0")
     docs = {p: (ROOT / p).read_text(encoding="utf8") for p in files if p and (ROOT / p).is_file()}
     errors = []
+    try:
+        for name in render(docs):
+            errors.append(f"{name} stale shared text or backlinks. Run python3 tools/sync_docs.py")
+    except ValueError as exc:
+        errors.append(str(exc))
     for name in ENTRY:
         text = docs.get(name, "").strip()
-        if len(text.splitlines()) != 1 or "(docs/WORKFLOW.md)" not in text or text != docs.get(ENTRY[0], "").strip():
-            errors.append(f"{name} must share the same one-line workflow link as {ENTRY[0]}")
+        if not text.startswith("<!-- mirror:agent-workflow -->") or not text.endswith("<!-- /shared -->") or text != docs.get(ENTRY[0], "").strip():
+            errors.append(f"{name} must share the same generated workflow link as {ENTRY[0]}")
 
     graph = {}
     playtests = set()
@@ -47,6 +54,8 @@ def check():
                 if not dest.exists():
                     errors.append(f"{where} missing {url}")
                 elif anchor and dest.suffix == ".md":
+                    if f'<a id="{anchor}"></a>' in dest.read_text(encoding="utf8"):
+                        continue
                     headings = re.findall(r"^#+ (.+)$", dest.read_text(encoding="utf8"), re.M)
                     if anchor not in {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}:
                         errors.append(f"{where} missing heading {url}")
