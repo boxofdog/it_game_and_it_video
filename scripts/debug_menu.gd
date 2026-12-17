@@ -3,7 +3,8 @@ extends Control
 ## Developer menu (F1, or Back/Select on a controller). Opening it pauses the
 ## game; close it (F1, Back, Esc or B) to watch what you picked. Teleport to
 ## the test range's stations, play any idle animation, shorten the idle
-## rhythm, change the game speed, switch the world outline and curve, and show
+## rhythm, change the game speed, switch the world outline and curve, the
+## camera drift and the Imp's cursor look, and show
 ## an info readout (FPS, position, tile, idle schedule) that stays up while you
 ## play. A tool for testing, not part of the game: it lives in main.tscn's UI
 ## layer and builds itself in code.
@@ -137,6 +138,14 @@ func set_world_curve(on: bool) -> void:
 	var cam := _camera()
 	if cam:
 		cam.world_curve_enabled = on
+
+
+## Whether the Imp's eyes and head follow the mouse cursor (the right stick
+## still steers his gaze). Off, he looks where he's going: for clean captures.
+func set_cursor_look(on: bool) -> void:
+	var ctrl := _player().get_node_or_null("Controller") if _player() else null
+	if ctrl:
+		ctrl.mouse_look = on
 
 
 func set_camera_drift(on: bool) -> void:
@@ -353,6 +362,7 @@ func _build() -> void:
 	_toggle(grid, "World outline", true, set_world_outline)
 	_toggle(grid, "World curve", true, set_world_curve)
 	_toggle(grid, "Camera drift", true, set_camera_drift)
+	_toggle(grid, "Cursor look", true, set_cursor_look)
 	_toggle(grid, "Info readout", false, set_info)
 
 

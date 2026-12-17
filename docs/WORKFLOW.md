@@ -8,4 +8,5 @@
 - Update each status in its owning document. Keep stable IDs and list direct prerequisites in FEATURES. Check only criteria verified in code or reproducible tests; record evidence in commit/PR. Reopen regressions. Explicit playtest tasks require a real playtest.
 - Initial BASE implementation status is source-reviewed through 7400e17, not independently playtested.
 - **Version every push.** Bump `config/version` in [project settings](../project.godot) (the last number for each pushed change; bigger steps are the owner's call) and tell the owner the version pushed. The debug menu shows it with the build commit.
+- **Captures for the owner** (GIFs, contact sheets): through the game camera, with the Imp's cursor look off (debug menu) unless the clip is about cursor tracking.
 - Describe change → implement → pull and playtest → update milestone. Modules can overlap.
