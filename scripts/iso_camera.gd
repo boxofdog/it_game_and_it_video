@@ -33,6 +33,21 @@ const SCREEN_OUTLINE := preload("res://shaders/screen_outline.gdshader")
 ## Radius of the globe in metres. Smaller = stronger curve. Try 20 to 80.
 @export_range(5.0, 200.0, 1.0) var world_curve_radius: float = 22.0
 
+@export_group("Idle Drift")
+## When the player stands still a while, the view wanders slowly and slightly,
+## like a hand-held camera at rest; it settles back as soon as they move.
+## It slides only (no turning), so the pixels glide instead of shimmering.
+@export var idle_drift: bool = true
+## Seconds standing still before it starts, and how long it takes to ease in
+## and to settle back.
+@export var drift_delay: float = 4.0
+@export var drift_ease_in: float = 4.0
+@export var drift_settle: float = 0.6
+## How far it wanders across and up/down the screen, in metres, and roughly
+## how long one slow sweep takes, in seconds.
+@export var drift_amount: Vector2 = Vector2(0.3, 0.18)
+@export var drift_period: float = 24.0
+
 @export_group("Outline")
 ## Outline the world over the finished picture (see screen_outline.gdshader).
 ## Characters keep their own outline.
@@ -41,7 +56,13 @@ const SCREEN_OUTLINE := preload("res://shaders/screen_outline.gdshader")
 ## Sub-pixel remainder from snapping, in low-res pixels. Read by PixelDisplay.
 var snap_offset: Vector2 = Vector2.ZERO
 
+## The idle drift's current offset from the follow point (world metres).
+var drift_offset: Vector3 = Vector3.ZERO
+
 var _focus: Vector3
+var _still_time := 0.0
+var _drift_weight := 0.0
+var _drift_time := 0.0
 var _yaw: float
 var _yaw_goal: float
 
@@ -75,13 +96,35 @@ func _process(delta: float) -> void:
 
 	if target:
 		_focus = _focus.lerp(_target_position(), 1.0 - exp(-follow_speed * delta))
+		_update_drift(delta)
 	size = zoom
 	_update_transform()
 
 
+## Eases the idle drift in once the target has stood still for drift_delay,
+## and back out quickly when it moves. Two slow, unrelated sweeps across and
+## one up/down, so it never visibly repeats.
+func _update_drift(delta: float) -> void:
+	var body := target as CharacterBody3D
+	var moving := body != null and Vector2(body.velocity.x, body.velocity.z).length() > 0.05
+	_still_time = 0.0 if moving else _still_time + delta
+	var want := 1.0 if idle_drift and _still_time >= drift_delay else 0.0
+	var rate := 1.0 / maxf(drift_ease_in if want > _drift_weight else drift_settle, 0.01)
+	_drift_weight = move_toward(_drift_weight, want, rate * delta)
+	if _drift_weight <= 0.0:
+		drift_offset = Vector3.ZERO
+		return
+	_drift_time += delta
+	var w := TAU / maxf(drift_period, 1.0)
+	var across := sin(_drift_time * w) * 0.75 + sin(_drift_time * w * 2.71 + 0.8) * 0.25
+	var up := sin(_drift_time * w * 1.37 + 1.9)
+	var b := Basis.from_euler(Vector3(deg_to_rad(pitch_degrees), _yaw, 0.0))
+	drift_offset = (b.x * across * drift_amount.x + b.y * up * drift_amount.y) * smoothstep(0.0, 1.0, _drift_weight)
+
+
 func _update_transform() -> void:
 	var b := Basis.from_euler(Vector3(deg_to_rad(pitch_degrees), _yaw, 0.0))
-	var cam_pos := _focus + b.z * distance
+	var cam_pos := _focus + drift_offset + b.z * distance
 	snap_offset = Vector2.ZERO
 
 	if pixel_snap:
@@ -89,7 +132,7 @@ func _update_transform() -> void:
 		var texel := size / float(get_viewport().get_visible_rect().size.y)
 		# Use the same interpolated anchor as the follow calculation. Snapping
 		# in world space instead shifts the target's sampling grid every frame.
-		var lag := _focus - _target_position() if target else _focus
+		var lag := _focus + drift_offset - _target_position() if target else _focus
 		var pixels := Vector2(lag.dot(b.x), lag.dot(b.y)) / texel
 		snap_offset = pixels - pixels.round()
 		cam_pos -= (b.x * snap_offset.x + b.y * snap_offset.y) * texel
@@ -147,4 +190,7 @@ func _target_position() -> Vector3:
 func snap_to_target() -> void:
 	if target:
 		_focus = target.global_position
+	_still_time = 0.0
+	_drift_weight = 0.0
+	drift_offset = Vector3.ZERO
 	_update_transform()

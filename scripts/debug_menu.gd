@@ -138,6 +138,12 @@ func set_world_curve(on: bool) -> void:
 		cam.world_curve_enabled = on
 
 
+func set_camera_drift(on: bool) -> void:
+	var cam := _camera()
+	if cam:
+		cam.idle_drift = on
+
+
 func set_info(on: bool) -> void:
 	_info.visible = on
 
@@ -258,6 +264,7 @@ func _build() -> void:
 	grid = _section(box, "Display", 2)
 	_toggle(grid, "World outline", true, set_world_outline)
 	_toggle(grid, "World curve", true, set_world_curve)
+	_toggle(grid, "Camera drift", true, set_camera_drift)
 	_toggle(grid, "Info readout", false, set_info)
 
 
