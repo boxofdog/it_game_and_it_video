@@ -33,6 +33,41 @@ func deepest_shape(who: CharacterMotor) -> float:
 	return low
 
 
+## The lowest vertex of a character's meshes as drawn this frame (skinned on
+## the CPU from the skeleton's finished pose, physics included). Call it
+## from the skeleton's skeleton_updated signal, when that pose is applied.
+var mesh_lowest := {}
+func _record_mesh_lowest(sk: Skeleton3D, key: String) -> void:
+	var low := INF
+	for node in sk.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.skin == null:
+			continue
+		var xf: Array[Transform3D] = []
+		for k in mi.skin.get_bind_count():
+			xf.append(sk.global_transform * sk.get_bone_global_pose(sk.find_bone(mi.skin.get_bind_name(k))) * mi.skin.get_bind_pose(k))
+		for surface in mi.mesh.get_surface_count():
+			var a: Array = mi.mesh.surface_get_arrays(surface)
+			var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			var per := bones.size() / verts.size()
+			for v in verts.size():
+				var p := Vector3.ZERO
+				for j in per:
+					p += xf[bones[v * per + j]] * verts[v] * w[v * per + j]
+				low = minf(low, p.y)
+	mesh_lowest[key] = low
+
+
+func drawn_lowest(who: CharacterMotor) -> float:
+	var sk := who.ragdoll._skeleton()
+	sk.skeleton_updated.connect(_record_mesh_lowest.bind(sk, who.name), CONNECT_ONE_SHOT)
+	for i in 3:
+		await process_frame
+	return mesh_lowest.get(who.name, -INF)
+
+
 func frames(n: int) -> void:
 	for i in n:
 		await physics_frame
@@ -124,6 +159,8 @@ func _initialize() -> void:
 	var hips := player.ragdoll.hips_position()
 	check(lowest > -0.05 and hips.y < 0.3, "he flops down onto the ground, not through it (hips %.2f m up, lowest body %.2f)" % [hips.y, lowest])
 	check(deepest_shape(player) > -0.03, "his shapes, fitted round his mesh, rest on the ground, not in it (lowest %.3f m)" % deepest_shape(player))
+	var drawn: float = await drawn_lowest(player)
+	check(drawn > -0.003, "and no part of him as drawn sinks into it: legs, body, arms or head (lowest vertex %.3f m)" % drawn)
 	check(flat(hips, Vector3(4.5, 0, -2.5)) > 0.2, "carried along by the shove (%.2f m)" % flat(hips, Vector3(4.5, 0, -2.5)))
 	Input.action_press("move_left")
 	await frames(3)
@@ -141,13 +178,13 @@ func _initialize() -> void:
 	var lowest_v := INF
 	for i in 60 * 10:
 		await physics_frame
-		if villager.ragdoll.limp and villager.ragdoll.limp_time > 1.5:
-			lowest_v = minf(lowest_v, deepest_shape(villager))
+		if villager.ragdoll.limp and villager.ragdoll.limp_time > 1.5 and lowest_v == INF:
+			lowest_v = await drawn_lowest(villager)
 		if not villager.ragdoll.limp:
 			up = true
 			break
 	check(up, "and gets back up by itself after lying still (%.1f s limp)" % villager.ragdoll.limp_time)
-	check(lowest_v > -0.03, "lying there, nothing of it sinks into the ground (lowest %.3f m)" % lowest_v)
+	check(lowest_v > -0.003, "lying there, nothing of it as drawn sinks into the ground (lowest vertex %.3f m)" % lowest_v)
 	await frames(60 * 11)
 	check(flat(villager.global_position, home) < 0.05, "motionless, it then goes back to its spot")
 	brain.set_mode(VillagerBrain.Mode.STATIC)

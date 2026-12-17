@@ -13,8 +13,8 @@ extends Node
 ## feet, belly, bum) ride along with the nearest one above them.
 ##
 ## While limp the motor stops steering, its capsule is switched off so the
-## body can roll anywhere, its contact shadow is hidden and its outline stops
-## hugging the floor. The ragdoll collides with the world (layer 1)
+## body can roll anywhere, its contact shadow is hidden and its outline
+## switches from hugging the floor to keeping just clear of the ground. The ragdoll collides with the world (layer 1)
 ## from its own layer (2), so characters walk through a heap rather than
 ## tripping on it. Getting up puts the motor where the hips landed and plays
 ## the get-up clip. The player gets up when you steer again (after a moment);
@@ -45,6 +45,9 @@ const LAYOUT := {
 ## else lies still before getting up on their own (0 = stays down).
 @export var player_min_time := 1.0
 @export var npc_get_up_after := 4.0
+## Added round every fitted shape, so the body rests on the ground with a
+## hair's gap instead of flush with (and slicing into) it.
+@export var skin_margin := 0.015
 @export var linear_damp := 0.3
 @export var angular_damp := 2.5
 
@@ -140,6 +143,7 @@ func _physics_process(delta: float) -> void:
 	if not limp:
 		return
 	limp_time += delta
+	_track_ground()
 	var moving := 0.0
 	for b in _bones:
 		moving = maxf(moving, b.linear_velocity.length())
@@ -162,18 +166,22 @@ func _set_motor_active(on: bool) -> void:
 	if _motor.blob:
 		_motor.blob.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 		_motor.blob.visible = on
-	# The hull outline keeps the shell hugging the floor near the model's
-	# lowest point (see world_outline.gdshader): lying down, that would smear
-	# the body into a dark slab, so it's off while limp.
+	# The hull outline hugs the floor near the model's lowest point (see
+	# world_outline.gdshader): lying down that would smear the body into a
+	# dark slab, so it switches to "lying", keeping its edge just above the
+	# ground under the body (updated as it rolls; see _track_ground).
 	if not on:
 		_floor_offsets.clear()
 	for geo in _motor.visual.find_children("*", "GeometryInstance3D", true, false):
 		var g := geo as GeometryInstance3D
 		if not on:
 			_floor_offsets[g] = g.get_instance_shader_parameter("floor_offset")
-			g.set_instance_shader_parameter("floor_offset", -100.0)
+			g.set_instance_shader_parameter("lying", 1.0)
 		elif _floor_offsets.has(g):
+			g.set_instance_shader_parameter("lying", 0.0)
 			g.set_instance_shader_parameter("floor_offset", _floor_offsets[g] if _floor_offsets[g] != null else 0.0)
+	if not on:
+		_track_ground()
 
 
 func _build(sk: Skeleton3D) -> void:
@@ -210,12 +218,12 @@ func _build(sk: Skeleton3D) -> void:
 		var shape := CollisionShape3D.new()
 		if fit.height <= 0.0:
 			var ball := SphereShape3D.new()
-			ball.radius = fit.radius
+			ball.radius = fit.radius + skin_margin
 			shape.shape = ball
 		else:
 			var capsule := CapsuleShape3D.new()
-			capsule.radius = fit.radius
-			capsule.height = fit.height
+			capsule.radius = fit.radius + skin_margin
+			capsule.height = fit.height + skin_margin * 2.0
 			shape.shape = capsule
 		body.add_child(shape)
 		_sim.add_child(body)
@@ -350,6 +358,15 @@ func _chest_forward() -> Vector3:
 	var f := b.z
 	f.y = 0.0
 	return -f.normalized() if f.length() > 0.2 else Vector3.ZERO
+
+
+## Tell the outline where the ground under the body is (relative to each
+## mesh's origin, which stays where the character stood).
+func _track_ground() -> void:
+	var ground := _floor_below(hips_position())
+	for g in _floor_offsets:
+		if is_instance_valid(g):
+			(g as GeometryInstance3D).set_instance_shader_parameter("floor_offset", ground - (g as GeometryInstance3D).global_position.y)
 
 
 func _floor_below(at: Vector3) -> float:
