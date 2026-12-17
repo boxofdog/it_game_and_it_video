@@ -47,7 +47,7 @@ Unscheduled owner ideas and unresolved design questions. Not a commitment or a s
 
 ## Open design questions
 
-- What does a "day" look like? Real-time clock like *AC*, or in-game days like *Stardew*? *(undecided)*
+- Which schedules, deadlines and social events should progress while the player is away? How should travel between time zones affect them?
 - The Abyssal One's name, and how he "looks" (just bubbles? tentacles? an eye?)
 - What do prayers look like as a resource? A number, physical objects, something stranger?
 - The prototype uses a hand-painted village and generated wilds. How much of the final village should be procedural?

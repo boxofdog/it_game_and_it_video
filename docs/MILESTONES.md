@@ -22,7 +22,7 @@ TECH-01 · CHAR-02 · CHAR-04 · CHAR-05
 - Try [praise](DEV_IDEAS.md#characters-and-village-life) and a [skippable gesture](DEV_IDEAS.md#character-expressiveness) with sample text. Author bulk dialogue after the conditions and presentation work.
 
 ### M03 Build a lasting relationship
-SOC-01 · SOC-03 · TECH-02 · HOME-01
+SOC-01 · SOC-03 · TECH-02 · WORLD-07 · HOME-01
 - [ ] Save, reload, move a resident out and invite them back. A remembered grievance, relationship and dialogue history survive. Upgrade a starter home while occupied.
 - Use two members of one species to test [individuality](DEV_IDEAS.md#villager-collectibility). Keep ordinary invitations independent of cult recruitment.
 

@@ -41,6 +41,10 @@ const QUICK_IDLE := 3.0
 
 var _panel: PanelContainer
 var _info: Label
+var _clock_label: Label
+var _world_status: Label
+@onready var _game := get_node("/root/GameState")
+@onready var _clock: WorldClock = _game.clock
 var _first_button: Button
 var _speed_buttons: Array[Button] = []
 var _mode_buttons: Array[Button] = []
@@ -78,6 +82,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	if is_open():
+		var away: int = _game.seconds_away
+		_clock_label.text = "%s  ·  Away %s%dh %dm %ds" % [_clock.display(),
+				"~" if _game.estimated_away else "", away / 3600, away / 60 % 60, away % 60]
+		if _game.session_error != "":
+			_world_status.text = _game.session_error
 	if _info.visible:
 		_info.text = _info_text()
 
@@ -248,6 +258,7 @@ func set_info(on: bool) -> void:
 
 func _info_text() -> String:
 	var lines := ["%d fps  ·  speed %sx" % [Engine.get_frames_per_second(), str(Engine.time_scale)]]
+	lines.append(_clock.display())
 	var p := _player()
 	if p:
 		var pos := p.global_position
@@ -328,6 +339,7 @@ func _build() -> void:
 	add_child(_panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	_panel.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -347,6 +359,23 @@ func _build() -> void:
 	var grid := _section(box, "Teleport", 3)
 	for s in STATIONS:
 		_button(grid, s[0], teleport.bind(s[1]))
+
+	grid = _section(box, "World clock • local time + debug offset", 4)
+	_clock_label = Label.new()
+	box.add_child(_clock_label)
+	for hour in [6, 12, 18, 0]:
+		_button(grid, "%02d:00" % hour, _clock.set_time.bind(hour, 0))
+	for minutes in [-60, -1, 1, 60]:
+		_button(grid, "%+d min" % minutes, _clock.advance_minutes.bind(minutes))
+	grid = _section(box, "World • edit the tile ahead", 3)
+	_button(grid, "Local time", _clock.reset)
+	_button(grid, "Save now", _save_world)
+	_button(grid, "Load save", _load_world)
+	for action in ["Block", "Bench", "Rotate", "Remove", "Path", "Grass"]:
+		_button(grid, action, _edit_tile.bind(action))
+	_world_status = Label.new()
+	_world_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_world_status)
 
 	grid = _section(box, "Idle animations (closes the menu)", 3)
 	for c in IDLES:
@@ -443,3 +472,49 @@ func _toggle(parent: Control, text: String, on: bool, action: Callable) -> Butto
 	b.toggled.connect(action)
 	parent.add_child(b)
 	return b
+
+
+func _save_world() -> void:
+	_world_status.text = "World saved" if _game.checkpoint() == OK else "Save unavailable"
+
+
+func _load_world() -> void:
+	var errors: Array = _game.reload_session()
+	_world_status.text = "World restored" if errors.is_empty() else str(errors)
+
+
+func _edit_tile(action: String) -> void:
+	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	var p := _player()
+	if not grid or not p:
+		return
+	var facing := posmod(roundi(p.facing_yaw / (PI * 0.5)), 4)
+	var step: Vector2i = WorldGrid.DIR_OFFSETS[posmod(-facing, 4)]
+	var cell := grid.world_to_cell(p.global_position) + step
+	var objects := grid.objects
+	var id := objects.id_at(cell)
+	var ok := false
+	match action:
+		"Remove":
+			ok = objects.remove(id)
+		"Grass", "Path":
+			if objects.can_place(grid, "block", cell):
+				grid.set_kind(cell, WorldGrid.Kind.GRASS if action == "Grass" else WorldGrid.Kind.PATH)
+				grid.rebuild()
+				ok = true
+		_:
+			var rec := objects.at(cell)
+			if action == "Rotate" and rec.is_empty():
+				_world_status.text = "No object at %s" % cell
+				return
+			var rotating := action == "Rotate"
+			var kind: String = rec.kind if rotating else action.to_lower()
+			var turns: int = rec.turns + 1 if rotating else facing
+			var origin := Vector2i(rec.x, rec.z) if rotating else cell
+			var area := objects.footprint(kind, origin, turns)
+			for actor in [p] + _brains().map(func(b): return b.get_parent()):
+				if area.has_point(grid.world_to_cell(actor.global_position)):
+					_world_status.text = "A character is in the way"
+					return
+			ok = objects.move(grid, id, origin, turns) if rotating else objects.place(grid, kind, origin, turns) != ""
+	_world_status.text = ("%s at %s" % [action, cell]) if ok else "Blocked or empty at %s" % cell

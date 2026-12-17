@@ -63,7 +63,8 @@ const GROUND_LEGEND := {
 @export var world_seed: int = 1:
 	set(value):
 		world_seed = value
-		_queue_rebuild(true)
+		if not _restoring:
+			_queue_rebuild(true)
 ## Pick a new random seed every time the game starts (the editor keeps `world_seed`).
 @export var randomize_seed_on_start: bool = false
 @export_tool_button("Reroll lake & forest", "RandomNumberGenerator") var _reroll_button := _reroll
@@ -199,6 +200,9 @@ const GROUND_LEGEND := {
 		deep_water_color = value
 		_queue_rebuild()
 
+## Static scenery and spawn locations that must stay clear of placement.
+@export var reserved_tiles: Array[Rect2i] = []
+var objects := WorldObjects.new()
 var width: int = 0
 var depth: int = 0
 
@@ -221,10 +225,15 @@ var _tree_material: StandardMaterial3D
 var _default_tree_mesh: Mesh
 var _rebuild_queued := false
 var _reload_queued := false
+var _restoring := false
 
 
 func _ready() -> void:
 	add_to_group("world_grid")
+	for rect in reserved_tiles:
+		for x in range(rect.position.x, rect.end.x):
+			for z in range(rect.position.y, rect.end.y):
+				objects.reserved[Vector2i(x, z)] = true
 	if randomize_seed_on_start and not Engine.is_editor_hint():
 		world_seed = randi()
 	_ensure_nodes()
@@ -272,7 +281,7 @@ func get_level(cell: Vector2i) -> int:
 
 
 func set_level(cell: Vector2i, level: int) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_level[_i(cell)] = level
 
 
@@ -284,7 +293,7 @@ func get_kind(cell: Vector2i) -> Kind:
 ## Note: ramps are worked out from the height map; to add one at runtime,
 ## use set_ramp() instead.
 func set_kind(cell: Vector2i, kind: Kind) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_kind[_i(cell)] = kind
 
 
@@ -292,7 +301,7 @@ func set_kind(cell: Vector2i, kind: Kind) -> void:
 ## you walk to go up, `index` counts from the bottom tile (0) and `length` is
 ## the ramp's length in tiles.
 func set_ramp(cell: Vector2i, base_level: int, uphill: Dir, index: int = 0, length: int = 1, stairs: bool = false) -> void:
-	if not in_bounds(cell):
+	if not in_bounds(cell) or not objects.id_at(cell).is_empty():
 		return
 	var i := _i(cell)
 	_kind[i] = Kind.STAIRS if stairs else Kind.RAMP
@@ -379,7 +388,7 @@ func get_lake_depth(cell: Vector2i) -> float:
 
 
 func set_lake_depth(cell: Vector2i, metres: float) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_lake_depth[_i(cell)] = metres
 
 
@@ -388,7 +397,7 @@ func has_tree(cell: Vector2i) -> bool:
 
 
 func set_tree(cell: Vector2i, value: bool) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_tree[_i(cell)] = 1 if value else 0
 
 
@@ -398,7 +407,7 @@ func is_walkable(cell: Vector2i) -> bool:
 	if not in_bounds(cell):
 		return false
 	var k := get_kind(cell)
-	return k != Kind.WATER and k != Kind.FOREST and not has_tree(cell)
+	return k != Kind.WATER and k != Kind.FOREST and not has_tree(cell) and objects.id_at(cell).is_empty()
 
 
 ## Ground you can move across freely, ignoring individual trees (they have
@@ -537,6 +546,7 @@ func _closest(c: Color, legend: Dictionary) -> Variant:
 
 
 func _resize(w: int, d: int) -> void:
+	objects.clear()
 	width = w
 	depth = d
 	var n := w * d

@@ -26,6 +26,10 @@ patron... while choosing whether to **free yourself from** his will or **entrenc
 
 Technical implementation details live in [TECHNICAL.md](TECHNICAL.md).
 
+## World continuity
+
+The village follows local real time. Terrain changes and placed objects persist. Measure time away from the last logout independently of any debug clock adjustment. Which activities progress during an absence remains open.
+
 ## Villager continuity and housing
 
 - **One identity per save.** Once you meet a villager, every future encounter or invitation

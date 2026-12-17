@@ -14,6 +14,8 @@ extends Control
 
 
 func _ready() -> void:
+	if get_tree().current_scene == self:
+		get_node("/root/GameState").start_session(world.find_child("WorldGrid", true, false))
 	# Run after the camera has worked out its snap offset for this frame
 	process_priority = 100
 	game_view.stretch = true

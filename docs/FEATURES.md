@@ -30,7 +30,7 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ✓ | `TEXT-02` | — | Context conditions and variations keyed to relationships and events |
 | ✓ | `TEXT-06` | TEXT-02 | Run the [dialogue coverage auditor](DIALOGUE_COVERAGE.md) independently of runtime UI and art. |
 | ○ | `SOC-01` | — | Keep stable villager IDs (built) and configure personality traits beyond the current ID. |
-| ○ | `TECH-02` | BASE-06 | Extend versioned villager saves to world state. Round-trip stable IDs and migrate an older save. |
+| ✓ | `TECH-02` | BASE-06 | Extend versioned villager saves to world state. Round-trip stable IDs and migrate an older save. |
 | ○ | `TEXT-01` | — | Load editable dialogue, item and patron text by stable ID. Sample dialogue data already exists. |
 | ○ | `TEXT-05` | TEXT-01 | Report missing IDs, conditions and references with the offending source. Extend dialogue checks to new catalogs. |
 | ○ | `UI-01` | BASE-04 | Share menu focus, navigation, confirm, cancel and input restoration across mouse, keyboard and controller. |
@@ -38,13 +38,14 @@ Use compatible placeholders. Add save coverage with each state change. Extend co
 | ○ | `SLICE-01` | INT-01, TECH-01 | Interact with a placeholder spawned from an existing catalog ID. Retain that identity across visual swaps. |
 | ○ | `SLICE-02` | SLICE-01, TEXT-01, TEXT-02 | Present a line and choices, remember a response once and resume control. An optional emote can be skipped. |
 | ○ | `SOC-03` | SOC-01 | Define directional opinions, loyalty and fear over existing persistent relationships. Recall a positive interaction or grievance after return. |
+| ✓ | `WORLD-07` | TECH-02 | Place, rotate and remove persistent tile footprints. Restore blocked cells and collision from stable object IDs. |
 | ○ | `HOME-01` | TECH-02 | Move an existing resident, replace or upgrade their house and edit its interior without resetting history or requiring departure. |
-| ○ | `VILL-01` | — | Configure clock and calendar, advance simulated time and inspect state. Final day length stays open. |
+| ✓ | `VILL-01` | — | Read local time and date, adjust time through the debug menu and measure absence from UTC logout or the last checkpoint. |
 | ○ | `SOC-02` | VILL-01, BASE-06, TECH-01 | Follow a daily schedule, navigate around obstacles and recover when a route changes. |
 | ○ | `ITEM-01` | — | Register item IDs, names and variants. Add, inspect, transfer and save inventory without duplicating items. |
 | ○ | `VILL-02` | ITEM-01, SLICE-02, SOC-01 | Give and receive gifts with preference reactions. Showing an item leaves ownership unchanged. |
 | ○ | `VILL-03` | CHAR-02, ITEM-01 | Equip, swap and restore compatible placeholder clothing through attachments. |
-| ○ | `FURN-01` | ITEM-01, HOME-01, UI-01 | Place, rotate, use and remove furniture. Check footprints and restore the same layout after loading. |
+| ○ | `FURN-01` | ITEM-01, HOME-01, WORLD-07, UI-01 | Place, rotate, use and remove furniture. Check footprints and restore the same layout after loading. |
 | ○ | `ECON-01` | ITEM-01, VILL-01 | Model business owners, sales and income. Verify an item purchase transfers funds and stock once. |
 | ○ | `VILL-05` | SOC-02 | Schedule an ordinary gathering, track attendance and complete it with placeholders. |
 | ○ | `REQUEST-01` | SLICE-02 | A resident initiates a request. Decline or accept, reload pending work and link a single resolution to the promise. |
