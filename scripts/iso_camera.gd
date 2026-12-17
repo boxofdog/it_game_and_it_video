@@ -9,6 +9,8 @@ extends Camera3D
 ## keeps the character on a consistent pixel grid while the world scrolls.
 ## PixelDisplay applies the remaining fraction to the upscaled image.
 
+const SCREEN_OUTLINE := preload("res://shaders/screen_outline.gdshader")
+
 @export var target: Node3D
 @export var follow_speed: float = 6.0
 
@@ -31,6 +33,11 @@ extends Camera3D
 ## Radius of the globe in metres. Smaller = stronger curve. Try 20 to 80.
 @export_range(5.0, 200.0, 1.0) var world_curve_radius: float = 22.0
 
+@export_group("Outline")
+## Outline the world over the finished picture (see screen_outline.gdshader).
+## Characters keep their own outline.
+@export var screen_outline: bool = true
+
 ## Sub-pixel remainder from snapping, in low-res pixels. Read by PixelDisplay.
 var snap_offset: Vector2 = Vector2.ZERO
 
@@ -52,6 +59,8 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_yaw = deg_to_rad(yaw_degrees)
 	_yaw_goal = _yaw
+	if screen_outline:
+		_add_screen_outline()
 	if target:
 		_focus = _target_position()
 	_update_transform()
@@ -104,6 +113,28 @@ func _update_world_curve(b: Basis, origin: Vector3) -> void:
 		RenderingServer.global_shader_parameter_set("pixel_world_size", size / view_height)
 	if target:
 		RenderingServer.global_shader_parameter_set("player_position", _target_position())
+
+
+## A full-screen quad in front of the camera that draws the world's outline.
+func _add_screen_outline() -> void:
+	var quad := MeshInstance3D.new()
+	quad.name = "ScreenOutline"
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(2, 2)
+	quad.mesh = mesh
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.extra_cull_margin = 16384.0  # it covers the screen wherever it is
+	quad.position = Vector3(0, 0, -distance)
+	quad.set_meta("no_curve", true)
+	var mat := ShaderMaterial.new()
+	mat.shader = SCREEN_OUTLINE
+	mat.render_priority = -128  # before other see-through things, so they cover it
+	var env := get_world_3d().environment if get_world_3d() else null
+	if env and env.fog_enabled:
+		mat.set_shader_parameter("fog_begin", env.fog_depth_begin)
+		mat.set_shader_parameter("fog_end", env.fog_depth_end)
+	quad.material_override = mat
+	add_child(quad)
 
 
 ## Where the target is drawn this frame: physics moves it in 60 Hz ticks, and

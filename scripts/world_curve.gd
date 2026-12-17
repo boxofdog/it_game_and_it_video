@@ -11,17 +11,25 @@ extends Node
 ## metadata entry called "no_curve" set to true.
 ##
 ## The curved shader also gives the game its low-poly toon look (flat facets,
-## banded light), and a second pass draws a dark outline. Big surfaces opt out
-## of the outline with a "no_outline" metadata entry on their material.
+## banded light). Outlines come two ways:
+##  - Characters (anything under a CharacterMotor or CharacterVisual), and any
+##    node with a "hull_outline" metadata entry (on it or a parent), keep a hull
+##    outline: a second pass per material, so it can be coloured per part (his
+##    void bits purple, his coat dark). They mark the stencil.
+##  - Everything else is outlined by the camera's screen-space pass (see
+##    screen_outline.gdshader), which follows the finished picture, so a
+##    building made of several pieces gets one clean outline along its real
+##    silhouette and creases.
 
 const CURVED_SHADER := preload("res://shaders/world_curved.gdshader")
+const CURVED_HULL_SHADER := preload("res://shaders/world_curved_hull.gdshader")
 const OUTLINE_SHADER := preload("res://shaders/world_outline.gdshader")
 
 ## Bent geometry can land somewhere its original bounding box wasn't, so give
 ## the renderer some slack before it decides something is off-screen.
 const EXTRA_CULL_MARGIN := 8.0
 
-var _cache: Dictionary = {}  # original material -> curved ShaderMaterial
+var _cache: Dictionary = {}  # [original material, hull] -> curved ShaderMaterial
 
 
 func _enter_tree() -> void:
@@ -39,10 +47,13 @@ func apply_to(node: Node) -> void:
 		return
 	var geo := node as GeometryInstance3D
 	geo.extra_cull_margin = maxf(geo.extra_cull_margin, EXTRA_CULL_MARGIN)
-	geo.material_override = curved(geo.material_override)
+	var hull := wants_hull(geo)
+	if hull:
+		geo.set_instance_shader_parameter("floor_offset", _lowest_point(geo))
+	geo.material_override = curved(geo.material_override, hull)
 
 	if geo is CSGShape3D and "material" in geo:
-		geo.set("material", curved(geo.get("material")))
+		geo.set("material", curved(geo.get("material"), hull))
 	elif geo is MeshInstance3D:
 		var mi := geo as MeshInstance3D
 		if mi.mesh:
@@ -50,19 +61,42 @@ func apply_to(node: Node) -> void:
 				var mat := mi.get_surface_override_material(i)
 				if mat == null:
 					mat = mi.mesh.surface_get_material(i)
-				mi.set_surface_override_material(i, curved(mat))
+				mi.set_surface_override_material(i, curved(mat, hull))
+
+
+## Whether a node keeps the per-material hull outline (see above).
+func wants_hull(node: Node) -> bool:
+	var n := node
+	while n:
+		if n is CharacterMotor or n is CharacterVisual or n.get_meta("hull_outline", false):
+			return true
+		n = n.get_parent()
+	return false
+
+
+## How far below its origin a node's lowest point sits, in world metres, so
+## the hull outline hugs the floor there and not at a mid-air origin.
+func _lowest_point(geo: GeometryInstance3D) -> float:
+	var box := geo.get_aabb()
+	var basis := geo.global_basis
+	var low := INF
+	for i in 8:
+		low = minf(low, (basis * box.get_endpoint(i)).y)
+	return low if low < INF else 0.0
 
 
 ## Returns the curved version of a material (shared, so it's only made once).
-func curved(mat: Material) -> Material:
+## With `hull`, it marks the stencil and carries the hull outline pass.
+func curved(mat: Material, hull := false) -> Material:
 	if not mat is BaseMaterial3D:
 		return mat  # null, already a shader, or something exotic: leave alone
-	if _cache.has(mat):
-		return _cache[mat]
+	var key := [mat, hull]
+	if _cache.has(key):
+		return _cache[key]
 
 	var src := mat as BaseMaterial3D
 	var out := ShaderMaterial.new()
-	out.shader = CURVED_SHADER
+	out.shader = CURVED_HULL_SHADER if hull else CURVED_SHADER
 	out.set_shader_parameter("albedo", src.albedo_color)
 	if src.albedo_texture:
 		out.set_shader_parameter("albedo_texture", src.albedo_texture)
@@ -76,10 +110,10 @@ func curved(mat: Material) -> Material:
 	if src.emission_enabled:
 		out.set_shader_parameter("emission", src.emission)
 		out.set_shader_parameter("emission_energy", src.emission_energy_multiplier)
-	if not src.get_meta("no_outline", false):
+	if hull:
 		var outline := ShaderMaterial.new()
 		outline.shader = OUTLINE_SHADER
 		outline.set_shader_parameter("occlusion_fade", src.get_meta("occlusion_fade", false))
 		out.next_pass = outline
-	_cache[mat] = out
+	_cache[key] = out
 	return out

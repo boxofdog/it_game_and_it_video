@@ -5,6 +5,7 @@
 // the puff's rim: each pixel is one colour or the other, never a blend.
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
+stencil_mode write, compare_always, 1;  // his own outline, not the world's
 #include "res://shaders/dither.gdshaderinc"
 
 uniform vec3 core : source_color = vec3(0.03, 0.0, 0.05);

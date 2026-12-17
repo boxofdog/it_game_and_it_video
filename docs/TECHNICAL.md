@@ -13,7 +13,7 @@ See the [dialogue coverage specification](DIALOGUE_COVERAGE.md).
 | Stairs | [tread profile](../scripts/world_grid.gd), [body movement](../scripts/characters/glb_character_visual.gd), [hand and foot contacts](../scripts/characters/stair_contacts.gd), [crossing tests](../tests/test_stairs.gd) |
 | Death | [death screen](../scripts/death_screen.gd) |
 | Camera and pixel rendering | [camera](../scripts/iso_camera.gd), [display](../scripts/pixel_display.gd), [camera snap tests](../tests/test_camera_snap.gd) |
-| World curvature and toon look | [material adapter](../scripts/world_curve.gd), [shader](../shaders/world_curved.gdshader), [outline](../shaders/world_outline.gdshader), [shared](../shaders/world_curve.gdshaderinc) |
+| World curvature and toon look | [material adapter](../scripts/world_curve.gd), [shader](../shaders/world_curved.gdshader), [character outline](../shaders/world_outline.gdshader) (on [hull bodies](../shaders/world_curved_hull.gdshader)), [world outline](../shaders/screen_outline.gdshader) (added by the [camera](../scripts/iso_camera.gd); skips stencil-marked characters), [shared](../shaders/world_curve.gdshaderinc) |
 | Terrain and collision | [grid](../scripts/world_grid.gd), [map authoring](../assets/maps/README.md) |
 | Procedural wilds | [generator](../scripts/world_generator.gd), [conifer mesh](../scripts/conifer_mesh.gd) |
 | Test range (current level) | [level](../scenes/levels/test_range.tscn), [maps](../assets/maps/README.md), [wall](../scenes/props/test_wall.tscn), [blank house](../scenes/props/blank_house.tscn), [static villager](../scenes/characters/test_villager.tscn), [tests](../tests/test_range.gd) |

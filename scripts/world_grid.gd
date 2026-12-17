@@ -849,7 +849,6 @@ func _get_terrain_material() -> Material:
 		_terrain_material = StandardMaterial3D.new()
 		_terrain_material.vertex_color_use_as_albedo = true
 		_terrain_material.roughness = 1.0
-		_terrain_material.set_meta("no_outline", true)
 	return _terrain_material
 
 
@@ -858,7 +857,6 @@ func _get_water_material() -> Material:
 		_water_material = StandardMaterial3D.new()
 		_water_material.vertex_color_use_as_albedo = true
 		_water_material.roughness = 0.12
-		_water_material.set_meta("no_outline", true)
 	return _water_material
 
 

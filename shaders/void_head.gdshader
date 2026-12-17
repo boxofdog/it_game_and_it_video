@@ -3,6 +3,7 @@
 // colour (his eyes). See scripts/characters/void_head.gd.
 shader_type spatial;
 render_mode unshaded;
+stencil_mode write, compare_always, 1;  // his own outline, not the world's
 
 uniform vec3 core : source_color = vec3(0.0);
 uniform vec3 glow : source_color = vec3(0.30, 0.08, 0.42);

@@ -192,7 +192,7 @@ func _apply(visual: CharacterVisual) -> void:
 		if own == null:
 			own = body.mesh.surface_get_material(i)
 		if world_curve and own is BaseMaterial3D:
-			own = world_curve.curved(own)
+			own = world_curve.curved(own, true)
 		var mat := ShaderMaterial.new()
 		mat.shader = HEAD_SHADER
 		mat.next_pass = _purple(own.next_pass if own else null)
