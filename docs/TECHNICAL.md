@@ -5,6 +5,7 @@
 
 > - Import a fresh checkout with `godot --headless --editor --import`.
 > - Run a suite with `godot --headless --fixed-fps 60 -s res://tests/<test>.gd`.
+> - Run them all, or some by name, with `tools/run_tests.sh` (set `GODOT` to the binary). The whole suite takes about a minute.
 
 <!-- links -->
 [Source · README.md](../README.md#shared-headless-tests) · [docs/TECHNICAL.md](TECHNICAL.md#shared-headless-tests)

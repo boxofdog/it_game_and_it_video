@@ -1,51 +1,37 @@
 # Skills
 
-Short terms the owner can say to start a known routine. Any agent working here follows the routine as written, plus the [workflow](WORKFLOW.md). Combine them freely ("rig, then capture the smize"). Add a term when a routine repeats.
+Skills are routines the owner can start with a short phrase. Each one is a file under [.claude/skills](../.claude/skills) with its procedure, project conventions and tools. Any agent working here follows the file, plus the [workflow](WORKFLOW.md). Chain them freely: "rig, then capture the smize, then ship". When a routine repeats, add a skill.
 
-## See it
+## Basic
 
-| Say | What happens |
-|---|---|
-| **capture** *thing* | A GIF of *thing* through the game camera at the [configured viewport size](../project.godot), with cursor look off. Sent to the owner. Reusable scripts live in [tools](../tools) (`capture_*.gd`). |
-| **contact sheet** *thing* | A grid of stills from a capture, to judge poses frame by frame. |
-| **compare** *A* **vs** *B* | Side-by-side captures, same scene and camera, labelled. Use it for before/after or two options. |
-| **live check** | A grab of the real screen at a named resolution. Pixel runs are counted, so the game's pixels must be even squares. |
-| **story** *beats* | One continuous capture of several beats in order, such as "fall a third time, tantrum, stomp". |
+These are general routines that would carry over to any game project.
 
-## Check it
+| Skill | Say | What it does |
+|---|---|---|
+| [gameplay-capture](../.claude/skills/gameplay-capture/SKILL.md) | capture · GIF · contact sheet · compare · story | Records clips through the game camera and sends a GIF, sheet or side-by-side. |
+| [live-check](../.claude/skills/live-check/SKILL.md) | live check *resolution* | Grabs the real screen and checks the pixels are even blocks. |
+| [test-suite](../.claude/skills/test-suite/SKILL.md) | suite · quick suite | Runs every test (about a minute) or just the changed area's. |
+| [measure-it](../.claude/skills/measure-it/SKILL.md) | measure it | Turns an eyeballed quality into a test in player-visible units. |
+| [bisect-failure](../.claude/skills/bisect-failure/SKILL.md) | bisect | Finds whose change broke a test before touching anything. |
+| [durable-fix](../.claude/skills/durable-fix/SKILL.md) | durable fix | Fixes the cause so it survives reshaping or retexturing. |
+| [owner-review](../.claude/skills/owner-review/SKILL.md) | proposal · park · hold · flavor | Keeps creative calls and writing with the owner. |
+| [ship](../.claude/skills/ship/SKILL.md) | ship | Pull, test, docs, version, commit with evidence, push, report. |
+| [status-report](../.claude/skills/status-report/SKILL.md) | status | Lists what shipped, what's unverified and what's waiting on the owner. |
 
-| Say | What happens |
-|---|---|
-| **suite** | Every headless test in [tests](../tests) runs (see the [README](../README.md#headless-tests)). The report gives pass counts and any failures. |
-| **quick suite** | Only the tests for the area just changed. |
-| **measure it** | A test measures the thing at the game's own pixel size or in game units, so a reshape or retexture can't quietly break it ([face keys](../tests/test_face_keys.gd) is the pattern). |
-| **bisect** *failure* | Find out whose change caused a failure: run the other side's commit alone before blaming or touching it. |
-| **status** | What shipped since the last version, what's unverified, and the open owner decisions (proposals awaiting review). |
+## Bespoke
 
-## Build it
+These only make sense for this game, its characters and its pipeline.
 
-| Say | What happens |
-|---|---|
-| **durable fix** | Fix the cause, not the symptom: nothing tuned to today's pixels, textures or vertex counts. Works after the owner reshapes or retextures. |
-| **debug toggle** *thing* | A button or toggle in the [debug menu](../scripts/debug_menu.gd) for *thing*, with a check in its [test](../tests/test_debug_menu.gd). |
-| **proposal** *idea* | Build it, but mark it "proposal, awaiting owner review" in [Design](DESIGN.md) until the owner approves. |
-| **park** *idea* | Write it in [Dev Ideas](DEV_IDEAS.md) only; build nothing. |
-| **feature** *name* | Add or update its entry, status and prerequisites in [Features](FEATURES.md). |
+| Skill | Say | What it does |
+|---|---|---|
+| [rig-templates](../.claude/skills/rig-templates/SKILL.md) | rig | Regenerates the character and villager templates from Blender. Never touches the skull. |
+| [villager-head](../.claude/skills/villager-head/SKILL.md) | skull's back | Rigs the owner's sculpted animal head onto a villager. |
+| [shared-animation](../.claude/skills/shared-animation/SKILL.md) | shared animation *clip* | Adds a clip every villager gets. Imp-only extras stay his. |
+| [face-key](../.claude/skills/face-key/SKILL.md) | face key *name* | Adds an expression to every head, measured at pixel size, with no blinking during it. |
+| [debug-toggle](../.claude/skills/debug-toggle/SKILL.md) | debug toggle *thing* | Adds a debug menu control or readout, with its test. |
 
-## Characters and art
+## Tools the skills use
 
-| Say | What happens |
-|---|---|
-| **rig** | Regenerate the templates with the [rig script](../tools/blender/rig_character_template.py), with test captures. The villager skull is never overwritten ([models README](../assets/models/README.md)). |
-| **skull's back** | The owner has sculpted an animal head on `villager_skull.blend`. Rig it onto a villager with every face key and clip, then capture it. |
-| **shared animation** *clip* | A clip in the shared set every villager gets, with a preview in the debug menu. The Imp's own extras (the void plume) stay his. |
-| **face key** *name* | A new expression shape key on every head, eased in by the [Blinker](../scripts/characters/blinker.gd). Blinking pauses during it, and it's measured at pixel size. |
-| **imp only** *thing* | Applies to the Imp, not villagers, such as smoke or tantrum effects. |
-
-## Ship it
-
-| Say | What happens |
-|---|---|
-| **ship** | Pull, run the docs check, bump the version, commit with evidence, push to `main`, and report the version, what changed and what's unverified ([workflow](WORKFLOW.md#verify-and-ship)). |
-| **hold** | Commit nothing yet. Show the result and wait for the owner. |
-| **flavor** *spot* | Leave a clearly marked placeholder for the owner's own words. Agents never write flavor text. |
+- [tools/run_tests.sh](../tools/run_tests.sh): the test runner.
+- [tools/capture](../tools/capture): capture base and example, encoder, live check.
+- [tools/blender](../tools/blender): rig and animation generation.
