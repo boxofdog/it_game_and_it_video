@@ -2,7 +2,7 @@ extends "res://tools/capture/capture_base.gd"
 ## A subjugated villager twitching (see Twitch): its head snapping to odd
 ## angles on the ball joint, the torso jerking, an arm flicking. With the
 ## debug menu's cast toggles the Imp is out of the world and the villager has
-## the controls (and the camera). Standing bowed facing the camera into
+## the controls (and the camera). Standing, its spine floppy, facing the camera into
 ## <out>/stand/, then trudging past side on into <out>/walk/, every second
 ## frame (30 fps). The twitches are seeded, so every run is the same. Prints
 ## crops for encode.sh.

@@ -101,6 +101,25 @@ var _rebound_vel := 0.0
 ## a chest it all goes there.
 var tuck := 0.0
 const TUCK_SHARES := {"lowerback": 0.2, "midsection": 0.35, "chest": 0.45}
+## Goo (0..1): a floppy spine (a subjugated villager). Each spine bone bends on
+## a loose spring (`goo_hz`, `goo_damping`), thrown by the hips' acceleration
+## along the ground (`goo_push`) and bobbing with each step (`goo_bounce`), and
+## follows the bend below it (`goo_lag`), so a sway ripples up the back. Even
+## standing still it wanders, swaying `goo_wander` radians at about
+## `goo_wander_hz`. It only bends, never twists, and at most `goo_max` radians a
+## joint, so the body never folds. Twitches (Twitch) land underneath it.
+var goo := 0.0
+var goo_hz := 1.3
+var goo_damping := 0.16
+var goo_push := 0.028
+var goo_bounce := 0.035
+var goo_lag := 0.45
+var goo_wander := deg_to_rad(6.0)
+var goo_wander_hz := 0.35
+var goo_max := deg_to_rad(15.0)
+var goo_offsets: Array[Vector3] = []
+var _goo_vels: Array[Vector3] = []
+var _goo_time := 0.0
 ## Where he's looking, relative to how the clip holds his head, as (pitch,
 ## yaw, roll) in radians: + pitch looks down, + yaw to his left, + roll tips
 ## his head to his left. The eyes (an "eyes" bone at the ball's centre, where
@@ -200,6 +219,9 @@ func _ready() -> void:
 				_soft_vels.append(Vector3.ZERO)
 	if _spine.size() == 1:
 		_spine[_chest] = 1.0
+	for bone in _spine:
+		goo_offsets.append(Vector3.ZERO)
+		_goo_vels.append(Vector3.ZERO)
 	for arm in _arms:
 		var side := skeleton.get_bone_name(arm).right(1)
 		var chain := []
@@ -249,6 +271,9 @@ func reset() -> void:
 	for k in _soft.size():
 		soft_offsets[k] = Vector3.ZERO
 		_soft_vels[k] = Vector3.ZERO
+	for k in goo_offsets.size():
+		goo_offsets[k] = Vector3.ZERO
+		_goo_vels[k] = Vector3.ZERO
 	for side in _noodles.size():
 		for j in _noodles[side].size():
 			noodle_offsets[side][j] = Vector3.ZERO
@@ -299,10 +324,19 @@ func _process_modification_with_delta(delta: float) -> void:
 	_prev_world = world
 	_prev_chest = chest_now
 
+	var hips_vel := (hips_pos - _prev_hips) / delta
+	if hips_vel.length() > 20.0:
+		hips_vel = _prev_hips_vel
+	var hips_accel := ((hips_vel - _prev_hips_vel) / delta).limit_length(80.0)
+	_prev_hips = hips_pos
+	_prev_hips_vel = hips_vel
+
 	var curl := world * Vector3.RIGHT * tuck  # about his own side axis: tipping forward
 	if absf(tuck) > 1e-4:
 		for bone in _spine:  # from the hips up, so each rides the one below
 			_apply(skeleton, bone, curl * _spine[bone], world)
+	if goo > 1e-3:
+		_apply_goo(skeleton, world, hips_accel, delta)
 	if lunge > 1e-3 and reach > 1e-3:
 		_apply_lunge(skeleton, world)
 	if _head >= 0:
@@ -337,12 +371,6 @@ func _process_modification_with_delta(delta: float) -> void:
 	_swing_rebound(skeleton, world)
 	_update_noodles(skeleton, world, delta)
 	# Soft parts: the hips' own acceleration (bounces included) throws them.
-	var hips_vel := (hips_pos - _prev_hips) / delta
-	if hips_vel.length() > 20.0:
-		hips_vel = _prev_hips_vel
-	var hips_accel := ((hips_vel - _prev_hips_vel) / delta).limit_length(80.0)
-	_prev_hips = hips_pos
-	_prev_hips_vel = hips_vel
 	for k in _soft.size():
 		var w := TAU * soft_hz
 		var sv := _soft_vels[k] + (w * w * (-hips_accel * soft_push - soft_offsets[k]) - 2.0 * soft_damping * w * _soft_vels[k]) * delta
@@ -406,6 +434,29 @@ func _swing_rebound(skeleton: Skeleton3D, world: Quaternion) -> void:
 	var lift := world * Vector3.RIGHT * -rebound * (1.0 - reach)
 	for arm in _arms:
 		_apply(skeleton, arm, lift, world)
+
+
+## The floppy spine (see `goo`), from the hips up so each bone rides the one below.
+func _apply_goo(skeleton: Skeleton3D, world: Quaternion, hips_accel: Vector3, delta: float) -> void:
+	_goo_time += delta
+	var side := world * Vector3.RIGHT  # pitching about it tips forward and back
+	var front := world * Vector3.BACK  # rolling about it tips side to side
+	var t := _goo_time * TAU * goo_wander_hz
+	var flat := Vector3(_accel.x, 0.0, _accel.z)
+	var k := 0
+	var below := Vector3.ZERO
+	for bone in _spine:
+		var push := Vector3.UP.cross(-flat) * goo_push + side * hips_accel.y * goo_bounce
+		push += (side * sin(t * 0.73 + 1.3 + k * 1.1) + front * sin(t + k * 0.9)) * goo_wander
+		push += below * goo_lag
+		var r := _spring(goo_offsets[k], _goo_vels[k], push, Vector3.ZERO, goo_hz, goo_damping, goo_max, delta)
+		var bend: Vector3 = r[0]
+		bend.y = 0.0  # bend only, never twist
+		goo_offsets[k] = bend
+		_goo_vels[k] = r[1]
+		_apply(skeleton, bone, bend * goo, world)
+		below = bend
+		k += 1
 
 
 ## Arms out toward `reach_target`, straining (see `reach`), or one arm

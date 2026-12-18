@@ -213,10 +213,11 @@ var natural_speed: Dictionary = {}
 ## Seconds left of a grump after a tantrum (Ragdoll sets it): he scowls, and
 ## stomps (the stomp_walk clip) in place of creeping, walking or running.
 var grumpy := 0.0
-## Subjugated: bowed over, trudging (the subjugated_walk clip in place of
-## creeping, walking or running, at the same speed, so pathing is unchanged)
-## and standing bowed (subjugated_idle), eyes drifting apart under sloping
-## lids (the "subjugated" key), arms hanging loose and floppy (`subjugated_arm_hz`).
+## Subjugated: sagging, its spine floppy (`subjugated_goo`), trudging (the
+## subjugated_walk clip in place of creeping, walking or running, at the same
+## speed, so pathing is unchanged) and standing (subjugated_idle), eyes drifted
+## far apart under sloping lids (the "subjugated" key, also while being
+## subjugated), arms hanging loose and floppy (`subjugated_arm_hz`).
 ## Wins over a grump. Villagers only: the Imp is never subjugated (on the
 ## player it stays off).
 var subjugated := false:
@@ -230,6 +231,11 @@ var subjugated := false:
 ## eased in and out over `twitch_fade` seconds.
 @export var subjugated_twitch := 1.0
 @export var twitch_fade := 0.6
+## While subjugated its spine goes floppy (FollowThrough.goo: this much, 0..1,
+## eased over `goo_fade` seconds) and its head hangs looser (`subjugated_head_hz`).
+@export var subjugated_goo := 1.0
+@export var goo_fade := 1.0
+@export var subjugated_head_hz := 1.6
 var _arm_spring := Vector2(-1, -1)  # the follow-through's own (hz, damping)
 ## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
 var scowl_hold := false
@@ -544,7 +550,8 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
 		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
 		# Subjugated: the beaten-down eyes, unless something angrier shows.
-		var beaten := 1.0 if subjugated and blinker.scowl == 0.0 else 0.0
+		var being := current == &"be_subjugated" and _action_playing
+		var beaten := 1.0 if (subjugated or being) and blinker.scowl == 0.0 else 0.0
 		blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
 	if _follow:
 		if _arm_spring.x < 0.0:
@@ -679,7 +686,8 @@ func _channel_shake(delta: float) -> Vector3:
 func _update_follow(delta: float) -> void:
 	if _follow == null:
 		return
-	_follow.head_hz = head_hz
+	_follow.head_hz = subjugated_head_hz if subjugated else head_hz
+	_follow.goo = move_toward(_follow.goo, subjugated_goo if subjugated else 0.0, delta / goo_fade)
 	_follow.head_damping = head_damping
 	_follow.head_push = head_push
 	_follow.arm_hz = arm_hz

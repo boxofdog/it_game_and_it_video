@@ -660,14 +660,14 @@ for isl in islands:
         moved = v + up * (min(u, ANNOYED_LID * half) - u)
         annoyed.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
 annoyed.value = 0.0
-# A shape key "subjugated" (owner request): worn down and beaten. The eyes
-# drift a little apart, and the top of each is cut on a slant, high at the
+# A shape key "subjugated" (owner request): mindless and derpy. The eyes
+# drift well apart, out toward the sides of the head, and the top of each is cut on a slant, high at the
 # inside corner sloping down to the outside (the opposite of the scowl's).
 # Laid out as the game camera sees the face (like cheery): each eye's points
 # move on screen, then back onto the head along the line of sight.
 SUB_LID_IN = 0.5     # the lid's height at the inside corner (fraction of the half-height above the middle)
 SUB_LID_OUT = -0.3   # ...and at the outside corner
-SUB_APART = 0.4      # how far each eye drifts from the nose (fraction of the pill's half-width)
+SUB_APART = 1.5      # how far each eye drifts from the nose (fraction of the pill's half-width)
 subjugated = body.shape_key_add(name="subjugated", from_mix=False)
 for isl in islands:
     c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
@@ -1095,16 +1095,18 @@ def stomp_upper(p, w):
 gait("stomp_walk", 32, duty=0.36, reach=0.7, hop=0.012, lift=0.18, kick=2.2, upper_fn=stomp_upper,
      twist=5, hike=7, sway=0.03, tilt=4, toe=24, catch=0.0, low_at=0.03, ground=True)
 
-# Subjugated walk (owner's brief): bowed right over, the head craned up and
-# forward to see where it's going, arms dangling straight down from the
+# Subjugated walk (owner's brief, revised): sagging a little (the game's goo
+# springs make the spine floppy), the head tipped up a touch, arms dangling straight down from the
 # shoulders and swinging loosely a beat behind, and labored steps: like the
 # grumpy stomp's heavy, slow tread but without its slam. Each foot drags low
 # and lifts late, the body sinks onto it after it lands and the back slumps a
-# little further with each step before hauling back up. The motor and pathing
+# a little further with each step before hauling back up. The motor and pathing
 # are unchanged; only the look is (the game plays it at the walking speed).
-SUB_BOW = 55    # how far the back bends over (degrees from upright)
-SUB_TILT = 18   # of that, how far the pelvis tips forward
-SUB_CRANE = 62  # the head tipped back to look ahead
+# (Owner: a floppy spine rather than a slump. The clips only sag a little;
+# the game's goo springs (FollowThrough.goo) make the spine loose.)
+SUB_BOW = 12    # how far the back sags over (degrees from upright)
+SUB_TILT = 4    # of that, how far the pelvis tips forward
+SUB_CRANE = 10  # the head tipped back to look ahead
 def hang_arm(side, parent, swing=0.0, out=0.0):
     """The upper arm's turn (as clips give it) that points the arm plumb at the
     ground under `parent` (the chest's whole turn, Quaternion), then swung
@@ -1145,7 +1147,7 @@ def sub_upper(p, w, breath=0.0, chest_extra=0.0):
 gait("subjugated_walk", 36, duty=0.4, reach=0.45, hop=0.01, lift=0.06, kick=1.6, upper_fn=sub_upper,
      twist=4, hike=6, sway=0.025, tilt=SUB_TILT, toe=10, catch=0.1, low_at=0.06, ground=True)
 
-# Subjugated idle (proposal): the same bow standing still, so a subjugated
+# Subjugated idle (proposal): the same sag standing still, so a subjugated
 # villager (villagers only: the Imp is never subjugated) doesn't straighten up whenever it stops: slow, heavy breaths
 # heaving the back, the head bobbing with them, arms hanging and barely swaying.
 def sub_idle_pose(p):

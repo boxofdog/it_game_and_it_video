@@ -162,7 +162,7 @@ func _initialize() -> void:
 			print("    %s: lid drops %.2f / %.2f px, outside end %.2f / %.2f px tall, drifted %.2f px" % [label, a.x, b.x, a.y, b.y, drift])
 			check(minf(a.x, b.x) >= 2.0, "%s's lids slope down from inside to outside (%.2f px)" % [label, minf(a.x, b.x)])
 			check(minf(a.y, b.y) >= 2.0, "and the outside end stays two pixels or more tall (%.2f px)" % minf(a.y, b.y))
-			check(drift >= 0.8, "the eyes drift apart (%.2f px each)" % drift)
+			check(drift >= 3.0, "the eyes drift far apart, mindless (%.2f px each)" % drift)
 			check(absf(a.x - b.x) < 0.3 and absf(a.y - b.y) < 0.3, "both eyes match")
 
 	print("No blinking during an emotion")

@@ -147,6 +147,6 @@ func _apply() -> void:
 			if entry[4] >= 0:
 				mesh.set_blend_shape_value(entry[4], annoyed)
 			if entry[5] >= 0:
-				mesh.set_blend_shape_value(entry[5], subjugated)
+				mesh.set_blend_shape_value(entry[5], subjugated * (1.0 - spin_smear))  # the smear carries the eyes
 			if entry[6] >= 0:
 				mesh.set_blend_shape_value(entry[6], spin_smear)

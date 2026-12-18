@@ -345,6 +345,35 @@ func _initialize() -> void:
 	check(head_peak > 20.0 and head_peak < 75.0, "its head snaps round on the ball joint, unnaturally far (up to %.0f deg)" % head_peak)
 	check(torso_peak > 2.0, "its torso jerks (up to %.1f deg)" % torso_peak)
 	check(arm_peak > 5.0, "and its arms flick and flop (up to %.0f deg)" % arm_peak)
+	# A floppy spine, not a bow: the clip barely sags; the goo springs sway it.
+	var fsk := villager.visual.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var fchest := fsk.find_bone("chest")
+	var sag := rad_to_deg((fsk.get_bone_global_pose(fchest).basis.orthonormalized() * fsk.get_bone_global_rest(fchest).basis.orthonormalized().inverse() * Vector3.UP).angle_to(Vector3.UP))
+	check(sag < 25.0, "no longer bowed right over (the chest %.0f deg from upright)" % sag)
+	var ft: FollowThrough = villager.visual._follow
+	check(is_equal_approx(ft.goo, 1.0), "its spine has gone floppy (goo %.2f)" % ft.goo)
+	var still_sway := 0.0
+	for i in 120:
+		await physics_frame
+		for off: Vector3 in ft.goo_offsets:
+			still_sway = maxf(still_sway, rad_to_deg(off.length()))
+	check(still_sway > 3.0, "standing, it sways like goo (up to %.0f deg a joint)" % still_sway)
+	brain.process_mode = Node.PROCESS_MODE_DISABLED
+	villager.move_direction = Vector3.RIGHT
+	await frames(90)
+	villager.move_direction = Vector3.ZERO
+	var flop := 0.0
+	var bent := 0.0
+	for i in 90:
+		await physics_frame
+		var sum := 0.0
+		for off: Vector3 in ft.goo_offsets:
+			flop = maxf(flop, rad_to_deg(off.length()))
+			sum += off.length()
+		bent = maxf(bent, rad_to_deg(sum))
+	brain.process_mode = Node.PROCESS_MODE_INHERIT
+	check(flop > 8.0, "walking and stopping, its back flops about (up to %.0f deg a joint)" % flop)
+	check(flop <= rad_to_deg(ft.goo_max) + 0.1 and bent < 45.0, "bending, never folding (%.0f deg at most a joint, %.0f deg in all)" % [flop, bent])
 	villager.visual.subjugated = false
 	await frames(120)
 	check(tw.amount == 0.0 and rad_to_deg(tw.head_now.length()) < 1.0, "freed, it settles (head %.1f deg off)" % rad_to_deg(tw.head_now.length()))
@@ -374,6 +403,7 @@ func _initialize() -> void:
 	var last_yaw := NAN
 	var facing_err := 180.0
 	var spot_after_push := Vector3.ZERO
+	var derpy_early := 0.0
 	# The Imp's side: one arm shoving, then both rising with it, hair on end,
 	# head thrown back when its head snaps back.
 	var isk := player.visual.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -447,6 +477,7 @@ func _initialize() -> void:
 			shove = villager.global_position.distance_to(start_at)
 		if i == 40:
 			spot_after_push = villager.global_position
+			derpy_early = villager.visual.blinker.subjugated
 		peak = maxf(peak, vsk.get_bone_global_pose(hips_b).origin.y - rest_hips)
 		var f := vsk.get_bone_pose_rotation(skull_b) * Vector3.BACK
 		var yaw := atan2(f.x, f.z)
@@ -473,6 +504,7 @@ func _initialize() -> void:
 	check(villager.visual.blinker.spin_smear == 0.0, "eye trails end with the spin")
 	check(pushed > 2.0 and spot_after_push.distance_to(start_at) > 0.8, "locking up, it's shoved back from him (to %.1f m)" % pushed)
 	check(peak > 0.6, "it rises into the air (%.2f m)" % peak)
+	check(derpy_early > 0.9, "its eyes go mindless, far apart, while it's being subjugated (%.2f)" % derpy_early)
 	check(facing_err < 15.0, "turning to face him as it rises (%.0f deg off)" % facing_err)
 	check(not brain.is_being_subjugated() and villager.visual.subjugated and not villager.frozen, "then it's down, subjugated, and free to go")
 	check(absf(vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) < 0.1, "back on the ground")
