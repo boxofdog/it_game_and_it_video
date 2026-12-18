@@ -98,10 +98,7 @@ func _initialize() -> void:
 	brain.process_mode = Node.PROCESS_MODE_DISABLED
 	var villager := brain.get_parent() as CharacterMotor
 	var cam := player.get_viewport().get_camera_3d()
-	var container: SubViewportContainer = null
-	for n in main.find_children("*", "SubViewportContainer", true, false):
-		container = n
-	var rows := float(ProjectSettings.get_setting("display/window/size/viewport_height")) / float(container.stretch_shrink if container else 1)
+	var rows := float((main as PixelDisplay).target_rows)  # the picture's rows on any screen
 	var px := cam.size / rows  # metres a screen pixel covers
 	var toward := cam.global_basis.z
 	for who: CharacterMotor in [player, villager]:

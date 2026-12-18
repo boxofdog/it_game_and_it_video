@@ -166,13 +166,13 @@ func _initialize() -> void:
 	check(visual._look_point == null, "cursor outside viewport clears target")
 	visual.look_at_point(point)
 	ctrl.mouse_look = false
-	check(visual._look_point == null and not "mouse look" in main.get_node("UI/ControlsHint").text, "disable clears target and hint")
+	check(visual._look_point == null and not "mouse look" in main.get_node("UI/Scaled/ControlsHint").text, "disable clears target and hint")
 	Input.action_press("look_right")
 	ctrl._update_look(cam, 0.0)
 	check(visual._look_point is Vector3, "right stick works with mouse tracking off")
 	Input.action_release("look_right")
 	ctrl.mouse_look = true
-	check("mouse look" in main.get_node("UI/ControlsHint").text, "enable restores hint")
+	check("mouse look" in main.get_node("UI/Scaled/ControlsHint").text, "enable restores hint")
 	quit(int(failures > 0))
 
 

@@ -18,10 +18,8 @@ script = ExtResource("1_display")
 [node name="GameView" type="SubViewportContainer" parent="."]
 texture_filter = 1
 layout_mode = 0
-offset_right = 1926.0
-offset_bottom = 1086.0
-stretch = true
-stretch_shrink = 3
+offset_right = 642.0
+offset_bottom = 362.0
 
 [node name="World" type="SubViewport" parent="GameView"]
 handle_input_locally = false
@@ -32,7 +30,13 @@ render_target_update_mode = 4
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-[node name="ControlsHint" type="Label" parent="UI"]
+[node name="Scaled" type="Control" parent="UI"]
+layout_mode = 3
+offset_right = 1920.0
+offset_bottom = 1080.0
+mouse_filter = 2
+
+[node name="ControlsHint" type="Label" parent="UI/Scaled"]
 offset_left = 24.0
 offset_top = 20.0
 offset_right = 700.0
@@ -43,7 +47,7 @@ theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 22
 text = ""
 
-[node name="DeathScreen" type="ColorRect" parent="UI"]
+[node name="DeathScreen" type="ColorRect" parent="UI/Scaled"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -53,7 +57,7 @@ mouse_filter = 2
 color = Color(0.02, 0.03, 0.05, 0)
 script = ExtResource("3_death")
 
-[node name="Message" type="Label" parent="UI/DeathScreen"]
+[node name="Message" type="Label" parent="UI/Scaled/DeathScreen"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -64,7 +68,7 @@ theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="DebugMenu" type="Control" parent="UI"]
+[node name="DebugMenu" type="Control" parent="UI/Scaled"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

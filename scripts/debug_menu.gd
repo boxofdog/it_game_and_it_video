@@ -4,8 +4,9 @@ extends Control
 ## game; close it (F1, Back, Esc or B) to watch what you picked. Teleport to
 ## the test range's stations, play any idle animation, shorten the idle
 ## rhythm, place a test entity, change the game speed, switch the world outline and curve, the
-## camera drift and the Imp's cursor look, and show
-## an info readout (FPS, position, tile, idle schedule) that stays up while you
+## camera drift and the Imp's cursor look, vsync and finer pixels, and show
+## an info readout (FPS and frame time, the picture's size and pixel size,
+## position, tile, idle schedule) that stays up while you
 ## play. A tool for testing, not part of the game: it lives in main.tscn's UI
 ## layer and builds itself in code.
 
@@ -303,12 +304,42 @@ func tantrum_now() -> void:
 	p.ragdoll.throw_tantrum()
 
 
+## The pixel display (the main scene's root), or null outside it.
+func _display() -> Control:
+	var node := get_parent()
+	while node and not ("target_rows" in node):
+		node = node.get_parent()
+	return node as Control
+
+
+## Vsync on (the default: the frame rate follows the monitor, 120 on a 120 Hz
+## screen) or off (as fast as it can draw, to see the headroom).
+func set_vsync(on: bool) -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED)
+
+
+## Finer pixels: a 480-row picture (3x at 1440p) instead of the usual 360, to
+## compare on a real screen; off goes back to the approved look.
+func set_finer_pixels(on: bool) -> void:
+	var display := _display()
+	if display:
+		display.target_rows = 480 if on else 360
+
+
 func set_info(on: bool) -> void:
 	_info.visible = on
 
 
 func _info_text() -> String:
-	var lines := ["%d fps  ·  speed %sx" % [Engine.get_frames_per_second(), str(Engine.time_scale)]]
+	var fps := Engine.get_frames_per_second()
+	var lines := ["%d fps (%.1f ms)  ·  speed %sx" % [fps, 1000.0 / maxf(1.0, fps), str(Engine.time_scale)]]
+	var display := _display()
+	if display:
+		var picture: Vector2i = display.world.size - Vector2i(2, 2)  # less its spare edge pixels
+		var vsync := DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED
+		var screen: Vector2 = display.size.round()
+		lines.append("picture %d x %d at %dx on %d x %d  ·  vsync %s" % [picture.x, picture.y, display.pixel_scale,
+				int(screen.x), int(screen.y), "on" if vsync else "off"])
 	lines.append(_clock.display())
 	var p := _player()
 	if p:
@@ -501,6 +532,8 @@ func _build() -> void:
 	_toggle(grid, "Camera drift", true, set_camera_drift)
 	_toggle(grid, "Cursor look", true, set_cursor_look)
 	_toggle(grid, "Info readout", false, set_info)
+	_toggle(grid, "Vsync", true, set_vsync)
+	_toggle(grid, "Finer pixels", false, set_finer_pixels)
 
 
 func _section(box: VBoxContainer, heading: String, columns: int) -> GridContainer:
