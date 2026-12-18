@@ -1,0 +1,291 @@
+extends SceneTree
+## Run with --headless --fixed-fps 60 -s res://tests/test_villager_states.gd.
+## The test villager's three debug modes (Testing, Static, Motionless), the
+## Imp shoving it, and ragdolls going limp and getting back up.
+
+var failures := 0
+var player: CharacterMotor
+var villager: CharacterMotor
+var brain: VillagerBrain
+
+
+func check(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	if not ok:
+		failures += 1
+
+
+func flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## The lowest point of any of a ragdoll's shapes (world y; the ground here is 0).
+func deepest_shape(who: CharacterMotor) -> float:
+	var low := INF
+	for b in who.ragdoll._bones:
+		var shape := (b.get_child(0) as CollisionShape3D).shape
+		var xf := b.global_transform
+		if shape is SphereShape3D:
+			low = minf(low, xf.origin.y - shape.radius)
+		elif shape is CapsuleShape3D:
+			var half: float = maxf(shape.height * 0.5 - shape.radius, 0.0)
+			low = minf(low, xf.origin.y - absf(xf.basis.y.normalized().y) * half - shape.radius)
+	return low
+
+
+## The lowest vertex of a character's meshes as drawn this frame (skinned on
+## the CPU from the skeleton's finished pose, physics included). Call it
+## from the skeleton's skeleton_updated signal, when that pose is applied.
+var mesh_lowest := {}
+func _record_mesh_lowest(sk: Skeleton3D, key: String) -> void:
+	mesh_lowest[key] = preload("res://tools/skinned_floor.gd").lowest(sk)
+
+
+func drawn_lowest(who: CharacterMotor) -> float:
+	var sk := who.ragdoll._skeleton()
+	sk.skeleton_updated.connect(_record_mesh_lowest.bind(sk, who.name), CONNECT_ONE_SHOT)
+	for i in 3:
+		await process_frame
+	return mesh_lowest.get(who.name, -INF)
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+## The Imp walks into the villager from 2 m north for `secs`.
+func push_villager(secs: float) -> void:
+	player.teleport(villager.global_position + Vector3(0, 0.05, -2.0))
+	await frames(5)
+	player.move_direction = Vector3(0, 0, 1)
+	await frames(int(secs * 60))
+	player.move_direction = Vector3.ZERO
+	player.teleport(brain.home + Vector3(4, 0.05, -4))  # out of the way
+	await frames(5)
+
+
+func _initialize() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await frames(10)
+	player = main.find_child("Player", true, false)
+	player.get_node("Controller").process_mode = Node.PROCESS_MODE_DISABLED
+	player.get_node("IdleFidgets").process_mode = Node.PROCESS_MODE_DISABLED
+	villager = main.find_child("TestVillager", true, false)
+	brain = villager.get_node("Brain")
+	var home := brain.home
+
+	check(brain.mode == VillagerBrain.Mode.TESTING, "the test villager starts out wandering about (Testing)")
+
+	print("Static")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+	await frames(2)
+	check(brain.mode == VillagerBrain.Mode.STATIC and not villager.pushable, "static: locked to its spot")
+	await push_villager(1.5)
+	check(flat(villager.global_position, home) < 0.05, "walking into it doesn't move it (%.2f m)" % flat(villager.global_position, home))
+
+	print("Motionless")
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	check(villager.pushable, "it can be shoved")
+	await frames(180)
+	check(flat(villager.global_position, home) < 0.05, "it doesn't walk off by itself")
+	await push_villager(1.5)
+	var shoved := flat(villager.global_position, home)
+	check(shoved > 0.5, "the Imp shoves it off its spot (%.2f m)" % shoved)
+	await frames(60 * 8)
+	check(flat(villager.global_position, home) > 0.4, "it stays there for a while (%.1f s to go)" % brain.return_in)
+	await frames(60 * 3)
+	check(flat(villager.global_position, home) < 0.05, "10 s after the shove it's back on its spot")
+	await push_villager(1.0)
+	check(flat(villager.global_position, home) > 0.3, "shoved again")
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	await frames(2)
+	check(flat(villager.global_position, home) < 0.05, "picking Motionless again sends it straight back")
+	player.teleport(home + Vector3(2.0, 0.05, 0.0))  # to its side (it faces +Z)
+	await frames(60 * 3)
+	var to := player.global_position - villager.global_position
+	var err := rad_to_deg(absf(angle_difference(villager.facing_yaw, atan2(-to.x, -to.z))))
+	check(err < 12.0, "with the Imp beside it, it turns to face him (%.0f deg off)" % err)
+	player.teleport(home + Vector3(6, 0.05, -6))
+	await frames(10)
+
+	print("Testing")
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	var furthest := 0.0
+	var travelled := 0.0
+	var last := villager.global_position
+	for i in 60 * 25:
+		await physics_frame
+		furthest = maxf(furthest, flat(villager.global_position, home))
+		travelled += flat(villager.global_position, last)
+		last = villager.global_position
+	check(travelled > 1.0, "it strolls about on its own (%.1f m walked)" % travelled)
+	check(furthest < brain.wander_radius + 0.5, "staying near home (at most %.1f m away)" % furthest)
+	await push_villager(1.0)
+	check(villager.pushable, "and can be shoved")
+
+	print("Static again")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+	await frames(2)
+	check(flat(villager.global_position, home) < 0.05 and absf(angle_difference(villager.facing_yaw, brain.home_facing)) < 0.01, "switching to static locks it back on its spot, facing as it started")
+
+	print("Ragdoll")
+	player.teleport(Vector3(4.5, 0.05, -2.5))
+	await frames(10)
+	check(player.ragdoll.go_limp(Vector3(1.5, 1.0, 0)), "the Imp goes limp")
+	await frames(2)
+	var shape := player.get_node("Collision") as CollisionShape3D
+	check(shape.disabled and player.frozen, "his capsule is off and he stops steering")
+	await frames(120)
+	var lowest := INF
+	for b in player.ragdoll._bones:
+		lowest = minf(lowest, b.global_position.y)
+	var hips := player.ragdoll.hips_position()
+	check(lowest > -0.05 and hips.y < 0.3, "he flops down onto the ground, not through it (hips %.2f m up, lowest body %.2f)" % [hips.y, lowest])
+	check(deepest_shape(player) > -0.03, "his shapes, fitted round his mesh, rest on the ground, not in it (lowest %.3f m)" % deepest_shape(player))
+	var drawn: float = await drawn_lowest(player)
+	check(drawn > -0.003, "and no part of him as drawn sinks into it: legs, body, arms or head (lowest vertex %.3f m)" % drawn)
+	check(flat(hips, Vector3(4.5, 0, -2.5)) > 0.2, "carried along by the shove (%.2f m)" % flat(hips, Vector3(4.5, 0, -2.5)))
+	var cam := player.get_viewport().get_camera_3d()
+	var on_body: float = flat(cam.get("_focus"), hips)
+	check(on_body < 0.2, "the camera follows his body, not the spot he was knocked from (%.2f m off)" % on_body)
+	Input.action_press("move_left")
+	await frames(3)
+	Input.action_release("move_left")
+	check(not player.ragdoll.limp and not shape.disabled, "steering gets him back up")
+	check(player.ragdoll.rising and player.frozen and player.visual.current == &"get_up_prone",
+			"with the prone get-up clip, not steerable meanwhile")
+	await frames(2)
+	check(not player.find_children("*", "PoseFade", true, false).is_empty(), "blending from the pose he lay in")
+	await frames(40)
+	var coat := player.find_child("Coat", true, false) as GeometryInstance3D
+	var lying_mid: float = coat.get_instance_shader_parameter("lying")
+	check(lying_mid > 0.5, "face down in the get-up, his outline keeps clear of the ground as when limp (lying %.2f)" % lying_mid)
+	var drawn_up: float = await drawn_lowest(player)
+	check(drawn_up > -0.03, "getting up, he doesn't sink into the ground (lowest vertex %.3f m)" % drawn_up)
+	var waited := 0
+	while player.ragdoll.rising and waited < 60 * 5:
+		await physics_frame
+		waited += 1
+	check(not player.ragdoll.rising and not player.frozen, "up and steerable again after %.1f s" % (waited / 60.0 + 0.7))
+	check(player.is_on_floor() and flat(player.global_position, hips) < 0.15, "standing where his hips landed")
+	var floors_ok := true
+	for g: GeometryInstance3D in player.visual.find_children("*", "GeometryInstance3D", true, false):
+		var lying_now = g.get_instance_shader_parameter("lying")
+		var feet: float = player.global_position.y - g.global_position.y
+		if g.get_instance_shader_parameter("floor_offset") != null:
+			floors_ok = floors_ok and absf(float(g.get_instance_shader_parameter("floor_offset")) - feet) < 0.02 \
+					and (lying_now == null or float(lying_now) == 0.0)
+	check(floors_ok, "standing again, every part's outline (coat and collar too) hugs the floor at his feet, not its own lowest point")
+
+	print("Tantrum")
+	var head: VoidHead = player.find_children("*", "VoidHead", false, false)[0]
+	var blinker: Blinker = player.visual.blinker
+	check(player.ragdoll.tumbles_counted() == 1, "that tumble counts toward a tantrum")
+	var scowl := 0.0
+	var skel: Skeleton3D = player.visual.find_children("*", "Skeleton3D", true, false)[0]
+	var head_bone := skel.find_bone("head")
+	var chest_bone := skel.find_bone("chest")
+	var head_poses: Array[Quaternion] = []
+	var smear := 1.0
+	var tilt := 0.0
+	var plume_before_bubbles := -1
+	for round in 2:
+		player.ragdoll.go_limp(Vector3(0, 1.0, 1.0))
+		await frames(60)
+		player.ragdoll.get_up()
+		waited = 0
+		while player.ragdoll.rising and waited < 60 * 10:
+			await physics_frame
+			scowl = maxf(scowl, blinker.scowl)
+			if player.ragdoll.tantrums > 0:
+				# His head on his chest while he seethes, before he blows.
+				if head.bubble_puffs > 0 and head.plume_puffs == 0:
+					var rel := skel.get_bone_global_pose(chest_bone).basis.inverse() * skel.get_bone_global_pose(head_bone).basis
+					head_poses.append(rel.get_rotation_quaternion())
+					smear = maxf(smear, skel.get_bone_pose_scale(head_bone).x)
+					# A shake turns round his neck: the head's up axis doesn't roll
+					# sideways on the chest (his chin lifting is fine).
+					tilt = maxf(tilt, rad_to_deg(asin(absf(rel.y.normalized().x))))
+				if plume_before_bubbles < 0 and head.bubble_puffs > 0:
+					plume_before_bubbles = head.plume_puffs
+			waited += 1
+		if round == 0:
+			check(player.ragdoll.tantrums == 0 and scowl == 0.0, "the second tumble is just a get-up")
+	check(player.ragdoll.tantrums == 1, "the third tumble in a short while ends in a tantrum")
+	check(scowl > 0.9, "glaring with angry eyes (scowl %.2f)" % scowl)
+	var swing := 0.0
+	for a in head_poses:
+		for b in head_poses:
+			swing = maxf(swing, rad_to_deg(a.angle_to(b)))
+	check(swing > 40.0, "shaking his head hard as he seethes (it swings through %.0f degrees)" % swing)
+	check(smear > 1.25 and tilt < 10.0, "turning on his neck (rolling at most %.0f degrees sideways) and smearing wide on the fastest swings (%.2fx)" % [tilt, smear])
+	check(head.bubble_puffs > 20 and plume_before_bubbles == 0, "smoke bubbling out of his face before he blows (%d puffs)" % head.bubble_puffs)
+	check(head.plume_puffs > 40, "and blowing a plume of void smoke out of his head (%d puffs)" % head.plume_puffs)
+	check(not player.frozen and player.ragdoll.tumbles_counted() == 0, "then he can go again, the count starting afresh")
+	var pre := player.get_node("Controller")
+	pre.process_mode = Node.PROCESS_MODE_DISABLED
+
+	print("Grump")
+	check(player.ragdoll.grumpy_left > 8.0, "after the tantrum he's in a grump (%.1f s left)" % player.ragdoll.grumpy_left)
+	# Asked to sprint round in a gentle circle (so he meets nothing).
+	player.sprinting = true
+	var t := 0.0
+	var stomp_pace: float = player.visual.natural_speed.get(&"stomp_walk", 0.0)
+	var paces: Array[float] = []
+	var clips_seen := {}
+	var low_scowl := 1.0
+	var neck: Node3D = player.visual.get_attachment(CharacterVisual.ATTACH_NECK)
+	var neck_ys: Array[float] = []
+	var sunk := INF
+	while player.ragdoll.grumpy_left > 0.0 and t < 12.0:
+		player.move_direction = Vector3(sin(t), 0, cos(t))
+		await physics_frame
+		t += 1.0 / 60.0
+		if t > 1.5 and player.ragdoll.grumpy_left > 1.0:
+			paces.append(Vector2(player.velocity.x, player.velocity.z).length())
+			clips_seen[player.visual.current] = true
+			low_scowl = minf(low_scowl, blinker.scowl)
+			neck_ys.append(neck.global_position.y - player.global_position.y)
+			if neck_ys.size() % 37 == 0 and neck_ys.size() < 400:
+				sunk = minf(sunk, await drawn_lowest(player))
+	paces.sort()
+	var pace: float = paces[paces.size() / 2] if not paces.is_empty() else 0.0
+	check(clips_seen.keys() == [&"stomp_walk"], "he stomps the whole time, whatever he's asked (%s)" % [clips_seen.keys()])
+	check(stomp_pace > 0.3 and absf(pace - stomp_pace) < 0.15, "at the stomp's own pace, sprint ignored (%.2f m/s; the clip's feet %.2f)" % [pace, stomp_pace])
+	check(low_scowl > 0.9, "scowling all the while (lowest %.2f)" % low_scowl)
+	check(head.simmer_puffs > 80, "his head simmering, bubbling smoke as he stomps (%d puffs)" % head.simmer_puffs)
+	var bob: float = neck_ys.max() - neck_ys.min()
+	check(bob < 0.025, "heavy, not bouncy: his head bobs %.3f m (a walk is about 0.036)" % bob)
+	check(sunk > -0.006, "nothing of him dips through the floor as he stomps (lowest vertex %.3f m)" % sunk)
+	check(t > 9.0 and t < 11.0, "for about 10 s (%.1f s)" % t)
+	for i in 90:
+		player.move_direction = Vector3(sin(t), 0, cos(t))
+		await physics_frame
+		t += 1.0 / 60.0
+	check(player.visual.current == &"run" and blinker.scowl == 0.0 and player.pace_override == 0.0, "then he's himself again, sprinting (%s)" % player.visual.current)
+	player.sprinting = false
+	player.move_direction = Vector3.ZERO
+	await frames(60)
+
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	await frames(2)
+	check(villager.ragdoll.go_limp(Vector3(0, 0, 2.0)), "the villager goes limp")
+	var up := false
+	var lowest_v := INF
+	for i in 60 * 10:
+		await physics_frame
+		if villager.ragdoll.limp and villager.ragdoll.limp_time > 1.5 and lowest_v == INF:
+			lowest_v = await drawn_lowest(villager)
+		if not villager.ragdoll.limp:
+			up = true
+			break
+	check(up, "and gets back up by itself after lying still (%.1f s limp)" % villager.ragdoll.limp_time)
+	check(lowest_v > -0.003, "lying there, nothing of it as drawn sinks into the ground (lowest vertex %.3f m)" % lowest_v)
+	await frames(60 * 14)
+	check(flat(villager.global_position, home) < 0.05, "motionless, once up it then goes back to its spot")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+
+	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
+	quit(failures)

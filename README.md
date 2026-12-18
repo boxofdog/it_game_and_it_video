@@ -1,27 +1,34 @@
-# It Game (working title)
+# It Game
 
-A 3D Godot game. See [design](docs/DESIGN.md) for the pitch.
+<!-- mirror:pitch -->
+<a id="shared-pitch"></a>
 
-**Docs:** [Design](docs/DESIGN.md) · [Roadmap](docs/MILESTONES.md) · [Features](docs/FEATURES.md) · [Dev ideas](docs/DEV_IDEAS.md) · [Technical](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
+> An *Animal Crossing* × *Cult of the Lamb* **debt-em-up**. You owe your soul to a malevolent patron. Build a following in a small village, generate prayers and decide whether to free yourself or become more deeply entangled.
 
-**Next:** [Technical character foundation](docs/MILESTONES.md#m01-technical-character-foundation).
+<!-- links -->
+[Source · docs/DESIGN.md](docs/DESIGN.md#shared-pitch) · [README.md](README.md#shared-pitch)
+<!-- /shared -->
+
+[Design](docs/DESIGN.md) · [Milestones](docs/MILESTONES.md) · [Features](docs/FEATURES.md) · [Dev Ideas](docs/DEV_IDEAS.md) · [Technical index](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md) · [Skills](docs/SKILLS.md)
 
 ## Run
 
-Download the version specified in [project.godot](project.godot) from [Godot](https://godotengine.org/download) (standard, not .NET), clone the repo, import `project.godot`, press F5.
+1. Install standard [Godot](https://godotengine.org/download) matching `config/features` in [project.godot](project.godot).
+2. Clone the repo, import that file and press F5. See the in-game hint and the project's Input Map for controls.
 
-Controls: [Godot input settings](project.godot#L23) and the in-game hint.
+## Headless tests
 
-Tests: `godot --headless --path . -s res://tests/<test>.gd` for each file in [tests](tests). Dialogue coverage: [data/dialogue](data/dialogue/README.md).
+<!-- source:headless-tests -->
+<a id="shared-headless-tests"></a>
 
-## Create assets
+> - Import a fresh checkout with `godot --headless --editor --import`.
+> - Run a suite with `godot --headless --fixed-fps 60 -s res://tests/<test>.gd`.
+> - Run them all, or some by name, with `tools/run_tests.sh` (set `GODOT` to the binary). The whole suite takes about a minute.
 
-- [Paint the village maps](assets/maps/README.md).
-- Characters: [Blender model, rig and export conventions](assets/models/README.md).
-- Props: export glTF Binary (.glb) → `assets/models/`; face -Y with +Y Up. Blockbench is optional.
-- Scale: 1 Blender unit = 1 m in Godot (optional Blockbench: 16 pixels = 1 m). Player ~1.1 m; houses ~4 m wide. Face -Z in Godot/Blockbench.
-- Use hard-edged textures (~16–32 pixels/m); prioritize bold shapes. Subdivide large flat surfaces every 1–2 m for world curvature.
-- Put PNGs in `assets/textures/`, music (.ogg) and SFX (.wav/.ogg) in `assets/audio/`, UI and fonts in their respective asset folders.
-- Commit asset `.import` settings, not the `.godot/` cache.
+<!-- links -->
+[Source · README.md](README.md#shared-headless-tests) · [docs/TECHNICAL.md](docs/TECHNICAL.md#shared-headless-tests)
+<!-- /shared -->
 
-See [workflow](docs/WORKFLOW.md) for contribution rules.
+## Authoring
+
+[Maps](assets/maps/README.md) · [Models and other assets](assets/models/README.md) · [Villagers](data/villagers/README.md) · [Dialogue and coverage](data/dialogue/README.md)

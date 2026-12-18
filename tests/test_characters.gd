@@ -99,11 +99,20 @@ func _initialize() -> void:
 			pivot_feet.append(skel.global_transform * skel.get_bone_global_pose(foot).origin)
 		elif pivot_clip != &"" and own.current == &"run":
 			scrambled = maxf(scrambled, own.animation_player.speed_scale)
+	# While the peg is down: after stepping onto it (the first 0.1 s) and
+	# before it lifts off into the first scramble step.
+	var planted: Array[Vector3] = []
+	var low := INF
+	for p in pivot_feet:
+		low = minf(low, p.y)
+	for p in pivot_feet.slice(6):
+		if p.y < low + 0.01:
+			planted.append(p)
 	var foot_drift := 0.0
-	for p in pivot_feet.slice(2):  # once blended into the pivot pose
-		foot_drift = maxf(foot_drift, Vector2(p.x - pivot_feet[2].x, p.z - pivot_feet[2].z).length())
+	for p in planted:
+		foot_drift = maxf(foot_drift, Vector2(p.x - planted[0].x, p.z - planted[0].z).length())
 	check(pivot_clip in [&"pivot_l", &"pivot_r"], "then pivots round on one peg (%s)" % pivot_clip)
-	check(pivot_feet.size() > 4 and foot_drift < 0.04, "the pivot peg stays planted (drifts %.1f cm while turning)" % (foot_drift * 100))
+	check(planted.size() >= 6 and foot_drift < 0.04, "the pivot peg stays planted (drifts %.1f cm over %d frames down)" % [foot_drift * 100, planted.size()])
 	check(pivot_speed < 0.7, "he stays on the spot while pivoting (%.2f m/s)" % pivot_speed)
 	check(scrambled > 1.3, "then scrambles off with frantic steps (run at %.1fx)" % scrambled)
 	for i in 20: await physics_frame
@@ -111,6 +120,37 @@ func _initialize() -> void:
 	Input.action_release("move_right")
 	Input.action_release("sprint")
 	for i in 60: await physics_frame
+	player.teleport(spawn)
+	for i in 10: await physics_frame
+	# On a keyboard the next key comes a beat after letting go (or both are
+	# briefly held, cancelling out); the spin must still happen, both ways.
+	print("Keyboard reversals: a late key or an overlap still skids and spins")
+	for case in [["gap 5 frames", "move_left", "move_right", 5, false], ["gap 10 frames", "move_right", "move_left", 10, false],
+			["both held 4 frames", "move_left", "move_right", 4, true]]:
+		player.teleport(spawn)
+		for i in 10: await physics_frame
+		Input.action_press("sprint")
+		Input.action_press(case[1])
+		for i in 70: await physics_frame
+		if case[4]:
+			Input.action_press(case[2])  # both down: no direction for a moment
+			for i in case[3]: await physics_frame
+			Input.action_release(case[1])
+		else:
+			Input.action_release(case[1])
+			for i in case[3]: await physics_frame
+			Input.action_press(case[2])
+		var skid := false
+		var spun: StringName = &""
+		for i in 50:
+			await physics_frame
+			skid = skid or player.skidding
+			if player.pivoting and own.current in [&"pivot_l", &"pivot_r"]:
+				spun = own.current
+		check(skid and spun != &"", "%s: skids and pivots (%s)" % [case[0], spun])
+		Input.action_release(case[2])
+		Input.action_release("sprint")
+		for i in 40: await physics_frame
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
@@ -384,7 +424,8 @@ func _initialize() -> void:
 		await physics_frame
 		await process_frame
 		if i >= 16 and i <= 36:
-			squinting = squinting and own.blinker.amount > 0.75 and own.blinker.amount < 0.95
+			# (a blink already under way may shut them fully for a moment)
+			squinting = squinting and own.blinker.amount > 0.75 and (own.blinker.amount < 0.95 or own.blinker._t >= 0.0)
 		yaws.append(head_skel.get_bone_pose_rotation(head_bone).get_euler().y)
 		if i > 12 and player.shaking: top_speed = maxf(top_speed, Vector2(player.velocity.x, player.velocity.z).length())
 	var swings := 0
@@ -451,10 +492,9 @@ func _initialize() -> void:
 	var fctrl: Node = player.get_node("Controller")
 	fctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	player.move_direction = Vector3.ZERO
-	fid.first_fidget = 0.5
-	fid.fidget_gap_min = 0.5
-	fid.fidget_gap_max = 0.6
-	fid.wave_after = 2000.0
+	fid.first_wait = 0.5
+	fid.gap = 0.5
+	fid.fidgets_before_wave = 99
 	fid._reset()
 	var fidgeted := &""
 	for i in 120:
@@ -470,7 +510,7 @@ func _initialize() -> void:
 	check(Vector2(player.velocity.x, player.velocity.z).length() > 1.0, "and off he goes")
 	player.move_direction = Vector3.ZERO
 	for i in 60: await physics_frame
-	fid.first_fidget = 1000.0
+	fid.first_wait = 1000.0
 	fid._reset()
 	for clip in [&"fidget_sneeze", &"fidget_scratch"]:
 		var before := void_head.fidget_puffs
@@ -487,26 +527,41 @@ func _initialize() -> void:
 			check(lag > 0.06, "the smoke hair trails his head's moves, not stuck rigid (tip shifts %.2f m)" % lag)
 		check(void_head.fidget_puffs - before > 10, "%s lets off void (%d puffs)" % [clip, void_head.fidget_puffs - before])
 		for i in 30: await physics_frame
-	fid.wave_after = 1.5
+	fid.first_wait = 0.5
+	fid.gap = 0.5
+	fid.fidgets_before_wave = 2
+	own.stop_action()  # the scratch above may still be going
+	for i in 30: await physics_frame
 	fid._reset()
-	var waves: Array[StringName] = []
+	var seen: Array[StringName] = []
 	var facing_err := 180.0
-	for i in 1500:
+	for i in 3000:
 		await physics_frame
-		if own.current in IdleFidgets.WAVES and (waves.is_empty() or waves[-1] != own.current):
-			waves.append(own.current)
-			var cam_back := player.get_viewport().get_camera_3d().global_basis.z
-			facing_err = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-cam_back.x, -cam_back.z))))
-		if waves.size() == 3:
+		var c: StringName = own.current if own.is_playing_action() else &""
+		if c != &"" and (c in IdleFidgets.FIDGETS or c in IdleFidgets.WAVES) and (seen.is_empty() or seen[-1] != c):
+			seen.append(c)
+			if c in IdleFidgets.WAVES:
+				var cam_back := player.get_viewport().get_camera_3d().global_basis.z
+				facing_err = rad_to_deg(absf(angle_difference(player.facing_yaw, atan2(-cam_back.x, -cam_back.z))))
+		if seen.size() == 5:
 			break
-	check(waves == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "after a long wait he faces you and waves, harder, then both arms (%s, %.0f deg off)" % [waves, facing_err])
+	var fidgets_first := seen.size() == 5 and seen[0] in IdleFidgets.FIDGETS and seen[1] in IdleFidgets.FIDGETS and seen[0] != seen[1]
+	check(fidgets_first and seen.slice(2) == [&"wave", &"wave_big", &"wave_both"] and facing_err < 10.0, "fidgets each once, then last he faces you and waves, harder, then both arms (%s, %.0f deg off)" % [seen, facing_err])
+	var after_wave := false
+	for i in 1200:
+		await physics_frame
+		if not own.is_playing_action(): break
+	for i in 240:
+		await physics_frame
+		if own.is_playing_action() and own.current in IdleFidgets.FIDGETS:
+			after_wave = true
+	check(not after_wave and fid.state == IdleFidgets.State.DONE, "and after the wave he just waits (%s)" % fid.describe())
 	player.move_direction = Vector3(1, 0, 0)
 	for i in 10: await physics_frame
 	player.move_direction = Vector3.ZERO
-	fid.first_fidget = 6.0
-	fid.fidget_gap_min = 7.0
-	fid.fidget_gap_max = 13.0
-	fid.wave_after = 100.0
+	fid.first_wait = 20.0
+	fid.gap = 20.0
+	fid.fidgets_before_wave = 5
 	fid._reset()
 	fctrl.process_mode = Node.PROCESS_MODE_INHERIT
 	for i in 30: await physics_frame

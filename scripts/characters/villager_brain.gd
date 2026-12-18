@@ -1,0 +1,387 @@
+class_name VillagerBrain
+extends Node
+## What a villager does on its own, in one of three modes (switched from the
+## debug menu). A child of the villager's CharacterMotor. No memory: nothing
+## here is saved, and the test villager has no save entry.
+##
+## - TESTING: a live villager, as "normal" is defined so far (proposal,
+##   awaiting owner review): it potters about near home, strolling to a spot
+##   a few metres away, pausing a while, strolling on; when the Imp comes
+##   near it looks at him, and stood still it turns to face him. The Imp can
+##   shove it along by walking into it.
+## - STATIC: locked to its starting spot and facing; it doesn't move itself
+##   and can't be moved.
+## - MOTIONLESS: alive like TESTING (it looks at and turns to the Imp) but it
+##   never walks anywhere itself. The Imp can shove it off its spot; 10 s
+##   after it was last moved it pops back to its starting spot, as it does
+##   whenever MOTIONLESS is picked again.
+##
+## Shooed (`scurry`, when a structure is placed over it from the overlook):
+## in TESTING or MOTIONLESS it jumps a little, startled, and scurries off at
+## a sprint to the nearest open spot clear of the building site (proposal,
+## awaiting owner review). STATIC stands its ground.
+##
+## In build mode (the map overlook up, IsoCamera.overlook) TESTING and
+## MOTIONLESS villagers carry on but keep their eyes up on the high camera,
+## like Miis looking up at you (owner request): stood still they turn to face
+## it, and shooed they whip round to face it as they jump, so their surprise
+## shows; they look down to scurry off, then back up.
+##
+## Interactions (INT-01, not built yet) will treat it like any villager in
+## TESTING and MOTIONLESS.
+
+enum Mode { TESTING, STATIC, MOTIONLESS }
+
+@export var mode: Mode = Mode.STATIC:
+	set(value):
+		mode = value
+		if _motor and _motor.is_node_ready():
+			_enter_mode()
+@export_group("Testing")
+## How far from home it strolls, and its pace (share of walking speed).
+@export var wander_radius := 3.0
+@export_range(0.2, 1.0) var stroll_pace := 0.7
+## Seconds it pauses between strolls.
+@export var pause_min := 4.0
+@export var pause_max := 9.0
+@export_group("Noticing")
+## Within this distance it looks at the Imp; stood still it turns to face him
+## once he's more than `turn_after` degrees off to one side.
+@export var notice_distance := 3.0
+@export var turn_after := 60.0
+@export var turn_rate := 2.5
+@export_group("Shooed")
+## The startled jump (upward speed, m/s), how long it hangs before it runs,
+## and how long it'll scurry before giving up on reaching its spot.
+@export var hop_speed := 2.3
+@export var hop_time := 0.22
+@export var scurry_limit := 3.0
+## In build mode they look this far (m) up the camera's line of sight from
+## their head (far enough to read as "at the camera").
+@export var look_up_distance := 30.0
+## Startled, how fast it whips round to face the camera (radians a second).
+@export var startle_turn_rate := 16.0
+@export_group("Motionless")
+## Seconds after it was last moved before it pops back to its spot.
+@export var return_after := 10.0
+
+var home := Vector3.ZERO
+var home_facing := 0.0
+## Seconds left before a shoved MOTIONLESS villager pops home (-1: not shoved).
+var return_in := -1.0
+
+var _motor: CharacterMotor
+var _goal := Vector3.ZERO
+var _walking := false
+var _performing := false  # playing a clip from the debug menu, held still
+var _pause := 0.0
+var _stuck := 0.0
+var _last_pos := Vector3.ZERO
+var _last_spot := Vector3.ZERO
+var _turning := false
+## Shooed: seconds left of the startled hop, then of scurrying, and where to.
+var scurrying := false
+var _hop_left := 0.0
+var _scurry_left := 0.0
+var _scurry_goal := Vector3.ZERO
+
+
+func _ready() -> void:
+	_motor = get_parent() as CharacterMotor
+	if _motor == null:
+		push_warning("VillagerBrain must be a child of a CharacterMotor")
+		return
+	add_to_group("villager_brain")
+	# The motor readies after its children (and only then has its Ragdoll).
+	if _motor.is_node_ready():
+		_setup()
+	else:
+		_motor.ready.connect(_setup, CONNECT_ONE_SHOT)
+
+
+func _setup() -> void:
+	home = _motor.global_position
+	home_facing = deg_to_rad(_motor.start_facing_degrees)
+	_motor.drowned.connect(_on_drowned)
+	_motor.ragdoll.stood_up.connect(_on_got_up)
+	_enter_mode()
+
+
+## Pick a mode (the debug menu). Picking MOTIONLESS again sends it home.
+func set_mode(new_mode: Mode) -> void:
+	if new_mode == mode and mode == Mode.MOTIONLESS:
+		go_home()
+		return
+	mode = new_mode
+
+
+## Back to the starting spot and facing at once.
+func go_home() -> void:
+	if _motor.ragdoll.limp:
+		_motor.ragdoll.get_up(false)
+	_motor.ragdoll.cancel_rising()
+	_motor.teleport(home)
+	_motor.facing_yaw = home_facing
+	_motor.move_direction = Vector3.ZERO
+	_walking = false
+	_pause = randf_range(pause_min, pause_max)
+	return_in = -1.0
+	_last_spot = home
+
+
+func _enter_mode() -> void:
+	_motor.move_direction = Vector3.ZERO
+	_walking = false
+	_pause = randf_range(pause_min * 0.5, pause_max * 0.5)
+	return_in = -1.0
+	_motor.pushable = mode != Mode.STATIC
+	if mode == Mode.STATIC or mode == Mode.MOTIONLESS:
+		go_home()
+	if _motor.visual:
+		_motor.visual.set_head_look()
+
+
+func _physics_process(delta: float) -> void:
+	if _performing and _motor and not (_motor.ragdoll and _motor.ragdoll.limp):
+		if _motor.visual and _motor.visual.is_playing_action():
+			return
+		_performing = false
+		_motor.frozen = false
+	if _motor == null or _motor.ragdoll == null or _motor.ragdoll.limp or _motor.frozen:
+		return
+	if scurrying:
+		_scurry(delta)
+		return
+	match mode:
+		Mode.STATIC:
+			_motor.move_direction = Vector3.ZERO
+			if _motor.global_position.distance_to(home) > 0.05:
+				go_home()  # nothing moves it
+		Mode.MOTIONLESS:
+			_motor.move_direction = Vector3.ZERO
+			_notice(delta, true)
+			_count_back(delta)
+		Mode.TESTING:
+			_wander(delta)
+			_notice(delta, not _walking)
+
+
+## Shooed off `area` (tiles: a building site): jump, startled, and scurry
+## to the nearest open spot clear of it, away from its middle. False if it
+## can't (STATIC, limp, busy, or nowhere to go).
+func scurry(area: Rect2i) -> bool:
+	if mode == Mode.STATIC or _motor == null or _motor.frozen or (_motor.ragdoll and (_motor.ragdoll.limp or _motor.ragdoll.rising)):
+		return false
+	if scurrying:
+		return true
+	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	if grid == null:
+		return false
+	var here := grid.world_to_cell(_motor.global_position)
+	var middle := Vector2(area.position) + Vector2(area.size) * 0.5 - Vector2(0.5, 0.5)
+	var clear := area.grow(1)
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	var search := area.grow(5)
+	for x in range(search.position.x, search.end.x):
+		for z in range(search.position.y, search.end.y):
+			var c := Vector2i(x, z)
+			if clear.has_point(c) or not grid.in_bounds(c) or not grid.is_walkable(c) \
+					or grid.get_level(c) != grid.get_level(here) or grid.get_water_depth_at(grid.cell_to_world(c)) > 0.0 \
+					or grid.get_kind(c) in [WorldGrid.Kind.STAIRS, WorldGrid.Kind.RAMP]:
+				continue
+			# Near, and away from the middle of the site rather than across it.
+			var score := Vector2(c - here).length() - 0.6 * Vector2(c).distance_to(middle)
+			if score < best_score:
+				best_score = score
+				best = c
+	if best.x < 0:
+		return false
+	_scurry_goal = grid.cell_to_world(best)
+	scurrying = true
+	_hop_left = hop_time
+	_scurry_left = scurry_limit
+	_walking = false
+	_turning = false
+	_motor.move_direction = Vector3.ZERO
+	_motor.velocity.y = hop_speed
+	if _motor.visual:
+		_motor.visual.motion_event(&"startle")
+	return true
+
+
+func _scurry(delta: float) -> void:
+	if _hop_left > 0.0:
+		_hop_left -= delta
+		_motor.move_direction = Vector3.ZERO
+		var cam := build_view()
+		if cam and _motor.visual:
+			# Startled: whips round to stare up at whoever clicked.
+			_motor.facing_yaw = rotate_toward(_motor.facing_yaw, _toward_camera(cam), startle_turn_rate * delta)
+			_look_up(cam)
+		return
+	var to := _scurry_goal - _motor.global_position
+	to.y = 0.0
+	_scurry_left -= delta
+	if to.length() < 0.25 or _scurry_left <= 0.0:
+		scurrying = false
+		_motor.sprinting = false
+		_motor.move_direction = Vector3.ZERO
+		_pause = randf_range(1.5, 3.0)
+		_last_spot = Vector3.INF  # MOTIONLESS: counts as just moved
+		return
+	if not _motor.sprinting and _motor.visual:
+		_motor.visual.set_head_look()  # eyes down: where it's going
+		_motor.visual.motion_event(&"start_sprint")
+	_motor.sprinting = true
+	_motor.move_direction = to.normalized()
+
+
+## Play `clip` once where it stands (debug menu), held still till it ends.
+func perform(clip: StringName) -> bool:
+	if _motor == null or _motor.visual == null or (_motor.ragdoll and (_motor.ragdoll.limp or _motor.ragdoll.rising)):
+		return false
+	_motor.move_direction = Vector3.ZERO
+	_motor.velocity = Vector3.ZERO
+	if not _motor.visual.play_action(clip):
+		return false
+	_motor.frozen = true
+	_performing = true
+	return true
+
+
+## TESTING: set off on the next stroll now instead of after the pause.
+func stroll_now() -> void:
+	if mode == Mode.TESTING and not _walking:
+		_pause = 0.0
+
+
+func _wander(delta: float) -> void:
+	if not _walking:
+		_motor.move_direction = Vector3.ZERO
+		_pause -= delta
+		if _pause <= 0.0:
+			_goal = _pick_goal()
+			_walking = true
+			_stuck = 0.0
+			_last_pos = _motor.global_position
+		return
+	var to := _goal - _motor.global_position
+	to.y = 0.0
+	if to.length() < 0.3:
+		_walking = false
+		_motor.move_direction = Vector3.ZERO
+		_pause = randf_range(pause_min, pause_max)
+		return
+	_motor.move_direction = to.normalized() * stroll_pace
+	# Blocked (a wall, the Imp in the way): give up on this stroll.
+	_stuck += delta
+	if _stuck > 1.5:
+		if _motor.global_position.distance_to(_last_pos) < 0.3:
+			_walking = false
+			_motor.move_direction = Vector3.ZERO
+			_pause = randf_range(1.0, 2.0)
+		_stuck = 0.0
+		_last_pos = _motor.global_position
+
+
+## A walkable, dry spot within wander_radius of home (or home itself).
+func _pick_goal() -> Vector3:
+	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	for attempt in 12:
+		var a := randf() * TAU
+		var r := sqrt(randf()) * wander_radius
+		var p := home + Vector3(cos(a), 0, sin(a)) * r
+		if grid == null:
+			return p
+		var cell := grid.world_to_cell(p)
+		if grid.is_walkable(cell) and grid.get_water_depth_at(p) <= 0.0 \
+				and grid.get_level(cell) == grid.get_level(grid.world_to_cell(home)) \
+				and grid.get_kind(cell) not in [WorldGrid.Kind.STAIRS, WorldGrid.Kind.RAMP]:
+			return p
+	return home
+
+
+## The camera, while build mode (the map overlook) is up, else null.
+func build_view() -> IsoCamera:
+	var cam := get_viewport().get_camera_3d() as IsoCamera if get_viewport() else null
+	return cam if cam and cam.overlook and cam.overlook_weight > 0.25 else null
+
+
+## Eyes up on the high camera.
+func _look_up(cam: IsoCamera) -> void:
+	var head := _motor.global_position + Vector3.UP * 0.9
+	_motor.visual.look_at_point(head + cam.global_basis.z * look_up_distance)
+
+
+## The facing that turns it toward the camera.
+func _toward_camera(cam: IsoCamera) -> float:
+	var back := cam.global_basis.z
+	return atan2(-back.x, -back.z)
+
+
+## Look at the Imp when he's near; turn to face him when stood still. In
+## build mode, look up at the camera instead (the Imp is hidden).
+func _notice(delta: float, may_turn: bool) -> void:
+	var imp := get_tree().get_first_node_in_group("player") as CharacterMotor
+	if imp == null or _motor.visual == null:
+		return
+	var cam := build_view()
+	if cam:
+		_look_up(cam)
+		if may_turn:
+			var want := _toward_camera(cam)
+			var off := absf(angle_difference(_motor.facing_yaw, want))
+			if off > deg_to_rad(30.0) or _turning:
+				_turning = off > deg_to_rad(6.0)
+				_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, turn_rate * delta)
+		else:
+			_turning = false
+		return
+	var to := imp.global_position - _motor.global_position
+	to.y = 0.0
+	if to.length() > notice_distance:
+		_motor.visual.set_head_look()
+		return
+	_motor.visual.look_at_point(imp.global_position + Vector3.UP * 0.7)
+	if may_turn and to.length() > 0.1:
+		var want := atan2(-to.x, -to.z)
+		if absf(angle_difference(_motor.facing_yaw, want)) > deg_to_rad(turn_after) or _turning:
+			_turning = absf(angle_difference(_motor.facing_yaw, want)) > deg_to_rad(8.0)
+			_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, turn_rate * delta)
+	else:
+		_turning = false
+
+
+## MOTIONLESS: once shoved off its spot, count down from the last shove.
+func _count_back(delta: float) -> void:
+	var moved := _motor.global_position.distance_to(_last_spot) > 0.01
+	_last_spot = _motor.global_position
+	var away := _motor.global_position.distance_to(home) > 0.1
+	if not away:
+		return_in = -1.0
+		return
+	if moved or return_in < 0.0:
+		return_in = return_after
+	return_in -= delta
+	if return_in <= 0.0:
+		var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+		if grid and not grid.is_walkable(grid.world_to_cell(home)):
+			home = _motor.global_position  # something's been built on its spot: this is home now
+			return_in = -1.0
+			return
+		go_home()
+
+
+func _on_drowned() -> void:
+	# Villagers don't die in testing: back home, dry.
+	_motor.frozen = false
+	_motor.velocity = Vector3.ZERO
+	go_home()
+
+
+func _on_got_up() -> void:
+	if mode == Mode.STATIC:
+		go_home()
+	else:
+		_last_spot = Vector3.INF  # counts as just moved

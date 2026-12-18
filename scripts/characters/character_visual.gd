@@ -27,6 +27,9 @@ var ledge_direction := Vector3.ZERO
 var intended_speed := -1.0
 ## How much he's spinning round and round, 0..1 (set by the motor).
 var spin := 0.0
+## A world point he's holding with his powers (EntityPlacer sets it while
+## something is being placed), or null. Visuals that can, reach out to it.
+var channel_target = null
 var _attachments: Dictionary = {}
 
 
@@ -98,9 +101,16 @@ func close_eyes(seconds: float) -> void:
 
 ## Play a one-off action (e.g. "pray", "talk", an idle fidget), or a looped
 ## one until stopped, at `speed` x its natural rate.
-## Returns false if unsupported.
-func play_action(_action: StringName, _speed := 1.0) -> bool:
+## Returns false if unsupported. `from` >= 0 starts that many seconds in,
+## cut straight to (no blend: the caller is blending in its own pose).
+func play_action(_action: StringName, _speed := 1.0, _from := -1.0) -> bool:
 	return false
+
+
+## Forget the follow-through springs' motion (after the body jumped into a
+## new pose, say getting up), so they don't fling the head and arms.
+func forget_motion() -> void:
+	pass
 
 
 ## True while an action started by play_action is still playing.

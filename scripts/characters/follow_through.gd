@@ -57,6 +57,32 @@ var arm_droop := PackedFloat32Array()
 ## How much the arms lag the body's turning (1 = fully). Held out stiff while
 ## spinning they trail only a little, or they'd swing in round his body.
 var arm_turn_share := 1.0
+## Reaching out with his powers toward `reach_target` (a world point), `reach`
+## of the way (0..1): each upper arm swings on its shoulder to point at it,
+## aimed `reach_spread` metres to its own side so his hands frame it rather
+## than cross, and raised `reach_raise` radians above it (held up toward it,
+## levitating it, so the pose reads from above rather than pointing at the
+## camera), and the forearm chain straightens along it by `reach_straight`
+## (the noodles still wobble on top). `tremble` (radians) shakes each arm
+## with the strain at about `tremble_hz`, each out of step with the other.
+var reach := 0.0
+var reach_target := Vector3.ZERO
+var reach_spread := 0.55
+var reach_raise := deg_to_rad(30.0)
+var reach_straight := 0.8
+var tremble := 0.0
+var tremble_hz := 11.0
+var _tremble_time := 0.0
+## The rebound after letting go of something he held with his powers: a
+## spring (`rebound_hz`, `rebound_damping`) set going by `recoil()`. While the
+## reach is still letting go it raises the held arms (they fly up), and as the
+## reach fades the free arms swing by it about his shoulders (+ forward/up),
+## so they fling up, drop, swing back past their hang and wobble to rest, the
+## noodle forearms whipping after them.
+var rebound := 0.0
+var rebound_hz := 2.0
+var rebound_damping := 0.3
+var _rebound_vel := 0.0
 ## Curling forward (radians) down the spine, more at the top, the way a back
 ## hunches: shares for the lower back, midsection and chest. On a rig with only
 ## a chest it all goes there.
@@ -206,6 +232,8 @@ func reset() -> void:
 			noodle_offsets[side][j] = Vector3.ZERO
 			_noodle_vels[side][j] = Vector3.ZERO
 	_noodle_primed = false
+	rebound = 0.0
+	_rebound_vel = 0.0
 	look_now = Vector3.ZERO
 	_look_vel = Vector3.ZERO
 	eyes_now = Vector2.ZERO
@@ -278,6 +306,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		arm_offsets[k] = r[0]
 		_arm_vels[k] = r[1]
 		_apply(skeleton, _arms[k], arm_offsets[k], world)
+	_update_rebound(skeleton, world, delta)
+	if reach > 1e-3:
+		_apply_reach(skeleton, world, delta)
+	_swing_rebound(skeleton, world)
 	_update_noodles(skeleton, world, delta)
 	# Soft parts: the hips' own acceleration (bounces included) throws them.
 	var hips_vel := (hips_pos - _prev_hips) / delta
@@ -323,6 +355,67 @@ func _update_noodles(skeleton: Skeleton3D, world: Quaternion, delta: float) -> v
 			_noodle_vels[side][j] = r[1] - along * r[1].dot(along)
 			_apply(skeleton, bone, off, world)
 	_noodle_primed = true
+
+
+## Kick the arms up (`speed` radians a second): the release's rebound.
+func recoil(speed: float) -> void:
+	_rebound_vel += speed
+
+
+func _update_rebound(_skeleton: Skeleton3D, _world: Quaternion, delta: float) -> void:
+	if absf(rebound) < 1e-4 and absf(_rebound_vel) < 1e-3:
+		rebound = 0.0
+		_rebound_vel = 0.0
+		return
+	var w := TAU * rebound_hz
+	_rebound_vel += (-w * w * rebound - 2.0 * rebound_damping * w * _rebound_vel) * delta
+	rebound += _rebound_vel * delta
+
+
+## The free arms' share of the rebound (what the reach no longer holds).
+func _swing_rebound(skeleton: Skeleton3D, world: Quaternion) -> void:
+	if rebound == 0.0 or reach >= 1.0:
+		return
+	# About his own left (the skeleton's X): turning against it lifts an arm
+	# held forward up, a hanging one forward.
+	var lift := world * Vector3.RIGHT * -rebound * (1.0 - reach)
+	for arm in _arms:
+		_apply(skeleton, arm, lift, world)
+
+
+## Arms out toward `reach_target`, straining (see `reach`).
+func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
+	_tremble_time += delta
+	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin if _chest >= 0 else skeleton.global_position
+	var toward := reach_target - chest_at
+	var across := Vector3.UP.cross(Vector3(toward.x, 0.0, toward.z)).normalized()  # to his right, facing it
+	for k in _arms.size():
+		var arm: int = _arms[k]
+		var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin
+		var side := signf((shoulder - chest_at).dot(across))
+		var aim := (reach_target + across * side * reach_spread - shoulder).normalized()
+		var level := Vector3(aim.x, 0.0, aim.z).normalized()
+		var rise := minf(asin(clampf(aim.y, -1.0, 1.0)) + reach_raise + maxf(rebound, 0.0), deg_to_rad(80.0))
+		aim = level * cos(rise) + Vector3.UP * sin(rise)
+		_align(skeleton, arm, aim, reach, world)
+		if tremble > 0.0:
+			var t := _tremble_time * TAU * tremble_hz
+			var shake := Vector3(sin(t + k * 1.9), sin(t * 1.37 + 0.6 + k * 0.8), sin(t * 0.83 + 2.1 + k * 2.6))
+			shake -= aim * shake.dot(aim)  # bend, never twist
+			_apply(skeleton, arm, shake * tremble * reach, world)
+		if k < _noodles.size():
+			for bone: int in _noodles[k]:
+				_align(skeleton, bone, aim, reach * reach_straight, world)
+
+
+## Swing a bone on its joint so it points (along its length) `weight` of the
+## way to world direction `dir`.
+static func _align(skeleton: Skeleton3D, bone: int, dir: Vector3, weight: float, world: Quaternion) -> void:
+	var along := (world * skeleton.get_bone_global_pose(bone).basis.orthonormalized().get_rotation_quaternion() * Vector3.UP).normalized()
+	var axis := along.cross(dir)
+	if axis.length() < 1e-5:
+		return
+	_apply(skeleton, bone, axis.normalized() * along.angle_to(dir) * weight, world)
 
 
 ## Turn the head on its gimbal, about the pivot inside the ball.

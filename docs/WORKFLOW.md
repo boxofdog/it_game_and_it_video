@@ -1,10 +1,52 @@
-# Workflow
+# Shared project workflow
 
-- **Commit and push all project work to `main`.** Pull latest first; do not create separate working branches unless the owner requests one. If the environment requires a separate branch, merge into `main` before considering work complete.
-- **One source, links elsewhere.** Design decisions: [DESIGN](DESIGN.md); implementation and dependencies: [FEATURES](FEATURES.md), integration and playtests: [MILESTONES](MILESTONES.md); unscheduled ideas/questions: [DEV_IDEAS](DEV_IDEAS.md); implementation/settings: [source index](TECHNICAL.md). Never duplicate checklists, values or instructions.
-- Keep prose and replies brief; prefer one-line bullets. Update in place, delete stale material, and avoid routine session reports. Aim for under 100 lines per human-facing doc except essential references.
-- Owner approves creative decisions and writes flavor text. Preserve open questions; proposals are not approvals.
-- Before work, read the design, roadmap and relevant sources. After work, update only affected docs in the same commit.
-- Update each status in its owning document. Keep stable IDs and list direct prerequisites in FEATURES. Check only criteria verified in code or reproducible tests; record evidence in commit/PR. Reopen regressions. Explicit playtest tasks require a real playtest.
-- Initial BASE implementation status is source-reviewed through 7400e17, not independently playtested.
-- Describe change → implement → pull and playtest → update milestone. Modules can overlap.
+<!-- source:agent-workflow -->
+<a id="shared-agent-workflow"></a>
+
+> Read and follow the shared project workflow linked below before working in this repository.
+
+<!-- links -->
+[Source · docs/WORKFLOW.md](WORKFLOW.md#shared-agent-workflow) · [AGENTS.md](../AGENTS.md#shared-agent-workflow) · [CLAUDE.md](../CLAUDE.md#shared-agent-workflow)
+<!-- /shared -->
+
+## Before work
+
+- Pull the latest `main`. Describe the change, read the design, milestones, feature dependencies and relevant sources below.
+- The owner approves creative decisions and writes flavor text. Keep proposals labeled and preserve unresolved questions.
+- Independent features may proceed in parallel. Check for concurrent edits before pushing.
+
+## One home for each fact
+
+| When changing | Edit here |
+|---|---|
+| Player experience and design decisions | [Design](DESIGN.md) |
+| Unscheduled ideas, examples and open questions | [Dev Ideas](DEV_IDEAS.md) |
+| Implementation status, stable IDs and direct prerequisites | [Features](FEATURES.md) |
+| Playable outcomes and integration checks | [Milestones](MILESTONES.md) |
+| Behavior, settings and bindings | Source files via the [technical index](TECHNICAL.md) |
+| How to author an asset or data file | The nearest authoring README, linked from the index |
+| Game launch and test commands | [Project README](../README.md#run) |
+| Shorthand terms the owner invokes | [Skills](SKILLS.md) |
+
+- Prefer links. For wording needed in several places, use a shared block. Keep checklists and settings in their owning file.
+- Edit in place. When an idea advances, move the agreed part and keep only unresolved details in Dev Ideas.
+- Keep docs and replies brief. Prefer one point per bullet. Aim for fewer than 100 lines per document except essential references.
+- Remove stale text. Skip session logs and release histories. Record verification evidence in the commit or PR.
+
+## Shared passages
+
+Edit only the quoted text in the **Source** file. On pushes to main, [GitHub](../.github/workflows/shared-docs.yml) refreshes copies and reciprocal links. A generated refresh belongs to the originating version.
+
+- To share a passage, bracket a Markdown quote or list with `<!-- source:name -->` and `<!-- /shared -->` on separate lines.
+- At each destination, use `<!-- mirror:name -->` and the same closing marker. Use a unique lowercase slug. Keep relative links outside shared text.
+- For local sync before commits, enable the [hook](../.githooks/pre-commit) with `git config --local core.hooksPath .githooks` if no custom hooks are installed. Partial edits defer to GitHub.
+- To preview staged Markdown, run `python3 tools/sync_docs.py`. The next sync replaces edits inside mirrors.
+
+## Verify and ship
+
+- Run relevant tests and playtest integration changes. Extend save tests when state changes. Mark only verified criteria complete. Explicit playtests require actual play. Reopen regressions.
+- For owner captures, use the game camera at the [configured viewport size](../project.godot). Disable cursor look unless demonstrating it.
+- Run `python3 tools/check_docs.py` after syncing. Review the diff for repeated facts and conflicting instructions the check cannot detect.
+- Commit affected docs with the work. Increment the last component of `config/version` in [project settings](../project.godot) for every push. Larger bumps are the owner's call.
+- Push to `main`. Use another branch only at the owner's request or when required by the environment. Merge required branches before finishing.
+- Tell the owner which version shipped, what changed and what remains unverified.

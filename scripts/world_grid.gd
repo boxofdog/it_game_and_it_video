@@ -63,7 +63,8 @@ const GROUND_LEGEND := {
 @export var world_seed: int = 1:
 	set(value):
 		world_seed = value
-		_queue_rebuild(true)
+		if not _restoring:
+			_queue_rebuild(true)
 ## Pick a new random seed every time the game starts (the editor keeps `world_seed`).
 @export var randomize_seed_on_start: bool = false
 @export_tool_button("Reroll lake & forest", "RandomNumberGenerator") var _reroll_button := _reroll
@@ -199,6 +200,9 @@ const GROUND_LEGEND := {
 		deep_water_color = value
 		_queue_rebuild()
 
+## Static scenery and spawn locations that must stay clear of placement.
+@export var reserved_tiles: Array[Rect2i] = []
+var objects := WorldObjects.new()
 var width: int = 0
 var depth: int = 0
 
@@ -221,14 +225,22 @@ var _tree_material: StandardMaterial3D
 var _default_tree_mesh: Mesh
 var _rebuild_queued := false
 var _reload_queued := false
+var _restoring := false
 
 
 func _ready() -> void:
 	add_to_group("world_grid")
+	for rect in reserved_tiles:
+		for x in range(rect.position.x, rect.end.x):
+			for z in range(rect.position.y, rect.end.y):
+				objects.reserved[Vector2i(x, z)] = true
 	if randomize_seed_on_start and not Engine.is_editor_hint():
 		world_seed = randi()
 	_ensure_nodes()
 	_reload()
+	# Setters that ran while loading (before the tree) asked for a reload;
+	# this was it, so a later rebuild mustn't reload again (and drop objects).
+	_reload_queued = false
 	rebuild()
 
 
@@ -272,7 +284,7 @@ func get_level(cell: Vector2i) -> int:
 
 
 func set_level(cell: Vector2i, level: int) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_level[_i(cell)] = level
 
 
@@ -284,7 +296,7 @@ func get_kind(cell: Vector2i) -> Kind:
 ## Note: ramps are worked out from the height map; to add one at runtime,
 ## use set_ramp() instead.
 func set_kind(cell: Vector2i, kind: Kind) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_kind[_i(cell)] = kind
 
 
@@ -292,7 +304,7 @@ func set_kind(cell: Vector2i, kind: Kind) -> void:
 ## you walk to go up, `index` counts from the bottom tile (0) and `length` is
 ## the ramp's length in tiles.
 func set_ramp(cell: Vector2i, base_level: int, uphill: Dir, index: int = 0, length: int = 1, stairs: bool = false) -> void:
-	if not in_bounds(cell):
+	if not in_bounds(cell) or not objects.id_at(cell).is_empty():
 		return
 	var i := _i(cell)
 	_kind[i] = Kind.STAIRS if stairs else Kind.RAMP
@@ -379,7 +391,7 @@ func get_lake_depth(cell: Vector2i) -> float:
 
 
 func set_lake_depth(cell: Vector2i, metres: float) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_lake_depth[_i(cell)] = metres
 
 
@@ -388,7 +400,7 @@ func has_tree(cell: Vector2i) -> bool:
 
 
 func set_tree(cell: Vector2i, value: bool) -> void:
-	if in_bounds(cell):
+	if in_bounds(cell) and objects.id_at(cell).is_empty():
 		_tree[_i(cell)] = 1 if value else 0
 
 
@@ -398,7 +410,7 @@ func is_walkable(cell: Vector2i) -> bool:
 	if not in_bounds(cell):
 		return false
 	var k := get_kind(cell)
-	return k != Kind.WATER and k != Kind.FOREST and not has_tree(cell)
+	return k != Kind.WATER and k != Kind.FOREST and not has_tree(cell) and objects.id_at(cell).is_empty()
 
 
 ## Ground you can move across freely, ignoring individual trees (they have
@@ -537,6 +549,7 @@ func _closest(c: Color, legend: Dictionary) -> Variant:
 
 
 func _resize(w: int, d: int) -> void:
+	objects.clear()
 	width = w
 	depth = d
 	var n := w * d
@@ -600,6 +613,12 @@ const EDGE_CORNERS := {
 }
 
 
+## Rebuild the terrain at the end of the frame (e.g. after placing or
+## removing something sunk into the ground).
+func queue_rebuild() -> void:
+	_queue_rebuild()
+
+
 func _queue_rebuild(reload_maps: bool = false) -> void:
 	_reload_queued = _reload_queued or reload_maps
 	if _rebuild_queued or not is_inside_tree():
@@ -624,6 +643,7 @@ func rebuild() -> void:
 	var water := _Builder.new()
 	var collision := PackedVector3Array()
 	var origin := _origin()
+	var holes := objects.insets(self)
 
 	for z in range(-outer_margin, depth + outer_margin):
 		for x in range(-outer_margin, width + outer_margin):
@@ -643,6 +663,8 @@ func rebuild() -> void:
 			# The tile's top surface (stairs draw steps but collide as a slope)
 			if kind == Kind.STAIRS and inside:
 				_build_steps(terrain, cell, x0, z0)
+			elif inside and objects.is_inset(cell):
+				pass  # the hole round an inset is drawn whole, below
 			else:
 				terrain.quad(nw, ne, se, sw, _top_color(cell, kind), Vector3.UP)
 			if inside:
@@ -704,6 +726,9 @@ func rebuild() -> void:
 					var w3 := Vector3(p0.x, hi, p0.z)
 					collision.append_array([w0, w1, w2, w0, w2, w3])
 
+	for hole in holes:
+		_build_hole(terrain, hole)
+
 	var mesh := ArrayMesh.new()
 	if terrain.count() > 0:
 		terrain.commit(mesh, _get_terrain_material())
@@ -724,6 +749,59 @@ func rebuild() -> void:
 		curve.apply_to(_mesh_instance)
 		curve.apply_to(_trees)
 	rebuilt.emit()
+
+
+## The ground round an oval hole: the footprint's flat top with the oval cut
+## out of it. The footprint's edge has points only at tile corners (as its
+## neighbours' edges do, so the tiny globe bends them alike: no cracks), the
+## oval has the pond banks' own points (WorldObjects.INSET_SEGMENTS), and the
+## two are zipped together in angle order. Each triangle takes the shade of
+## the tile it's mostly in.
+func _build_hole(terrain: _Builder, hole: Dictionary) -> void:
+	var rect: Rect2 = hole.rect
+	var c: Vector2 = hole.centre
+	var r: Vector2 = hole.radii
+	var h: float = hole.height
+	var angle_of := func(p: Vector2) -> float:
+		return fposmod(atan2((p.y - c.y) / r.y, (p.x - c.x) / r.x), TAU)
+	var outer: Array[Vector2] = []
+	var nx := roundi(rect.size.x / TILE_SIZE)
+	var nz := roundi(rect.size.y / TILE_SIZE)
+	for i in nx:
+		outer.append(rect.position + Vector2(i, 0) * TILE_SIZE)
+	for i in nz:
+		outer.append(rect.position + Vector2(nx, i) * TILE_SIZE)
+	for i in nx:
+		outer.append(rect.position + Vector2(nx - i, nz) * TILE_SIZE)
+	for i in nz:
+		outer.append(rect.position + Vector2(0, nz - i) * TILE_SIZE)
+	outer.sort_custom(func(a: Vector2, b: Vector2) -> bool: return angle_of.call(a) < angle_of.call(b))
+	var inner: Array[Vector2] = []
+	var segments: int = WorldObjects.INSET_SEGMENTS
+	for i in segments:
+		var a := TAU * i / segments
+		inner.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	var oa: Array[float] = []
+	for p in outer:
+		oa.append(angle_of.call(p))
+	var origin := _origin()
+	var i := 0
+	var j := 0
+	var n := outer.size()
+	while i < n or j < segments:
+		var next_outer: float = oa[(i + 1) % n] + TAU * float((i + 1) / n) if i < n else INF
+		var next_inner := TAU * (j + 1) / segments if j < segments else INF
+		var tri: Array[Vector2]
+		if next_outer < next_inner:
+			tri = [outer[i % n], outer[(i + 1) % n], inner[j % segments]]
+			i += 1
+		else:
+			tri = [outer[i % n], inner[(j + 1) % segments], inner[j % segments]]
+			j += 1
+		var mid := (tri[0] + tri[1] + tri[2]) / 3.0
+		var cell := Vector2i(floori((mid.x - origin.x) / TILE_SIZE), floori((mid.y - origin.y) / TILE_SIZE))
+		var col := _top_color(cell, get_kind(cell))
+		terrain._tri(Vector3(tri[0].x, h, tri[0].y), Vector3(tri[1].x, h, tri[1].y), Vector3(tri[2].x, h, tri[2].y), col, col, col, Vector3.UP)
 
 
 ## Treads, risers and side faces of one stairs tile. Each tread sits at the

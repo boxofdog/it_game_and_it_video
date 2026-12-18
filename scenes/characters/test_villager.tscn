@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/characters/character_motor.gd" id="1_motor"]
 [ext_resource type="PackedScene" path="res://assets/models/villager_template/villager_template.glb" id="2_vis"]
+[ext_resource type="Script" path="res://scripts/characters/villager_brain.gd" id="3_brain"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_body"]
 radius = 0.35
@@ -17,3 +18,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
 shape = SubResource("Shape_body")
 
 [node name="Visual" type="Node3D" parent="."]
+
+[node name="Brain" type="Node" parent="."]
+script = ExtResource("3_brain")
+mode = 0

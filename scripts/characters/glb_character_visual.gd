@@ -47,7 +47,7 @@ const GAITS := [&"creep", &"walk", &"run"]
 const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
-const LOOPED := [&"idle", &"creep", &"walk", &"run", &"skid", &"clamber", &"sit_slide", &"sit"]
+const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -83,6 +83,11 @@ const LOOPED := [&"idle", &"creep", &"walk", &"run", &"skid", &"clamber", &"sit_
 ## over `scramble_time` seconds: a frantic first few steps.
 @export var scramble_rate: float = 1.8
 @export var scramble_time: float = 0.4
+## The pivot clips end on the run's pose with the free foot touching down
+## (see the rig script): the run picks up at that phase, cross-fading over
+## `scramble_blend` seconds, so the spin carries straight into the stride.
+const SCRAMBLE_PHASE := {&"pivot_l": 0.5, &"pivot_r": 0.0}
+@export var scramble_blend: float = 0.08
 ## Speeding back up after easing off (a "surge"): a little dip, then he tucks
 ## forward into it: leaning in, his back curling (degrees, shared down the
 ## spine) and his head nodding down on its gimbal (degrees), held while he
@@ -151,6 +156,29 @@ var _spin_phase := 0.0
 @export var max_bank_sprint: float = 12.0
 @export var bank_hz: float = 3.5
 @export_range(0.1, 1.0) var bank_damping: float = 0.6
+@export_group("Powers")
+## Moving something with his powers (channel_target set, by EntityPlacer):
+## frozen in place, arms held out toward it (FollowThrough.reach) trembling
+## `channel_tremble` degrees, leaning into it `channel_lean` degrees and
+## sinking `channel_crouch` into his stance, squinting with the effort, his
+## whole body shaking `channel_shake` metres. Eases in over `channel_in`
+## seconds and out over `channel_out` (proposal, awaiting owner review).
+@export var channel_in := 0.3
+@export var channel_out := 0.4
+@export var channel_tremble := 2.5
+@export var channel_lean := 5.0
+@export var channel_crouch := 0.03
+@export var channel_squint := 0.45
+@export var channel_shake := 0.009
+## Letting go once it's placed: the reach lets go over `release_time` seconds
+## and his arms kick up at `release_kick` degrees a second, then fall back past
+## their hang and wobble to rest (FollowThrough.recoil); he rocks back
+## `release_lean` (degrees a second) with the effort spent (proposal).
+@export var release_time := 0.3
+@export var release_kick := 520.0
+@export var release_lean := 70.0
+## Startled (shooed off a building site): how hard the arms flap up.
+@export var startle_flap := 420.0
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -159,6 +187,15 @@ var clips: Dictionary = {}
 var current: StringName = &""
 ## Measured ground speed (m/s) of each locomotion clip at 1x playback.
 var natural_speed: Dictionary = {}
+## Seconds left of a grump after a tantrum (Ragdoll sets it): he scowls, and
+## stomps (the stomp_walk clip) in place of creeping, walking or running.
+var grumpy := 0.0
+## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
+var scowl_hold := false
+## Smiling eyes (the "cheery" key), easing in and out; a scowl wins over it.
+var cheery_hold := false
+## A furrowed brow (the "annoyed" key), easing in and out; a scowl wins over it.
+var annoyed_hold := false
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
@@ -195,6 +232,11 @@ var _on_stairs := false
 var _follow: FollowThrough
 var guard: HeadGuard
 var _jostles := 0.0
+## How far into channelling his powers he is (0..1, eased; VoidHead reads it).
+var channel := 0.0
+var _channel_point := Vector3.ZERO
+var _releasing := false
+var _shake_time := 0.0
 
 
 ## Wrap an instantiated .glb scene.
@@ -300,7 +342,7 @@ func _measure_strides() -> void:
 	if foot < 0:
 		return
 	var to_world := skeleton.global_transform.basis
-	for clip in GAITS:
+	for clip in GAITS + [&"stomp_walk"]:
 		if not has_clip(clip):
 			continue
 		var length := animation_player.get_animation(clips[clip]).length
@@ -332,6 +374,11 @@ func has_clip(clip: StringName) -> bool:
 	return clips.has(clip)
 
 
+## A clip's length in seconds at normal speed (0 if there's no such clip).
+func clip_length(clip: StringName) -> float:
+	return animation_player.get_animation(clips[clip]).length if animation_player and has_clip(clip) else 0.0
+
+
 func set_side_contact(side: int, wall: Plane, delta: float) -> void:
 	if _balance:
 		_balance.contact(side, wall, delta)
@@ -344,6 +391,14 @@ func set_immersion(depth: float) -> void:
 func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
 	_accel = lerpf(_accel, (speed - _last_speed) / maxf(delta, 0.001), clampf(10.0 * delta, 0.0, 1.0))
 	_last_speed = speed
+	var channelling: bool = channel_target != null
+	if channelling:
+		_channel_point = channel_target
+		_releasing = false
+	var fade := channel_in if channelling else release_time if _releasing else channel_out
+	channel = move_toward(channel, 1.0 if channelling else 0.0, delta / fade)
+	if channel <= 0.0:
+		_releasing = false
 	if _balance:
 		var holding := ledge_direction != Vector3.ZERO
 		if holding:
@@ -362,10 +417,33 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	# Hold a narrow slit through the swings, then relax with the clip.
 	if blinker:
 		blinker.squint = 0.0
+		blinker.scowl = 0.0
 		if transition == &"shake_off" and animation_player:
 			var elapsed := animation_player.current_animation_position
 			var remaining := animation_player.current_animation_length - elapsed
 			blinker.squint = 0.82 * smoothstep(0.0, 0.08, elapsed) * smoothstep(0.0, 0.18, remaining)
+		elif current == &"tantrum" and _action_playing and animation_player:
+			# Glaring all through his tantrum, easing off as he calms down.
+			var elapsed := animation_player.current_animation_position
+			var remaining := animation_player.current_animation_length - elapsed
+			blinker.scowl = smoothstep(0.0, 0.15, elapsed) * smoothstep(0.0, 0.6, remaining)
+			blinker.squint = 0.12 * blinker.scowl
+		if scowl_hold:
+			blinker.scowl = 1.0
+			blinker.squint = 0.12
+		elif grumpy > 0.0:
+			# Still glaring for a while after, easing off at the very end.
+			blinker.scowl = maxf(blinker.scowl, smoothstep(0.0, 0.8, grumpy))
+			blinker.squint = 0.12 * blinker.scowl
+		if channel > 0.0:
+			# Concentrating: eyes narrowed, brow knit.
+			var effort := smoothstep(0.0, 1.0, channel)
+			blinker.squint = maxf(blinker.squint, channel_squint * effort)
+			blinker.scowl = maxf(blinker.scowl, 0.35 * effort)
+		var smile := 1.0 if cheery_hold and blinker.scowl == 0.0 else 0.0
+		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
+		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
+		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
 	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
@@ -390,10 +468,12 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		want = &"creep"  # only when a slow pace is asked for, not passing through one
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
+	if grumpy > 0.0 and want in GAITS and has_clip(&"stomp_walk"):
+		want = &"stomp_walk"
 	if want != current and has_clip(want):
 		# Keep the step phase when switching gaits.
 		var phase := 0.0
-		var both := current in GAITS and want in GAITS
+		var both := (current in GAITS or current == &"stomp_walk") and (want in GAITS or want == &"stomp_walk")
 		if both:
 			phase = animation_player.current_animation_position / maxf(animation_player.current_animation_length, 0.001)
 		animation_player.play(clips[want], gait_blend if both else blend_time)
@@ -404,6 +484,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		&"creep", &"walk":
 			animation_player.speed_scale = _gait_rate(current, speed, creep_at, jog_at) * _climb_cadence()
 		&"clamber": animation_player.speed_scale = clampf(speed / clamber_speed, 0.5, 1.3)
+		&"stomp_walk": animation_player.speed_scale = clampf(speed / natural_speed.get(&"stomp_walk", 1.0), 0.3, 1.6)
 		&"run":
 			var rate := _gait_rate(&"run", speed, creep_at, jog_at)
 			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))
@@ -463,10 +544,22 @@ func update_ground(incline: float, on_stairs: bool, run: WorldGrid.StairRun, del
 		_contacts.climbing = current == &"clamber"
 	_step_y = move_toward(_step_y, lift, 3.0 * delta)
 	if _model:
-		_model.position = global_basis.inverse() * (Vector3.UP * _step_y)
+		_model.position = global_basis.inverse() * (Vector3.UP * _step_y) + _channel_shake(delta)
 
 
 var _follow_easing := false
+
+
+## The whole body shaking with the strain of his powers (sideways and back
+## and forth, never up through the floor), in the model's own space.
+func _channel_shake(delta: float) -> Vector3:
+	if channel <= 0.0:
+		_shake_time = 0.0
+		return Vector3.ZERO
+	_shake_time += delta
+	var t := _shake_time * TAU
+	var amount := channel_shake * smoothstep(0.5, 1.0, channel)
+	return Vector3(sin(t * 17.0) + 0.5 * sin(t * 29.0 + 1.3), 0.0, sin(t * 13.0 + 0.7) + 0.5 * sin(t * 23.0)) * amount / 1.5
 
 
 func _update_follow(delta: float) -> void:
@@ -491,6 +584,9 @@ func _update_follow(delta: float) -> void:
 		var dip := 0.5 - 0.5 * cos(_spin_phase + k * 0.9)  # down and back up
 		_follow.arm_droop[k] = deg_to_rad(spin_arms_drift) * dip * smoothstep(0.3, 0.8, _spin_lift)
 	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
+	_follow.reach = smoothstep(0.0, 1.0, channel)
+	_follow.reach_target = _channel_point
+	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel)
 	var weight := 1.0
 	if current == &"get_up":
 		weight = 0.0  # baked into the clip already
@@ -548,13 +644,14 @@ func _update_springs(delta: float) -> void:
 		_follow.look = head_look * (PI / 180.0)
 		_follow.look_target = _look_point
 		_follow.nod = deg_to_rad(surge_nod) * tuck
-	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck
+	var effort := smoothstep(0.0, 1.0, channel)
+	var lean_target := clampf(_accel * accel_lean_per_ms2, -max_accel_lean, max_accel_lean) + slope + surge_lean * tuck + channel_lean * effort
 	if _balance:
 		lean_target += _balance.balance_weight() * lerpf(9.0, 4.0 + 5.0 * sin(_balance.rock), _balance.perch)
 		lean_target -= 6.0 * _balance.depth
 	_lean_vel += (w * w * (lean_target - _lean) - 2.0 * spring_damping * w * _lean_vel) * delta
 	_lean += _lean_vel * delta
-	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch)
+	var stretch_target := clampf(_accel * stretch_per_ms2, -max_stretch, max_stretch) - channel_crouch * effort
 	_stretch_vel += (w * w * (stretch_target - _stretch) - 2.0 * spring_damping * w * _stretch_vel) * delta
 	var limit := max_stretch * 1.5
 	_stretch = clampf(_stretch + _stretch_vel * delta, -limit, limit)
@@ -648,7 +745,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_end_transition()
 		&"pivot_left", &"pivot_right":
 			# Round on one peg; without the clip, straight into the scramble.
-			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.05) \
+			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.08) \
 					and transition != &"":
 				_end_transition()
 		&"trip":
@@ -670,10 +767,31 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_jostles = 0.0
 			if not _play_transition(&"shake_off", 0.1) and transition != &"":
 				_end_transition()
+		&"release":
+			# Letting go of what he held, the effort spent: his arms rebound
+			# up and flop back down, and he springs up and rocks back, exhaling.
+			_releasing = true
+			if _follow:
+				_follow.recoil(deg_to_rad(release_kick) * amount)
+			_stretch_vel += 0.45
+			_lean_vel -= release_lean * amount
+		&"startle":
+			# Shooed off a building site: a jolt up, arms flapping up and
+			# rocking back, eyes wide open (no blink: the surprise shows).
+			_stretch_vel += 1.5 * amount
+			_lean_vel -= 140.0 * amount
+			if _follow:
+				_follow.recoil(deg_to_rad(startle_flap) * amount)
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time
-			if transition != &"":
+			if transition in SCRAMBLE_PHASE and has_clip(&"run") and not _action_playing:
+				# Straight into the stride the pivot ended on.
+				animation_player.play(clips[&"run"], scramble_blend)
+				animation_player.seek(SCRAMBLE_PHASE[transition] * animation_player.current_animation_length, true)
+				transition = &""
+				current = &"run"
+			elif transition != &"":
 				_end_transition()
 
 
@@ -694,6 +812,13 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
+	if transition == &"turn_step" and animation_player:
+		# Still going round: his feet keep pattering, left then right, until
+		# "turn_done" (a long turn takes several), never stopping to idle.
+		animation_player.play(clips[&"turn_step"], 0.0)
+		animation_player.seek(0.0, true)
+		_stretch_vel -= 0.25
+		return
 	if transition in [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r", &"turn_step"]:
 		_end_transition()
 
@@ -703,11 +828,15 @@ func _climb_cadence() -> float:
 	return 1.0 + uphill_cadence * maxf(_incline, 0.0)
 
 
-func play_action(action: StringName, speed := 1.0) -> bool:
+func play_action(action: StringName, speed := 1.0, from := -1.0) -> bool:
 	if animation_player == null or not has_clip(action):
 		return false
 	animation_player.speed_scale = speed
-	animation_player.play(clips[action], blend_time)
+	if from >= 0.0:
+		animation_player.play(clips[action], 0.0)
+		animation_player.seek(from, true)
+	else:
+		animation_player.play(clips[action], blend_time)
 	current = action
 	transition = &""
 	_action_playing = true
@@ -716,6 +845,11 @@ func play_action(action: StringName, speed := 1.0) -> bool:
 
 func is_playing_action() -> bool:
 	return _action_playing
+
+
+func forget_motion() -> void:
+	if _follow:
+		_follow.reset()
 
 
 func stop_action() -> void:

@@ -1,63 +1,19 @@
-# Maps
+# Painting terrain
 
-A level's ground is painted as two small PNG images. **1 pixel = 1 tile = 1 metre.**
-Top of the image is north. Both images must be the same size.
+Open the [test range](../../scenes/levels/test_range.tscn) and select **WorldGrid**. Paint its [height](test_range_height.png) and [ground](test_range_ground.png) PNGs at equal dimensions. One pixel represents one metre-square tile. North is up.
 
-The current level is the **test range** (`test_range_height.png`, `test_range_ground.png`,
-46 × 48): a plateau and cliff with a slope and stairs, a river with a waterfall, a lake
-edge, a forest enclosure, and open ground for the wall, blank house and villager placed in
-[its scene](../../scenes/levels/test_range.tscn). Its lake and forest are painted, so they
-never move; a village can instead let the game generate them (see "The wilds" below).
-The game camera looks north-west: keep forest north and west of anything you'll want to see.
+## Painting
 
-Open them in Photoshop, zoom way in, and paint with the **Pencil tool** (hard edges, no
-anti-aliasing). Save as PNG, switch back to Godot, and the village rebuilds itself.
+- Use a hard pencil without antialiasing. Godot picks the nearest legend color. Get exact RGB values from [WorldGrid](../../scripts/world_grid.gd).
+- Height uses `HEIGHT_LEGEND`. Adjacent levels form cliffs. Connect neighboring levels with a continuous ramp or stair strip. Widen it with parallel strips.
+- The grid infers uphill direction. An invalid strip becomes a flat path and logs a warning. Stairs have stepped visuals over smooth collision.
+- Ground uses `GROUND_LEGEND`. Transparent means grass. Painted water cuts into the level and blocks walking. A drop between water levels makes a waterfall.
+- Lakes shelve toward deeper water. Forest blocks traversal. Both extend beyond the map edge.
+- Resize both canvases together without resampling. Recheck prop positions, spawn points and reserved footprints afterward.
 
-## `…_height.png`: how high each tile is
+## Generation and saves
 
-Use the `HEIGHT_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L36-L43). Each entry names its level or ramp.
-
-Cliffs appear automatically wherever two levels meet. Players can't climb or fall off them.
-
-**Ramps:** paint a straight strip of magenta that runs *from* a tile on one level *to* a tile
-on the next level up. The game works out the direction itself. Two tiles long feels good
-(that's how the starter ramps are drawn); wider ramps are just several strips side by side.
-A ramp that doesn't connect two neighbouring levels is shown as flat path, and Godot prints
-a warning telling you which tile.
-
-**Stairs:** exactly like ramps, but paint the strip in the `stairs` colour (cyan). They walk
-like a ramp and are drawn as steps (about `stair_rise` tall each, set on the WorldGrid).
-
-
-## `…_ground.png`: what's on top
-
-Transparent = grass. Paint on top with:
-
-Use the `GROUND_LEGEND` RGB values in [WorldGrid](../../scripts/world_grid.gd#L44-L50): path, sand, water, and the painted `lake` (shelving deeper away from its shore, wadeable until it's deadly) and `forest` (impassable, with trees). Painted lake and forest carry on past the map's edge.
-
-Painted water (ponds, streams) is carved *down into* whatever level it's on, and can't be
-walked into. A stream on level 1 that meets water on level 0 makes a waterfall.
-
-The colours don't have to be exact: each pixel snaps to the closest legend colour.
-
-## The wilds (procedural)
-
-Select the **WorldGrid** node in the level to find these under *Wilds (procedural)*:
-
-- **Generate Lake** / **Generate Forest**: off in the test range, which paints its own.
-
-- **World Seed**: the number that decides the lake and forest. Same seed, same world.
-  Click **Reroll lake & forest** to try a new one (you'll see it change right in the editor).
-- **Randomize Seed On Start**: a fresh world every time the game launches.
-- **Lake Size**, **Lake Shelf Slope** (how quickly it gets deep), **Deadly Depth**.
-- **Forest Depth Min/Max** (how far it reaches in), **Forest Density**, **Lone Tree Density**.
-- **Tree Mesh**: drop a Blockbench tree's mesh in here to replace the placeholder fir everywhere.
-
-To protect objects from generation, use the `keep_clear` group and optional `keep_clear_radius` metadata; see [WorldGenerator](../../scripts/world_generator.gd).
-
-## Tips
-- Houses, trees and other objects aren't in the maps. They're placed in the level scene,
-  so if you reshape the land under them, nudge them in Godot afterwards.
-- Want a bigger village? Resize **both** images (canvas size, not image size!) and keep painting.
-- You can see the tiles while you work: the WorldGrid's *Show Tile Checker* option draws a faint
-  checkerboard. Switch it off in the Inspector when you want the clean look.
+- The test range paints its lake and forest. Enable procedural wilds in the Inspector for generated maps. Use a fixed seed for repeatability or reroll to preview alternatives.
+- Protect scenery from [generation](../../scripts/world_generator.gd) with the `keep_clear` group and optional `keep_clear_radius` metadata. Reserve fixed footprints separately with `reserved_tiles` for placement.
+- Inspect changes in the editor or a fresh world. Existing [saves](../../scripts/save/world_snapshot.gd) restore stored terrain. A changed map path or size can prevent restoration.
+- Use **Show Tile Checker** to inspect alignment. Keep tall trees away from important camera sightlines.

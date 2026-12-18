@@ -1,3 +1,8 @@
-# Project instructions
+<!-- mirror:agent-workflow -->
+<a id="shared-agent-workflow"></a>
 
-Follow [WORKFLOW.md](docs/WORKFLOW.md). Read [DESIGN](docs/DESIGN.md), [MILESTONES](docs/MILESTONES.md), [FEATURES](docs/FEATURES.md) and relevant [source links](docs/TECHNICAL.md) before work.
+> Read and follow the shared project workflow linked below before working in this repository.
+
+<!-- links -->
+[Source · docs/WORKFLOW.md](docs/WORKFLOW.md#shared-agent-workflow) · [AGENTS.md](AGENTS.md#shared-agent-workflow) · [CLAUDE.md](CLAUDE.md#shared-agent-workflow)
+<!-- /shared -->

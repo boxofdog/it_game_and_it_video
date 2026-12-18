@@ -1,0 +1,125 @@
+extends SceneTree
+## Run with --headless --fixed-fps 60 -s res://tests/test_debug_menu.gd.
+## The debug menu opens and pauses, teleports, plays idles, and its toggles
+## reach the camera; the idle readout follows the schedule.
+
+var failures := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print(("  ok   " if ok else "  FAIL ") + what)
+	if not ok:
+		failures += 1
+
+
+func _initialize() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	for i in 10: await physics_frame
+	var menu: DebugMenu = main.find_child("DebugMenu", true, false)
+	var player: CharacterMotor = main.find_child("Player", true, false)
+	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
+	var fid: IdleFidgets = player.get_node("IdleFidgets")
+	check(menu != null and not menu.is_open(), "the menu is there, closed")
+	check(InputMap.has_action("debug_menu"), "it has an input action")
+	var shown: String = (menu.find_child("Version", true, false) as Label).text
+	var version: String = ProjectSettings.get_setting("application/config/version", "")
+	check(version != "" and shown.contains(version) and shown.contains("build "), "it shows the version and build (%s)" % shown)
+
+	var press := InputEventAction.new()
+	press.action = &"debug_menu"
+	press.pressed = true
+	Input.parse_input_event(press)
+	for i in 3: await process_frame
+	check(menu.is_open() and paused, "the action opens it and pauses the game")
+
+	for s in DebugMenu.STATIONS:
+		menu.teleport(s[1])
+		check(grid.world_to_cell(player.global_position) == s[1] and grid.is_walkable(s[1]), "teleports to %s, on walkable ground" % s[0])
+	menu.teleport(DebugMenu.STATIONS[0][1])
+
+	menu.set_world_curve(false)
+	var cam := player.get_viewport().get_camera_3d() as IsoCamera
+	check(not cam.world_curve_enabled, "world curve toggles off")
+	menu.set_world_curve(true)
+	menu.set_world_outline(false)
+	check(not (cam.get_node("ScreenOutline") as Node3D).visible, "world outline toggles off")
+	menu.set_world_outline(true)
+	var ctrl := player.get_node("Controller")
+	menu.set_cursor_look(false)
+	check(not ctrl.mouse_look, "cursor look toggles off (he looks where he's going)")
+	menu.set_cursor_look(true)
+	check(ctrl.mouse_look, "and back on")
+	menu.set_speed(0.5)
+	check(is_equal_approx(Engine.time_scale, 0.5), "game speed changes")
+	menu.set_speed(1.0)
+
+	menu.play_idle(&"fidget_sneeze")
+	check(not menu.is_open() and not paused, "playing an idle closes the menu")
+	for i in 3: await physics_frame
+	check(player.visual.is_playing_action() and player.visual.current == &"fidget_sneeze", "and plays it")
+	for i in 600:
+		await physics_frame
+		if not player.visual.is_playing_action(): break
+
+	menu.set_quick_idles(true)
+	check(fid.first_wait == DebugMenu.QUICK_IDLE and fid.gap == DebugMenu.QUICK_IDLE, "quick idles shorten the rhythm")
+	check(fid.describe().begins_with("fidget 1/5 in"), "the readout says what's next (%s)" % fid.describe())
+	menu.set_quick_idles(false)
+	check(fid.first_wait == 20.0 and fid.gap == 20.0, "and back to the steady 20 s")
+	menu.set_info(true)
+	for i in 2: await process_frame
+	check(menu._info.text.contains("idle") and menu._info.text.contains("tile"), "the info readout shows tile and idle (%s)" % menu._info.text.replace("\n", " | "))
+
+	print("Villager animations")
+	var brain: VillagerBrain = get_first_node_in_group(&"villager_brain")
+	var villager := brain.get_parent() as CharacterMotor
+	var vv := villager.visual
+	var missing := DebugMenu.VILLAGER_ANIMS.filter(func(c): return not vv.has_clip(c[1]))
+	check(missing.is_empty(), "every clip on the villagers' list is in the villager model (missing %s)" % [missing])
+	menu.play_villagers(&"fidget_dust")
+	await physics_frame
+	check(vv.is_playing_action() and vv.current == &"fidget_dust" and villager.frozen, "a villager plays one where it stands")
+	for i in 60 * 10:
+		await physics_frame
+		if not villager.frozen: break
+	check(not villager.frozen and not vv.is_playing_action(), "then carries on")
+	var scowl_mesh: MeshInstance3D = null
+	for m in vv.find_children("*", "MeshInstance3D", true, false):
+		if (m as MeshInstance3D).find_blend_shape_by_name(&"scowl") >= 0:
+			scowl_mesh = m
+	check(scowl_mesh != null, "the villager's head has a scowl")
+	menu.set_villager_scowl(true)
+	for i in 3: await physics_frame
+	check(scowl_mesh != null and scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) > 0.9, "the Scowl toggle holds it")
+	menu.set_villager_scowl(false)
+	for i in 3: await physics_frame
+	check(scowl_mesh != null and scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) == 0.0, "and lets it go")
+	var cheery_idx := scowl_mesh.find_blend_shape_by_name(&"cheery") if scowl_mesh else -1
+	check(cheery_idx >= 0, "the villager's head has cheery eyes")
+	menu.set_villager_cheery(true)
+	for i in 30: await physics_frame
+	check(cheery_idx >= 0 and scowl_mesh.get_blend_shape_value(cheery_idx) > 0.99, "the Cheery eyes toggle smiles them in")
+	menu.set_villager_cheery(false)
+	for i in 30: await physics_frame
+	check(cheery_idx >= 0 and scowl_mesh.get_blend_shape_value(cheery_idx) == 0.0, "and back out")
+	var annoyed_idx := scowl_mesh.find_blend_shape_by_name(&"annoyed") if scowl_mesh else -1
+	menu.set_villager_annoyed(true)
+	for i in 30: await physics_frame
+	check(annoyed_idx >= 0 and scowl_mesh.get_blend_shape_value(annoyed_idx) > 0.99, "the Annoyed eyes toggle furrows its brow")
+	menu.set_villager_annoyed(false)
+	for i in 30: await physics_frame
+	check(annoyed_idx >= 0 and scowl_mesh.get_blend_shape_value(annoyed_idx) == 0.0, "and back out")
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	menu.grumpy_villagers()
+	var stomped := false
+	var held := 1.0
+	for i in 60 * 6:
+		await physics_frame
+		stomped = stomped or vv.current == &"stomp_walk"
+		held = minf(held, scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) if scowl_mesh else 0.0)
+	check(stomped and held > 0.9, "Grumpy: it sets off stomping, scowling all the way (lowest %.2f)" % held)
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+
+	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
+	quit(failures)

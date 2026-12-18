@@ -1,21 +1,51 @@
-# Technical reference
+# Technical index
 
-The implementation is authoritative. Follow the links for settings and details.
+<!-- mirror:headless-tests -->
+<a id="shared-headless-tests"></a>
 
-See the [dialogue coverage specification](DIALOGUE_COVERAGE.md).
+> - Import a fresh checkout with `godot --headless --editor --import`.
+> - Run a suite with `godot --headless --fixed-fps 60 -s res://tests/<test>.gd`.
+> - Run them all, or some by name, with `tools/run_tests.sh` (set `GODOT` to the binary). The whole suite takes about a minute.
 
-| System | Source |
-| --- | --- |
-| Entry point and UI | [main scene](../scenes/main.tscn) |
-| Input | [project settings](../project.godot) |
-| Characters | [motor](../scripts/characters/character_motor.gd), [player controller](../scripts/characters/player_controller.gd), [visuals](../scripts/characters/character_visual.gd), [idle fidgets](../scripts/characters/idle_fidgets.gd), [void head](../scripts/characters/void_head.gd) and its [shaders](../shaders/void_puff.gdshader), [contact shadow](../scripts/characters/blob_shadow.gd) and its [shader](../shaders/blob_shadow.gdshader), [head guard](../scripts/characters/head_guard.gd), [placeholders](../scenes/characters/visuals), [model conventions](../assets/models/README.md), [player model](../assets/models/character_template), [Blender rigging and animation](../tools/blender/rig_character_template.py), [tests](../tests/test_characters.gd), [movement flow tests](../tests/test_movement_flow.gd) |
-| Character reactions | [Wall contact, teeter and wading](../scripts/characters/balance.gd), [gaze springs](../scripts/characters/follow_through.gd), [runtime mouse toggle `Controller.mouse_look`](../scripts/characters/player_controller.gd), [tests](../tests/test_reactions.gd) |
-| Stairs | [tread profile](../scripts/world_grid.gd), [body movement](../scripts/characters/glb_character_visual.gd), [hand and foot contacts](../scripts/characters/stair_contacts.gd), [crossing tests](../tests/test_stairs.gd) |
-| Death | [death screen](../scripts/death_screen.gd) |
-| Camera and pixel rendering | [camera](../scripts/iso_camera.gd), [display](../scripts/pixel_display.gd), [camera snap tests](../tests/test_camera_snap.gd) |
-| World curvature and toon look | [material adapter](../scripts/world_curve.gd), [shader](../shaders/world_curved.gdshader), [character outline](../shaders/world_outline.gdshader) (on [hull bodies](../shaders/world_curved_hull.gdshader)), [world outline](../shaders/screen_outline.gdshader) (added by the [camera](../scripts/iso_camera.gd); characters are kept out of it by a stencil [mask](../shaders/outline_mask.gdshader), [smoke mask](../shaders/void_puff_mask.gdshader)), [shared](../shaders/world_curve.gdshaderinc) |
-| Terrain and collision | [grid](../scripts/world_grid.gd), [map authoring](../assets/maps/README.md) |
-| Procedural wilds | [generator](../scripts/world_generator.gd), [conifer mesh](../scripts/conifer_mesh.gd) |
-| Test range (current level) | [level](../scenes/levels/test_range.tscn), [maps](../assets/maps/README.md), [wall](../scenes/props/test_wall.tscn), [blank house](../scenes/props/blank_house.tscn), [static villager](../scenes/characters/test_villager.tscn), [tests](../tests/test_range.gd) |
-| Dialogue data and coverage | [data format and command](../data/dialogue/README.md), [conditions](../scripts/dialogue/dialogue_conditions.gd), [database](../scripts/dialogue/dialogue_database.gd), [selector](../scripts/dialogue/dialogue_selector.gd), [save and memory bridge](../scripts/dialogue/villager_dialogue.gd) and its [tests](../tests/test_villager_dialogue.gd), [analyzer](../scripts/dialogue/dialogue_coverage.gd), [report tool](../tools/dialogue_coverage.gd), [tests](../tests/test_dialogue_coverage.gd) |
-| Villagers and saves | [data, adding villagers and access](../data/villagers/README.md), [catalog](../scripts/villagers/villager_catalog.gd), [per-save state](../scripts/villagers/villager_state.gd), [save file](../scripts/save/save_file.gd), [GameState autoload](../scripts/save/game_state.gd), [inspection tool](../tools/villagers.gd), [tests](../tests/test_villagers.gd) |
+<!-- links -->
+[Source · README.md](../README.md#shared-headless-tests) · [docs/TECHNICAL.md](TECHNICAL.md#shared-headless-tests)
+<!-- /shared -->
+
+## Game and display
+
+| System | Sources | Checks |
+|---|---|---|
+| Entry and input | [Main](../scenes/main.tscn) · [Bindings](../project.godot) · [Debug menu](../scripts/debug_menu.gd) | [Menu](../tests/test_debug_menu.gd) |
+| Pixel rendering | [Camera](../scripts/iso_camera.gd) · [Display and screen scaling](../scripts/pixel_display.gd) | [Camera snap](../tests/test_camera_snap.gd) · [Screen sizes](../tests/test_pixel_scale.gd) |
+| Curvature | [Adapter](../scripts/world_curve.gd) · [Shared shader](../shaders/world_curve.gdshaderinc) · [Toon material](../shaders/world_curved.gdshader) | |
+| Outlines | [World](../shaders/screen_outline.gdshader) · [Character](../shaders/world_outline.gdshader) · [Hull](../shaders/world_curved_hull.gdshader) · [Mask](../shaders/outline_mask.gdshader) · [Smoke mask](../shaders/void_puff_mask.gdshader) | |
+
+## Characters
+
+| System | Sources | Checks |
+|---|---|---|
+| Movement | [Motor](../scripts/characters/character_motor.gd) · [Controller](../scripts/characters/player_controller.gd) · [Idles](../scripts/characters/idle_fidgets.gd) | [Movement](../tests/test_movement_flow.gd) |
+| Visuals | [Interface](../scripts/characters/character_visual.gd) · [Animation](../scripts/characters/glb_character_visual.gd) · [Placeholders](../scenes/characters/visuals) | [Characters](../tests/test_characters.gd) · [Animation audit](../tests/test_animation_audit.gd) |
+| Models | [Authoring](../assets/models/README.md) · [Template](../assets/models/character_template) · [Rig generation](../tools/blender/rig_character_template.py) | [Parity](../tests/test_template_bodies.gd) |
+| Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) |
+| Expressions | [Face keys](../scripts/characters/blinker.gd) | [Poses](../tests/test_face_keys.gd) |
+| Effects | [Void head](../scripts/characters/void_head.gd) · [Puffs](../shaders/void_puff.gdshader) · [Shadow](../scripts/characters/blob_shadow.gd) · [Material](../shaders/blob_shadow.gdshader) | |
+| Villagers and physics | [Brain and modes](../scripts/characters/villager_brain.gd) · [Ragdoll](../scripts/characters/ragdoll.gd) · [Pose blending](../scripts/characters/pose_fade.gd) | [States](../tests/test_villager_states.gd) |
+| Stairs | [Limb contacts](../scripts/characters/stair_contacts.gd) | [Crossings](../tests/test_stairs.gd) |
+
+## World and saves
+
+| System | Sources | Checks |
+|---|---|---|
+| Terrain | [Map authoring](../assets/maps/README.md) · [Grid](../scripts/world_grid.gd) · [Generator](../scripts/world_generator.gd) · [Conifers](../scripts/conifer_mesh.gd) · [Death](../scripts/death_screen.gd) | |
+| Range | [Level](../scenes/levels/test_range.tscn) · [Wall](../scenes/props/test_wall.tscn) · [House](../scenes/props/blank_house.tscn) · [Villager](../scenes/characters/test_villager.tscn) | [Range](../tests/test_range.gd) |
+| Placement | [Controls](../scripts/placement/entity_placer.gd) · [Footprints and insets](../scripts/world_objects.gd) · [Ghost](../shaders/placement_ghost.gdshader) · [Sunken ghost](../shaders/placement_ghost_inset.gdshader) · [Cube](../scenes/props/test_cube.tscn) · [Pond](../scripts/props/test_pond.gd) · [Overlook](../scripts/iso_camera.gd) | [Placement](../tests/test_placement.gd) · [Structures](../tests/test_structures.gd) · [Capture](../tools/capture_placement.gd) · [Structure capture](../tools/capture_structures.gd) · [Shooing capture](../tools/capture_shoo.gd) |
+| Persistence | [Sessions](../scripts/save/game_state.gd) · [Format](../scripts/save/save_file.gd) · [Terrain](../scripts/save/world_snapshot.gd) · [Clock](../scripts/save/world_clock.gd) | [Round trip](../tests/test_world_save.gd) |
+
+## Villagers and dialogue
+
+| System | Sources | Checks |
+|---|---|---|
+| Residents | [Authoring](../data/villagers/README.md) · [Catalog](../scripts/villagers/villager_catalog.gd) · [State](../scripts/villagers/villager_state.gd) · [Inspector](../tools/villagers.gd) | [Villagers](../tests/test_villagers.gd) |
+| Conversation | [Authoring](../data/dialogue/README.md) · [Database](../scripts/dialogue/dialogue_database.gd) · [Conditions](../scripts/dialogue/dialogue_conditions.gd) · [Selection](../scripts/dialogue/dialogue_selector.gd) · [Memory](../scripts/dialogue/villager_dialogue.gd) | [Dialogue](../tests/test_villager_dialogue.gd) |
+| Coverage | [Interpretation](DIALOGUE_COVERAGE.md) · [Analyzer](../scripts/dialogue/dialogue_coverage.gd) · [Report](../tools/dialogue_coverage.gd) | [Coverage](../tests/test_dialogue_coverage.gd) |

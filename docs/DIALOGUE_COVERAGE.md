@@ -1,61 +1,35 @@
-# Dialogue coverage — developer tool specification
+# Dialogue coverage
 
-**Goal:** Give the owner an accurate picture of dialogue depth across villager states, including angry/hostile villagers, without maintaining a separate dialogue inventory. Build offline; no character models or playable village required. The owner writes all final dialogue.
+<!-- mirror:coverage-command -->
+<a id="shared-coverage-command"></a>
 
-## 1. Source of truth
-- Use version-controlled dialogue data, shared with the eventual runtime. Start with a minimal format-neutral contract; do not commit to a dialogue plugin or final game-state taxonomy yet.
-- Each entry has a stable ID, speaker scope (shared/personality/species/individual), conversation context or trigger, authored text or sequence, typed eligibility conditions, and selection metadata (priority/weight, optional repeat limits).
-- Optional choice branches have stable IDs, text, eligibility, outcome/action references and next-node or explicit end. Count choices separately from spoken lines.
-- One shared state registry defines valid values/ranges and applicability; the tool must not maintain its own independent copy. Use provisional test domains until gameplay definitions exist.
-- Conditions support AND/OR/NOT, equality, membership and numeric ranges; use declarative data, not executable arbitrary code. Missing fields must not silently match.
+> ```
+> godot --headless --path . -s res://tools/dialogue_coverage.gd
+> ```
+> Open `reports/dialogue_coverage/index.html`. Rerun after changes.
 
-## 2. Coverage dimensions
-| Dimension | Examples (not approved categories) |
-| --- | --- |
-| Speaker | Personality, species, individual |
-| Player relationship | Hostile, neutral, friendly, close |
-| Cult affiliation / indoctrination | Nonmember, recruited, devoted |
-| Other social state | Mood, anger, fear, loyalty |
-| Context / event | Greeting, gift, request, refusal, broken promise |
-| Additional predicates | Time, recent events, location, other villagers |
+<!-- links -->
+[Source · data/dialogue/README.md](../data/dialogue/README.md#shared-coverage-command) · [docs/DIALOGUE_COVERAGE.md](DIALOGUE_COVERAGE.md#shared-coverage-command)
+<!-- /shared -->
 
-Allow additional dimensions and configurable numeric buckets without rewriting the analyzer. For numeric predicates, test boundaries and split buckets at condition thresholds, or explicitly report partial coverage. Do not assume all combinations are valid: distinguish feasible, excluded (with reason), and unknown/unmodeled. Unknown is not a passing result.
+The report measures possible selections. Playtesting establishes what people actually hear and whether the dialogue feels right.
 
-## 3. Coverage algorithm
-- Enumerate configured contexts and feasible state combinations offline; expand the report only across relevant dimensions. Support filtering and a bounded/sample mode for large spaces, labeled as incomplete.
-- Share one pure eligibility and candidate-selection implementation between runtime and auditor; keep it independent of scenes. Until runtime exists, test this contract against fixtures.
-- For each cell report unique eligible entry IDs, unique spoken text/variants, selectable entries after runtime priority rules, state-specific entries vs generic fallback, and available choice paths. Do not multiply counts by weights, lines in a sequence, or repeated IDs.
-- Count state-specific coverage by dimension as well as jointly: personality-specific text does not automatically count as relationship-specific text. Distinguish authored lines from dynamically substituted text and exact duplicates.
-- Apply the same static priority/fallback rules as runtime; report cooldown/history-dependent results separately using explicit test scenarios. Do not claim a line is reachable in actual play just because it is eligible.
-- Flag no selectable entries, fallback-only cells, sparse bespoke coverage, overlapping or shadowed entries, invalid conditions/references, duplicate text, missing choice destinations and choices with no eligible continuation.
-- Report distinct content totals alongside per-cell counts: one general line may cover many cells without increasing the amount of authored content.
+## Read the report
 
-## 4. Owner-facing report
-Generate a local, read-only HTML report with filterable heatmaps and a sortable table; provide JSON or CSV export for automation. Regenerate directly from source with one documented command. Generated reports are not committed.
+- Filter the local HTML heatmap or table by context and speaker. Inspect a cell for entry IDs, text, source, conditions, priority, fallback and choice paths. JSON and CSV support comparison.
+- Separate **eligible** lines matching a state from **selectable** lines that survive priority. A high-priority greeting can hide an eligible one.
+- **Specific** means explicitly conditioned on the dimension being measured. A personality-specific line can still be generic for hostility. Check each axis and the combination.
+- Distinguish empty, fallback-only, below target and met target. Without a target, interpret counts directly. A documented exclusion differs from an unknown combination, which cannot pass.
+- Numeric conditions can cover only part of a bucket. Inspect boundaries and partial flags. Treat capped or sampled results as incomplete.
+- Count unique entries independently of weights, repeated IDs and bubbles in a sequence. Track choices, duplicate text, authored variants and word totals separately. One shared line across many cells adds one entry to the corpus.
+- Compare static availability with repeat scenarios for cooldowns and once-only lines. Flag choices without eligible continuations.
 
-Example slice (fictional fixture counts, not targets): personality A, greeting; each cell is selectable unique entries / entries explicitly conditioned on both displayed state dimensions.
+## Maintain the analyzer
 
-| Indoctrination / relationship | Hostile | Neutral | Friendly |
-| --- | ---: | ---: | ---: |
-| Nonmember | 8 / 3 | 12 / 4 | 11 / 5 |
-| Recruited | 2 / 0 | 9 / 3 | 14 / 7 |
-| Devoted | N/A | 4 / 1 | 16 / 9 |
+Use the same registry, conditions and selector as the game. Enumerate only relevant dimensions. Adding a state, speaker or entry through data should update the report without code changes.
 
-N/A requires a documented exclusion. Drill into any cell to see IDs, text, source path, relevant conditions, selection rank, fallback status and choice branches. Show why an entry is rejected for a selected state. Let the owner compare states, personalities, contexts and villagers without launching the game.
+[Coverage tests](../tests/test_dialogue_coverage.gd) exercise synthetic fixtures without scenes. Preserve deterministic results for identical inputs and seeds. Check missing values, broken references, boolean logic, numeric boundaries, shadowing and duplicate text.
 
-Use configurable coverage targets per context/scope (minimum selectable variants and minimum state-specific variants). Never hardcode creative quotas; unset targets show raw counts, not a false pass. Distinguish zero, fallback-only, below target, met target, excluded and unknown. Include separate totals for words, unique variants and coverage gaps; volume is not a measure of writing quality.
+For example, a hostile greeting with no line is a gap. Adding a shared fallback makes it speakable. Only an explicitly targeted line adds hostile-specific coverage.
 
-## 5. Implementation and verification
-Build the standalone analyzer and report first with synthetic text fixtures, not final flavor text. Extend the same tool when the real dialogue/state systems are introduced; no second schema or parallel evaluator.
-
-Acceptance tests:
-- A generic greeting is eligible in multiple cells but counted once in corpus totals, and never as bespoke coverage.
-- A hostile/devoted combination with no eligible entry is flagged; adding a broad fallback changes it to fallback-only, not complete.
-- A specific high-priority entry shadows a general one according to the actual selection policy; impossible conditions and invalid IDs are reported.
-- Numeric boundary, AND/OR/NOT, missing field, unknown vs excluded, repeated text, choices and broken references are covered.
-- Adding a new personality/state/context or dialogue entry changes the generated report without editing report code; deterministic output for identical input.
-- Headless run reports structural errors with a nonzero exit code; sparse coverage is advisory unless explicitly configured as a gate. Report generation works without art or running Godot scenes.
-
-Later integration: in-game state override, live eligibility trace and seeded dialogue/playtest logs (entry ID, state, candidate pool, chosen branch, repetition). Keep observed play coverage separate from theoretical coverage. Manual playtesting remains necessary for naturalness, variety and emotional impact.
-
-See [technical references](TECHNICAL.md) for the command, schema, evaluator and tests, and [feature status](FEATURES.md#interaction-and-persistent-state) for TEXT-06.
+Keep generated reports out of Git. See [tool source](../tools/dialogue_coverage.gd) for options and exit codes. Keep future observed play logs separate from theoretical coverage.

@@ -44,11 +44,15 @@ func _initialize() -> void:
 		for x in grid.width:
 			if grid.get_lake_depth(Vector2i(x, z)) > grid.deadly_depth + 0.5: deep = true
 	check(deep, "the lake shelves into deadly depths")
-	check(main.find_child("TestVillager", true, false) is CharacterMotor, "a villager stands in the range")
+	var tv: CharacterMotor = main.find_child("TestVillager", true, false)
+	check(tv is CharacterMotor, "a villager stands in the range")
+	check(absf(angle_difference(tv.visual.global_rotation.y, PI)) < 0.01, "facing the camera, toward spawn (%.0f deg)" % rad_to_deg(tv.visual.global_rotation.y))
 	check(grid.get_level(Vector2i(27, 10)) == 1 and grid.get_level(Vector2i(27, 20)) == 0, "a plateau with a cliff below it")
 
 	print("Collisions")
 	var villager: CharacterMotor = main.find_child("TestVillager", true, false)
+	villager.get_node("Brain").set_mode(VillagerBrain.Mode.STATIC)  # it wanders by default
+	await physics_frame
 	var v_at := villager.global_position
 	await _walk(Vector3(9, 0.05, 6.5), Vector3(0, 0, 1))
 	check(player.global_position.z < 9.25 - 0.25, "the wall stops him (%.2f short of it)" % (9.25 - player.global_position.z))

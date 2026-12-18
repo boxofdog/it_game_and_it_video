@@ -1,11 +1,13 @@
 class_name IdleFidgets
 extends Node
 ## What the player character gets up to when you leave him alone (owner's
-## list). A child of the CharacterMotor. Every so often he fidgets, slowly,
-## since he's only waiting (scratches his head, sneezes, admires his nails,
-## dusts himself off, twists about like a little kid); after a long wait he
-## turns to the camera and waves, then waves harder, then waves both arms to
-## get your attention. Moving cuts any of it short.
+## list). A child of the CharacterMotor. On a steady rhythm he fidgets,
+## slowly, since he's only waiting (scratches his head, sneezes, admires his
+## nails, dusts himself off, twists about like a little kid), each one once
+## in a shuffled order; last of all he turns to the camera and waves, then
+## waves harder, then waves both arms to get your attention, and after that
+## just stands there until you move. Moving cuts any of it short and starts
+## the rhythm over.
 ##
 ## Moments the void head reacts to go out as the motor's `motion` signal:
 ## &"scratch_start" / &"scratch_end" and &"sneeze".
@@ -23,14 +25,14 @@ const EYES_SHUT := {
 	&"fidget_sneeze": [1.6, 0.4],  # through the "choo"
 }
 
-enum State { STANDING, TURNING, WAVING }
+enum State { STANDING, TURNING, WAVING, DONE }
 
-## Seconds standing still before the first fidget, and between fidgets.
-@export var first_fidget := 6.0
-@export var fidget_gap_min := 7.0
-@export var fidget_gap_max := 13.0
-## Seconds of standing still before he waves at the camera.
-@export var wave_after := 100.0
+## Seconds standing still before the first fidget, and from the end of one
+## fidget to the start of the next (and from the last one to the wave).
+@export var first_wait := 20.0
+@export var gap := 20.0
+## Fidgets before the wave (each one once, then the wave, then nothing).
+@export var fidgets_before_wave := 5
 ## Pause between the three waves.
 @export var wave_gap := 1.2
 ## How fast he turns to face the camera (radians per second, eased).
@@ -40,14 +42,14 @@ var state := State.STANDING
 var idle_time := 0.0
 
 var _motor: CharacterMotor
-var _next_fidget := 0.0
-var _last_fidget := &""
+var _next_at := 0.0
+var _deck: Array[StringName] = []
+var _fidgets_done := 0
 var _clip := &""
 var _clip_time := 0.0
 var _sent := 0
 var _wave := 0
 var _wave_wait := 0.0
-var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -68,24 +70,28 @@ func _physics_process(delta: float) -> void:
 	var busy := _motor.shaking or _motor.sliding or _motor.frozen or not _motor.is_on_floor() \
 			or Vector2(_motor.velocity.x, _motor.velocity.z).length() > 0.1
 	if wants_move or busy or _motor.ledge_direction != Vector3.ZERO or _motor.get_water_depth() > 0.0:
-		if visual.is_playing_action():
-			visual.stop_action()
+		if visual.is_playing_action() and _clip != &"":
+			visual.stop_action()  # only its own clips (not a get-up, say)
 		_reset()
 		return
 	idle_time += delta
 	match state:
 		State.STANDING:
 			if visual.is_playing_action():
+				if _fidgets_done > 0:
+					_next_at = idle_time + gap  # the gap counts from the end
 				return
-			if idle_time >= wave_after:
+			if idle_time < _next_at:
+				return
+			if _fidgets_done >= fidgets_before_wave:
 				state = State.TURNING
-			elif idle_time >= _next_fidget:
-				var pick: StringName = FIDGETS[_rng.randi() % FIDGETS.size()]
-				if pick == _last_fidget:
-					pick = FIDGETS[(FIDGETS.find(pick) + 1) % FIDGETS.size()]
-				_play(visual, pick)
-				_last_fidget = pick
-				_next_fidget = idle_time + _rng.randf_range(fidget_gap_min, fidget_gap_max)
+			else:
+				if _deck.is_empty():
+					_deck.assign(FIDGETS)
+					_deck.shuffle()
+				_play(visual, _deck.pop_back())
+				_fidgets_done += 1
+				_next_at = idle_time + gap
 		State.TURNING:
 			var cam := get_viewport().get_camera_3d()
 			var toward := cam.global_basis.z if cam else Vector3.BACK
@@ -103,7 +109,7 @@ func _physics_process(delta: float) -> void:
 			if _wave_wait > 0.0:
 				return
 			if _wave >= WAVES.size():
-				_reset()  # nobody came; back to pottering about
+				state = State.DONE  # nobody came; he just waits now
 				return
 			_play(visual, WAVES[_wave])
 			_wave += 1
@@ -149,7 +155,41 @@ func _end_events() -> void:
 	_sent = 0
 
 
+## Play an idle clip now (debug menu); moving still cuts it short.
+func play_now(clip: StringName) -> void:
+	if _motor and _motor.visual:
+		_play(_motor.visual, clip)
+
+
+## Jump ahead to whatever he does next (debug menu).
+func skip_ahead() -> void:
+	if state == State.STANDING:
+		_next_at = idle_time
+
+
+## Seconds until the next fidget or the wave starts; -1 if none is pending.
+func next_in() -> float:
+	if state != State.STANDING or (_motor and _motor.visual and _motor.visual.is_playing_action()):
+		return -1.0
+	return maxf(_next_at - idle_time, 0.0)
+
+
+## What's coming, for the debug readout.
+func describe() -> String:
+	match state:
+		State.TURNING: return "turning to wave"
+		State.WAVING: return "waving (%d/%d)" % [_wave, WAVES.size()]
+		State.DONE: return "done, waiting for you to move"
+	var t := next_in()
+	if t < 0.0:
+		return "fidgeting (%d/%d)" % [_fidgets_done, fidgets_before_wave]
+	var what := "wave" if _fidgets_done >= fidgets_before_wave else "fidget %d/%d" % [_fidgets_done + 1, fidgets_before_wave]
+	return "%s in %.0f s" % [what, t]
+
+
 func _reset() -> void:
 	idle_time = 0.0
 	state = State.STANDING
-	_next_fidget = first_fidget
+	_next_at = first_wait
+	_fidgets_done = 0
+	_deck.clear()
