@@ -202,6 +202,18 @@ var _spin_phase := 0.0
 @export var recoil_tremble := 3.5
 @export var recoil_shake := 2.0
 @export var strain_in := 0.35
+## Celebrating a subjugation (SubjugationChannel sets `celebrate` as the
+## villager settles, and `celebrate_left` to carry on after it lands): smiling
+## eyes and clapping, arms out front smacking his fists together
+## `clap_hz` times a second, nodding `clap_nod` degrees and bobbing down
+## `clap_bob` (a squash) with each clap. Eased in over `clap_in` seconds and
+## out over `clap_out`; walking off stops it (proposal, awaiting owner review).
+@export var clap_hz := 2.6
+@export var clap_after := 1.4
+@export var clap_in := 0.2
+@export var clap_out := 0.3
+@export var clap_nod := 7.0
+@export var clap_bob := 0.05
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -301,6 +313,11 @@ var channel_strain := 1.0
 ## How much of the channel pose he holds (0..1): subjugating eases it out as
 ## the villager sinks, so he's back to neutral when it lands.
 var channel_hold := 1.0
+## Celebrating now (see clap_hz), and seconds left of it after the villager lands.
+var celebrate := 0.0
+var celebrate_left := 0.0
+var _clap := 0.0
+var _clap_phase := 0.0
 var _strain := 1.0
 var _recoil := 0.0
 var _recoil_vel := 0.0
@@ -520,6 +537,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	channel = move_toward(channel, channel_hold if channelling else 0.0, delta / fade)
 	if channel <= 0.0:
 		_releasing = false
+	_update_clap(speed, delta)
 	if _balance:
 		var holding := ledge_direction != Vector3.ZERO
 		if holding:
@@ -568,7 +586,11 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			var effort := smoothstep(0.0, 1.0, channel)
 			blinker.squint = maxf(blinker.squint, channel_squint * effort)
 			blinker.scowl = maxf(blinker.scowl, 0.35 * effort)
-		var smile := 1.0 if cheery_hold and blinker.scowl == 0.0 else 0.0
+		if _clap > 0.0:
+			# The effort melts into a grin.
+			blinker.scowl *= 1.0 - _clap
+			blinker.squint *= 1.0 - _clap
+		var smile := 1.0 if (cheery_hold or _clap > 0.0) and blinker.scowl < 0.05 else 0.0
 		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
 		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
 		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
@@ -743,6 +765,10 @@ func _update_follow(delta: float) -> void:
 	# Steadied at once, strain eased in.
 	_strain = channel_strain if channel_strain < _strain else move_toward(_strain, channel_strain, delta / strain_in)
 	_update_subjugating(delta)
+	var smack := clap_smack()
+	_follow.clap = smoothstep(0.0, 1.0, _clap)
+	_follow.clap_open = 1.0 - pow(smack, 2.5)  # apart most of the beat, snapping together
+	_follow.clap_nod = deg_to_rad(clap_nod) * smack
 	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0)) * _strain
 	var weight := 1.0
 	if current == &"get_up":
@@ -757,6 +783,20 @@ func _update_follow(delta: float) -> void:
 	else:
 		_follow_easing = false
 		_follow.clip_weight = weight
+
+
+## Clapping (see clap_hz): on while `celebrate` or `celebrate_left` is, off
+## once he walks.
+func _update_clap(speed: float, delta: float) -> void:
+	celebrate_left = 0.0 if speed > 0.5 else maxf(celebrate_left - delta, 0.0)
+	var want := 1.0 if celebrate > 0.0 or celebrate_left > 0.0 else 0.0
+	_clap = move_toward(_clap, want, delta / (clap_in if want > _clap else clap_out))
+	_clap_phase = _clap_phase + delta * TAU * clap_hz if _clap > 0.0 else 0.0
+
+
+## How far into a clap his fists are: 0 wide apart .. 1 smacked together.
+func clap_smack() -> float:
+	return 0.5 - 0.5 * cos(_clap_phase) if _clap > 0.0 else 0.0
 
 
 ## Subjugating: one arm shoving, then both rising with the villager, and the
@@ -841,7 +881,7 @@ func _update_springs(delta: float) -> void:
 	var limit := max_stretch * 1.5
 	_stretch = clampf(_stretch + _stretch_vel * delta, -limit, limit)
 	rotation.x = deg_to_rad(-_lean)
-	var k := 1.0 + _stretch
+	var k := 1.0 + _stretch - clap_bob * smoothstep(0.0, 1.0, _clap) * clap_smack()  # a bob with each clap
 	scale = Vector3(1.0 / sqrt(k), k, 1.0 / sqrt(k))
 
 

@@ -457,6 +457,14 @@ func _initialize() -> void:
 	var mid_gaze := -1.0
 	var follow: FollowThrough = player.visual.get(&"_follow")
 	var cues: SubjugationChannel = brain._channel
+	# His celebration: grinning and clapping as it comes down.
+	var clap_lift := -1.0
+	var grin := 0.0
+	var fists := Vector2(INF, 0.0)  # nearest and farthest apart while clapping
+	var smacks := 0
+	var was_apart := false
+	var hand_l := isk.find_bone("hand.L")
+	var hand_r := isk.find_bone("hand.R")
 	for i in 60 * 12:
 		await physics_frame
 		var secs := i / 60.0
@@ -484,6 +492,12 @@ func _initialize() -> void:
 				unpinned_tremble = maxf(unpinned_tremble, follow.tremble)
 			elif secs > cues.snap_at:
 				pinned_tremble = maxf(pinned_tremble, follow.tremble)
+			if player.visual.celebrate > 0.0 and clap_lift < 0.0:
+				clap_lift = (vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) / cues.peak
+			grin = maxf(grin, player.visual.blinker.cheery)
+			if follow.clap > 0.95:
+				var apart := (isk.global_transform * isk.get_bone_global_pose(hand_l).origin).distance_to(isk.global_transform * isk.get_bone_global_pose(hand_r).origin)
+				fists = Vector2(minf(fists.x, apart), maxf(fists.y, apart))
 			if brain._channel != null:  # still held this frame
 				end_lift = vsk.get_bone_global_pose(hips_b).origin.y - rest_hips
 				end_gaze = _gaze_up(isk)
@@ -560,9 +574,32 @@ func _initialize() -> void:
 	check(end_tremble < 0.2 * pinned_tremble, "shaking less and less as it sinks (%.1f deg at the last)" % rad_to_deg(end_tremble))
 	check(mid_gaze > rest_gaze + 0.1 and mid_gaze < gaze_after - 0.1,
 		"his head comes forward as it sinks (%.2f halfway down, from %.2f)" % [mid_gaze, gaze_after])
-	check(end_lift < 0.1 and end_reach < 0.02 and end_throw < deg_to_rad(2.0) and end_hair < 0.05 and absf(end_gaze - rest_gaze) < 0.08,
+	var nod_room := sin(deg_to_rad(player.visual.clap_nod))  # he's clapping by then, nodding along
+	check(end_lift < 0.1 and end_reach < 0.02 and end_throw < deg_to_rad(2.0) and end_hair < 0.05 and absf(end_gaze - rest_gaze) < 0.08 + nod_room,
 		"conducting it all the way down (%.2f m up at the last), back to neutral by then (reach %.2f, head %.2f vs %.2f, hair %.2f)" % [end_lift, end_reach, end_gaze, rest_gaze, end_hair])
 	check(follow.rebound == 0.0, "no letting-go kick at the end")
+	check(clap_lift > 0.05 and clap_lift < 0.5, "he starts celebrating as it comes down (%.0f%% of its height up)" % (clap_lift * 100.0))
+	var arms := isk.get_bone_global_rest(isk.find_bone("upper_arm.L")).origin.distance_to(isk.get_bone_global_rest(isk.find_bone("upper_arm.R")).origin)
+	var clapped := Vector2(INF, 0.0)
+	var front := 0.0
+	for i in 60:  # it's down: he carries on clapping a moment
+		await isk.skeleton_updated
+		grin = maxf(grin, player.visual.blinker.cheery)
+		var l := isk.global_transform * isk.get_bone_global_pose(hand_l).origin
+		var r := isk.global_transform * isk.get_bone_global_pose(hand_r).origin
+		clapped = Vector2(minf(clapped.x, l.distance_to(r)), maxf(clapped.y, l.distance_to(r)))
+		var apart_now := l.distance_to(r) > arms * 0.6
+		if was_apart and not apart_now:
+			smacks += 1
+		was_apart = apart_now
+		front = maxf(front, ((l + r) * 0.5 - player.global_position).dot(isk.global_basis.z.slide(Vector3.UP).normalized()))
+	check(grin > 0.95, "grinning (cheery %.2f)" % grin)
+	# Hands measured at the wrists: the fists (balls past them) touch at about 0.6.
+	check(clapped.x < arms * 0.7 and clapped.y > clapped.x * 2.5 and smacks >= 2,
+		"clapping on after it lands: wrists %.0f%% to %.0f%% of his shoulder width apart, %d smacks in a second" % [clapped.x / arms * 100.0, clapped.y / arms * 100.0, smacks])
+	check(front > arms * 0.6, "out in front of him (wrists %.0f%% of his shoulder width ahead)" % (front / arms * 100.0))
+	await frames(ceili((player.visual.clap_after + player.visual.clap_out) * 60) + 10)
+	check(follow.clap == 0.0 and player.visual.blinker.cheery < 0.05, "and stops a moment later")
 	check(shook > 0.15, "and he shakes (head travels %.2f m)" % shook)
 	check(frozen_through and not player.frozen and player.visual.channel_target == null,
 		"held still through it and freed once he lets go")

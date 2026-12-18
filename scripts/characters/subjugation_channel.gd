@@ -7,7 +7,9 @@ extends RefCounted
 ## straightens up, both steady. Once its neck snaps he strains,
 ## shaking. His hair stands on end. When its head snaps back, so does his.
 ## As it sinks everything follows it down (head forward, arms lowering,
-## shaking and hair settling), so he's back to neutral before it lands.
+## shaking and hair settling), so he's back to neutral before it lands. In
+## its last moments coming down he grins and claps, and carries on a little
+## after it lands (see GlbCharacterVisual.clap_hz).
 ##
 ## The cues come from the clip itself (its hips and head tracks), so retiming
 ## the clip moves the Imp with it.
@@ -24,6 +26,9 @@ const LEAD := 0.25
 const JOIN := 0.3
 ## Sinking, he's back to neutral by the time it's this share of its peak up.
 const NEUTRAL_AT := 0.1
+## Coming down after its neck snapped, below this share of its height he
+## starts celebrating: grinning and clapping, on past the landing.
+const CLAP_AT := 0.35
 
 var imp: CharacterMotor
 var villager: CharacterMotor
@@ -31,6 +36,7 @@ var rise_at := 0.0       # seconds into the clip the hips leave the ground
 var snap_at := INF       # ...the head snaps back
 var peak := 0.0          # metres the hips rise at most
 var _peaked := false
+var clapping := false
 var done := false
 var _was_frozen := false
 var _hips := -1
@@ -126,6 +132,8 @@ func drive(t: float, delta: float) -> bool:
 	v.set(&"channel_recoil", hold * (1.0 - 0.65 * spin) if t >= snap_at else 0.20 * up)
 	v.set(&"hair_on_end", hold)
 	v.set(&"channel_strain", hold if _peaked and t >= snap_at else 0.0)  # tapering off as it sinks
+	clapping = clapping or (_peaked and t >= snap_at and up < CLAP_AT)
+	v.set(&"celebrate", 1.0 if clapping else 0.0)
 	return true
 
 
@@ -144,6 +152,9 @@ func finish(released := false) -> void:
 		v.set(&"hair_on_end", 0.0)
 		v.set(&"channel_strain", 1.0)
 		v.set(&"channel_hold", 1.0)
+		v.set(&"celebrate", 0.0)
+		if clapping and released:
+			v.set(&"celebrate_left", v.get(&"clap_after"))  # it's down: keep clapping a moment
 		if released and _peaked and lift() > NEUTRAL_AT:
 			v.motion_event(&"release")  # cut off mid-air: the arms fly up
 	if is_instance_valid(imp):

@@ -8,6 +8,7 @@ extends "res://tools/capture/capture_base.gd"
 ## shove, raised arms, hair and thrown-back head show. Every second frame (30
 ## fps) into <out>/. Prints a crop (both of them) for encode.sh.
 ## EYES=1 starts the villager facing us and includes the lead-in to lock-up.
+## CLAP=1 puts the Imp beyond it facing us, for his face and celebration.
 
 
 func run() -> void:
@@ -22,7 +23,8 @@ func run() -> void:
 	var toward := (cam.global_position - spot).slide(Vector3.UP).normalized()  # to the camera
 	var left := Vector3.UP.cross(toward)  # screen left
 	var eyes := OS.get_environment("EYES") == "1"
-	var imp_at := spot + (left * -0.87 + toward * 0.8 if eyes else left - toward * 0.6)
+	var clap := OS.get_environment("CLAP") == "1"
+	var imp_at := spot + (left * -0.87 + toward * 0.8 if eyes else left * 0.5 - toward * 1.6 if clap else left - toward * 0.6)
 	player.teleport(imp_at)
 	await settle(2)  # physics sees him leave first, or the villager pops up onto him and rides along
 	villager.teleport(spot)

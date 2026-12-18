@@ -80,6 +80,19 @@ var reach_one := 0.0
 ## `lunge_angles` (twist, lean, tilt; radians).
 var lunge := 0.0
 var lunge_angles := Vector3(deg_to_rad(30.0), deg_to_rad(14.0), deg_to_rad(9.0))
+## Clapping (0..1 of the pose): both upper arms held out in front, splayed
+## `clap_splay` out and `clap_dip` down (per unit forward), opening wider by
+## `clap_wide`; the forearms fold in across the front by `clap_fold` to
+## smack the fists together when `clap_open` is 0, swinging out to point
+## ahead at 1. The head nods forward `clap_nod` radians on top. The visual
+## drives the rhythm.
+var clap := 0.0
+var clap_open := 1.0
+var clap_nod := 0.0
+var clap_splay := 0.3
+var clap_dip := 0.15
+var clap_wide := 0.35
+var clap_fold := 1.3
 ## The head thrown back on its gimbal (radians), trembling `head_tremble`
 ## radians at about `head_tremble_hz` on top.
 var head_throw := 0.0
@@ -368,6 +381,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	_update_rebound(skeleton, world, delta)
 	if reach > 1e-3:
 		_apply_reach(skeleton, world, delta)
+	if clap > 1e-3:
+		_apply_clap(skeleton, world)
 	_swing_rebound(skeleton, world)
 	_update_noodles(skeleton, world, delta)
 	# Soft parts: the hips' own acceleration (bounces included) throws them.
@@ -493,6 +508,27 @@ func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void
 		if k < _noodles.size():
 			for bone: int in _noodles[k]:
 				_align(skeleton, bone, aim, weight * reach_straight, world)
+
+
+## Clapping (see `clap`): each upper arm points ahead of its shoulder, angled
+## in toward the clap, and the forearm chain on into the middle, so the
+## fists meet there when `clap_open` is 0.
+func _apply_clap(skeleton: Skeleton3D, world: Quaternion) -> void:
+	if _arms.size() < 2:
+		return
+	var at := func(bone: int) -> Vector3: return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
+	var mid: Vector3 = (at.call(_arms[0]) + at.call(_arms[1])) * 0.5
+	var facing := skeleton.global_basis.z.slide(Vector3.UP).normalized()  # the model's front is +Z
+	for k in 2:
+		var out: Vector3 = (at.call(_arms[k]) - mid).slide(Vector3.UP).normalized()
+		var upper := facing + out * (clap_splay + clap_wide * clap_open) + Vector3.DOWN * clap_dip
+		_align(skeleton, _arms[k], upper.normalized(), clap, world)
+		var folded := facing * 0.6 - out * clap_fold
+		var fore := folded.lerp(facing + out * 0.3, clap_open)
+		for bone: int in _noodles[k] if k < _noodles.size() else []:
+			_align(skeleton, bone, fore.normalized(), clap, world)
+	if _head >= 0 and clap_nod != 0.0:
+		_turn_bone(skeleton, _head, Quaternion(Vector3.RIGHT, clap_nod * clap), look_pivot)
 
 
 ## Which side (along `across`) the lead arm is on: the right arm, unless the
