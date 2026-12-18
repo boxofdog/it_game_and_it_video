@@ -1,8 +1,6 @@
 ---
 name: test-suite
-description: Run the project's automated tests: the full suite before shipping, or a
-  quick suite for the area just changed. Use when the owner says suite
-  or quick suite, and before every push.
+description: "Run the project's automated tests: the full suite before shipping, or a quick suite for the area just changed. Use when the owner says suite or quick suite, and before every push."
 ---
 
 ## Procedure

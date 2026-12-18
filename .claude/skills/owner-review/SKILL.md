@@ -1,9 +1,6 @@
 ---
 name: owner-review
-description: Keep creative decisions with the owner: propose rather than decide, park
-  ideas without building, hold work for approval, and leave the owner's
-  own writing to them. Use when the owner says proposal, park, hold or
-  flavor, and whenever a change makes a creative choice.
+description: "Keep creative decisions with the owner: propose rather than decide, park ideas without building, hold work for approval, and leave the owner's own writing to them. Use when the owner says proposal, park, hold or flavor, and whenever a change makes a creative choice."
 ---
 
 ## Procedure

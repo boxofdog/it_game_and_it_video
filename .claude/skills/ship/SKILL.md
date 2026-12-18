@@ -1,8 +1,6 @@
 ---
 name: ship
-description: Publish finished work: pull, check docs, bump the version, commit with
-  evidence, push and report. Use when the owner says ship, and at the
-  end of every verified change.
+description: "Publish finished work: pull, check docs, bump the version, commit with evidence, push and report. Use when the owner says ship, and at the end of every verified change."
 ---
 
 ## Procedure

@@ -1,9 +1,6 @@
 ---
 name: live-check
-description: Check what a real screen shows at a given resolution: that the low-
-  resolution game picture lands as even, square pixel blocks and the UI
-  scales. Use after changing rendering, pixel scale, UI layout or window
-  settings, or when the owner asks how it looks at a resolution.
+description: "Check what a real screen shows at a given resolution: that the low- resolution game picture lands as even, square pixel blocks and the UI scales. Use after changing rendering, pixel scale, UI layout or window settings, or when the owner asks how it looks at a resolution."
 ---
 
 ## Procedure

@@ -1,8 +1,6 @@
 ---
 name: status-report
-description: Summarise where the project stands for the owner: what shipped recently,
-  what is unverified, and which decisions are waiting on them. Use when
-  the owner says status or asks what's open.
+description: "Summarise where the project stands for the owner: what shipped recently, what is unverified, and which decisions are waiting on them. Use when the owner says status or asks what's open."
 ---
 
 ## Procedure
