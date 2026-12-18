@@ -74,6 +74,19 @@ var _motor: CharacterMotor
 var _goal := Vector3.ZERO
 var _walking := false
 var _performing := false  # playing a clip from the debug menu, held still
+## Being subjugated: by whom (it turns to face them as it rises), and seconds in.
+var _subjugator: Node3D = null
+var _subjugated_for := 0.0
+## While rising (seconds into the be_subjugated clip) it turns to face its
+## subjugator, at most this fast (degrees a second).
+@export var subjugate_turn := Vector2(0.45, 2.4)
+@export var subjugate_turn_rate := 150.0
+## Locking up, it's shoved straight back from its subjugator (if nearer than
+## `subjugate_distance` metres) over `subjugate_push_time` seconds, fast then
+## easing off, stopping at anything in the way: room to rise and be seen.
+@export var subjugate_distance := 2.2
+@export var subjugate_push_time := 0.4
+var _push := Vector3.ZERO
 var _pause := 0.0
 var _stuck := 0.0
 var _last_pos := Vector3.ZERO
@@ -144,8 +157,12 @@ func _enter_mode() -> void:
 func _physics_process(delta: float) -> void:
 	if _performing and _motor and not (_motor.ragdoll and _motor.ragdoll.limp):
 		if _motor.visual and _motor.visual.is_playing_action():
+			_face_subjugator(delta)
 			return
 		_performing = false
+		if _subjugator_active():
+			_subjugator = null
+			_motor.visual.set(&"subjugated", true)  # lands in the subjugated idle's own pose
 		_motor.frozen = false
 	if _motor == null or _motor.ragdoll == null or _motor.ragdoll.limp or _motor.frozen:
 		return
@@ -248,6 +265,56 @@ func perform(clip: StringName) -> bool:
 	_motor.frozen = true
 	_performing = true
 	return true
+
+
+## Be subjugated by `by` (the Imp): it locks up as if bound (shoved back from
+## `by` to `subjugate_distance`), rises into the
+## air (turning to face `by`), is crucified, its head snapping back, twitching
+## and spinning round, then slumps and sinks back down subjugated (the
+## be_subjugated clip, then the subjugated mood). Its paths don't change. False
+## if it can't (limp, getting up, already subjugated or no such clip).
+func subjugate(by: Node3D) -> bool:
+	if _motor == null or _motor.visual == null or _motor.visual.get(&"subjugated") or _subjugator_active():
+		return false
+	if not _motor.visual.has_clip(&"be_subjugated") or not perform(&"be_subjugated"):
+		return false
+	_walking = false
+	scurrying = false
+	_subjugator = by
+	_subjugated_for = 0.0
+	var away := _motor.global_position - by.global_position
+	away.y = 0.0
+	if away.length() < 0.05:
+		away = Basis(Vector3.UP, _motor.facing_yaw) * Vector3.BACK  # right on top: back the way it faces
+	# A static villager stands its ground (nothing moves it): no shove.
+	_push = Vector3.ZERO if mode == Mode.STATIC else away.normalized() * maxf(subjugate_distance - away.length(), 0.0)
+	return true
+
+
+## Whether it's being subjugated right now (the sequence under way).
+func is_being_subjugated() -> bool:
+	return _subjugator_active() and _performing
+
+
+func _subjugator_active() -> bool:
+	return _subjugator != null and is_instance_valid(_subjugator)
+
+
+func _face_subjugator(delta: float) -> void:
+	if not _subjugator_active():
+		return
+	var was := _subjugated_for
+	_subjugated_for += delta
+	if was < subjugate_push_time and _push != Vector3.ZERO:
+		var ease_at := func(t: float) -> float: return 1.0 - pow(1.0 - clampf(t / subjugate_push_time, 0.0, 1.0), 3.0)
+		_motor.move_and_collide(_push * (ease_at.call(_subjugated_for) - ease_at.call(was)))
+	if _subjugated_for < subjugate_turn.x or _subjugated_for > subjugate_turn.y:
+		return
+	var to := _subjugator.global_position - _motor.global_position
+	if Vector2(to.x, to.z).length() < 0.05:
+		return
+	var want := atan2(-to.x, -to.z)
+	_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, deg_to_rad(subjugate_turn_rate) * delta)
 
 
 ## TESTING: set off on the next stroll now instead of after the pause.

@@ -11,7 +11,7 @@ Re-running overwrites hand edits made to the rigged file. Needs Blender 5.x
   python rig_character_template.py -- <source.blend> <out.blend> <out.glb>
 The rigged model is decimated to a low-poly copy (LOW_POLY) for the game's
 faceted toon look; the source keeps full detail."""
-import bpy, bmesh, sys, math
+import bpy, bmesh, sys, math, random
 from mathutils import Vector, Quaternion, Matrix
 
 SRC, OUT_BLEND, OUT_GLB = sys.argv[sys.argv.index("--") + 1:]
@@ -1134,9 +1134,8 @@ gait("subjugated_walk", 36, duty=0.4, reach=0.45, hop=0.01, lift=0.06, kick=1.6,
 # Subjugated idle (proposal): the same bow standing still, so a subjugated
 # villager (villagers only: the Imp is never subjugated) doesn't straighten up whenever it stops: slow, heavy breaths
 # heaving the back, the head bobbing with them, arms hanging and barely swaying.
-new_action("subjugated_idle", 90)
-for f in range(0, 91, 3):
-    p = f / 90
+def sub_idle_pose(p):
+    """The subjugated idle at `p` (0..1 through its loop), as a key_pose pose."""
     breath = math.sin(p * math.tau * 2)  # two breaths a loop
     rots, stretch = sub_upper(0.25, 0.5, breath, chest_extra=SUB_TILT)
     rots["chest"] = [(X, SUB_BOW - SUB_TILT + 2 * breath)]
@@ -1147,8 +1146,139 @@ for f in range(0, 91, 3):
         rots[f"forearm.{side}"] = [(X, -(5 + 1.5 * math.sin(p * math.tau + sx - 0.6)))]
         rots[f"hand.{side}"] = [(X, -4 * math.sin(p * math.tau + sx - 1.2))]
     pelvis = Quaternion(X, math.radians(SUB_TILT))
-    key_pose(f, (rots, pelvis, Vector((0.0, 0.0, -0.025 - 0.004 * breath)),
-                 {"L": (0.0, 0.0, 0.0), "R": (0.0, 0.0, 0.0)}, stretch))
+    return (rots, pelvis, Vector((0.0, 0.0, -0.025 - 0.004 * breath)),
+            {"L": (0.0, 0.0, 0.0), "R": (0.0, 0.0, 0.0)}, stretch)
+
+new_action("subjugated_idle", 90)
+for f in range(0, 91, 3):
+    key_pose(f, sub_idle_pose(f / 90))
+
+# Being subjugated (proposal; the villager only, the game plays it): a plain
+# villager locks up as if bound, limbs clamped in, and rises into the air;
+# arms and pegs snap out, crucified, and the head snaps back, twitching, then
+# ever harder, the whole body shaking, until the head spins round and round on
+# its ball joint (the skull: the one clip that turns it). Then it slumps over
+# in the air and sinks to the ground in the subjugated idle's own first pose,
+# so it hands straight on to it. Timings in frames (30 a second).
+BS = {"lock": 8, "rise": 14, "risen": 72, "snap": 78, "snapped": 83, "head": 82, "head_done": 87,
+      "shake": 120, "spin": 180, "spun": 246, "slumped": 270, "landed": 306, "end": 312}
+BS_LIFT = 0.75     # metres up at the top
+BS_TURNS = 3       # full turns of the head
+def bs_pose(kind, lift):
+    rots = {}
+    feet = {"L": (0.0, lift, 0.0, 0.0), "R": (0.0, lift, 0.0, 0.0)}
+    for side, sx in (("L", 1), ("R", -1)):
+        if kind == "rest":
+            continue
+        if kind == "lock":  # clamped to the sides, fists balled, pegs pressed together, toes pointing down once up
+            rots[f"upper_arm.{side}"] = [(Y, sx * 20), (X, -4)]
+            rots[f"forearm.{side}"] = [(X, -6)]
+            rots[f"hand.{side}"] = [(X, -25)]
+            feet[side] = (0.0, lift, -35 * min(1.0, lift / 0.2), -sx * 0.045)
+        else:  # crucified: arms straight out level, hands splayed back, pegs spread
+            rots[f"upper_arm.{side}"] = [(Y, -sx * 64)]
+            rots[f"forearm.{side}"] = [(X, 2)]
+            rots[f"hand.{side}"] = [(X, 15)]
+            feet[side] = (0.0, lift, -35, sx * 0.07)
+    if kind == "lock":
+        rots["chest"] = [(X, 6)]
+        rots["head"] = [(X, 9)]
+    elif kind == "cross":
+        rots["chest"] = [(X, -10)]
+        rots["head"] = [(X, -50)]  # snapped back, staring up
+    stretch = {"chest": 0.97} if kind == "lock" else {}
+    return (rots, Quaternion(), Vector((0.0, 0.0, lift)), feet, stretch)
+def bs_air(pose_, lift):
+    """`pose_` lifted `lift` metres, its feet dangling (toes down) under it."""
+    rots, pelvis, shift, feet, stretch = pose_
+    feet = {k: (v[0], v[1] + lift, -35 * min(1.0, lift / 0.2) + v[2] * (1 - min(1.0, lift / 0.2)), (v[3] if len(v) > 3 else 0.0)) for k, v in feet.items()}
+    return (rots, pelvis, shift + Vector((0.0, 0.0, lift)), feet, stretch)
+def qmix(a, b, t):
+    """Turn from `a` toward `b` by `t`, past it when t > 1 (an overshoot)."""
+    if 0.0 <= t <= 1.0:
+        return a.slerp(b, t)
+    d = a.inverted() @ b
+    if d.w < 0:
+        d.negate()
+    return a @ Quaternion(d.axis, d.angle * t) if d.angle > 1e-6 else a
+def mix_over(a, b, t):
+    """mix_poses that may overshoot (t a little past 1)."""
+    if t <= 1.0:
+        return mix_poses(a, b, max(0.0, t))
+    rots = {k: qmix(as_quat(a[0].get(k, [])), as_quat(b[0].get(k, [])), t) for k in (set(a[0]) | set(b[0])) - {"hips"}}
+    pad = lambda v: tuple(v) + (0.0,) * (4 - len(v))
+    ankles = {side: tuple(lerp(x, y, t) for x, y in zip(pad(a[3][side]), pad(b[3][side]))) for side in a[3]}
+    stretch = {k: lerp(a[4].get(k, 1.0), b[4].get(k, 1.0), t) for k in set(a[4]) | set(b[4])}
+    return rots, qmix(a[1], b[1], t), a[2].lerp(b[2], t), ankles, stretch
+def snap_ease(t):  # quick, overshooting a little and settling
+    t = max(0.0, min(1.0, t))
+    return 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2
+def span(f, a, b):
+    return max(0.0, min(1.0, (f - a) / (b - a)))
+def bs_twitches():
+    """The head's twitches, (frame, (nod, cock, twist) degrees), quickening and
+    widening from the head snapping back to the spin."""
+    rng = random.Random(7)
+    out, f = [], BS["head_done"] + 6
+    while f < BS["spin"]:
+        k = 0.35 + 0.65 * span(f, BS["head_done"], BS["spin"])
+        side = rng.choice((-1, 1))
+        out.append((f, (rng.uniform(-12, 12) * k, side * rng.uniform(15, 40) * k, rng.uniform(-45, 45) * k)))
+        f += int(lerp(14, 4, k * k) * rng.uniform(0.7, 1.3))
+    return out
+TWITCHES = bs_twitches()
+def bs_skull(f):
+    """The skull's turn at frame f (nod, cock, twist degrees): snapping
+    between twitches (two frames each), the spin, then back upright."""
+    at = (0.0, 0.0, 0.0)
+    prev = at
+    for when, aim in TWITCHES:
+        if f < when:
+            break
+        prev, at = at, aim
+        t = span(f, when, when + 2)
+        at = tuple(lerp(a, b, t) for a, b in zip(prev, aim))
+    if f >= BS["spin"]:
+        last = TWITCHES[-1][1] if TWITCHES else (0.0, 0.0, 0.0)
+        t = span(f, BS["spin"], BS["spun"])
+        spin = 360 * BS_TURNS * smooth01(t)
+        settle = 1 - smooth01(t * 1.6)  # the last twitch unwinds into the spin
+        wob = 10 * math.sin(math.pi * t) * math.sin(f * 0.9)
+        at = (last[0] * settle + wob, last[1] * settle, last[2] * settle + spin)
+    return at
+new_action("be_subjugated", BS["end"])
+for f in range(0, BS["end"] + 1):
+    lift = BS_LIFT * smooth01(span(f, BS["rise"], BS["risen"])) * (1 - smooth01(span(f, BS["slumped"], BS["landed"])))
+    if f < BS["snap"]:
+        p_ = mix_over(bs_pose("rest", 0.0), bs_pose("lock", 0.0), snap_ease(span(f, 0, BS["lock"])))
+        p_ = bs_air(p_, lift)
+    elif f < BS["spun"]:
+        p_ = bs_air(mix_over(bs_pose("lock", 0.0), bs_pose("cross", 0.0), snap_ease(span(f, BS["snap"], BS["snapped"]))), lift)
+        rots = dict(p_[0])
+        head_t = snap_ease(span(f, BS["head"], BS["head_done"]))
+        rots["head"] = qmix(Quaternion(X, math.radians(9)), Quaternion(X, math.radians(-50)), head_t)
+        p_ = (rots,) + p_[1:]
+    else:  # slumping over (in the air), then sinking down into the idle's first pose
+        slump = smooth01(span(f, BS["spun"], BS["slumped"]))
+        p_ = mix_poses(bs_pose("cross", 0.0), sub_idle_pose(0.0), slump)
+        p_ = bs_air(p_, lift)
+    rots, pelvis, shift, feet, stretch = p_
+    rots = dict(rots)
+    # Trembling while bound, then shaking harder and harder (to the spin's end).
+    tremble = 1.0 if f < BS["snap"] else 0.6
+    shake = tremble + 6 * smooth01(span(f, BS["shake"], BS["spin"])) * (1 - smooth01(span(f, BS["spun"] - 12, BS["spun"])))
+    if f < BS["lock"] or f >= BS["slumped"]:
+        shake = 0.0
+    n1, n2, n3 = math.sin(f * 2.1), math.sin(f * 2.9 + 1.3), math.sin(f * 1.7 + 2.6)
+    if shake:
+        rots["chest"] = as_quat(rots.get("chest", [])) @ Quaternion(Vector((n1, n2 * 0.6, n3)).normalized(), math.radians(shake))
+        shift = shift + Vector((n2, n3, n1 * 0.5)) * 0.002 * shake
+        for side in ("L", "R"):
+            key = f"upper_arm.{side}"
+            rots[key] = as_quat(rots.get(key, [])) @ Quaternion(Vector((n3, n1, n2)).normalized(), math.radians(0.8 * shake))
+    nod, cock, twist = bs_skull(f) if BS["head_done"] <= f < BS["slumped"] else (0.0, 0.0, 0.0)
+    rots["skull"] = [(Z, twist), (Y, cock), (X, nod)]
+    key_pose(f, (rots, pelvis, shift, feet, stretch))
 
 # Creep: the gentlest stick tilt. Short, careful little steps, arms tucked up
 # in front and hardly swinging, leaning in and peering ahead (proposal).

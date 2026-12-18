@@ -2,7 +2,7 @@ extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_villager_states.gd.
 ## The test villager's three debug modes (Testing, Static, Motionless), the
 ## Imp shoving it, ragdolls going limp and getting back up, and a
-## subjugated villager twitching.
+## subjugated villager twitching, and one being subjugated start to finish.
 
 var failures := 0
 var player: CharacterMotor
@@ -313,6 +313,47 @@ func _initialize() -> void:
 	await frames(120)
 	check(player.visual.twitch.amount == 0.0 and player.visual.twitch.twitches == 0, "the Imp never twitches (he can't be subjugated)")
 	player.visual.subjugated = false
+
+	print("Being subjugated")
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	player.teleport(villager.global_position + Vector3(1.0, 0, 0))
+	await frames(2)
+	var vsk := villager.visual.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var hips_b := vsk.find_bone("hips")
+	var skull_b := vsk.find_bone("skull")
+	var rest_hips := vsk.get_bone_global_rest(hips_b).origin.y
+	var start_at := villager.global_position
+	check(brain.subjugate(player), "the Imp sets about subjugating the villager")
+	check(not brain.subjugate(player), "and it can't be started twice")
+	var peak := 0.0
+	var spun := 0.0
+	var last_yaw := NAN
+	var facing_err := 180.0
+	var spot_after_push := Vector3.ZERO
+	for i in 60 * 12:
+		await physics_frame
+		if i == 40:
+			spot_after_push = villager.global_position
+		peak = maxf(peak, vsk.get_bone_global_pose(hips_b).origin.y - rest_hips)
+		var f := vsk.get_bone_pose_rotation(skull_b) * Vector3.BACK
+		var yaw := atan2(f.x, f.z)
+		if not is_nan(last_yaw):
+			spun += rad_to_deg(absf(angle_difference(last_yaw, yaw)))
+		last_yaw = yaw
+		if i == 150:  # risen, crucified
+			var to_imp := player.global_position - villager.global_position
+			facing_err = rad_to_deg(absf(angle_difference(villager.facing_yaw, atan2(-to_imp.x, -to_imp.z))))
+		if not brain.is_being_subjugated():
+			break
+	var pushed := Vector2(spot_after_push.x - player.global_position.x, spot_after_push.z - player.global_position.z).length()
+	check(pushed > 2.0 and spot_after_push.distance_to(start_at) > 0.8, "locking up, it's shoved back from him (to %.1f m)" % pushed)
+	check(peak > 0.6, "it rises into the air (%.2f m)" % peak)
+	check(facing_err < 15.0, "turning to face him as it rises (%.0f deg off)" % facing_err)
+	check(spun > 360.0 * 3, "its head spins round and round on the ball joint (%.1f turns, twitches included)" % (spun / 360.0))
+	check(not brain.is_being_subjugated() and villager.visual.subjugated and not villager.frozen, "then it's down, subjugated, and free to go")
+	check(absf(vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) < 0.1, "back on the ground")
+	villager.visual.subjugated = false
+	brain.set_mode(VillagerBrain.Mode.STATIC)
 
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)
