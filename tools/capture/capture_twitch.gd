@@ -4,7 +4,7 @@ extends "res://tools/capture/capture_base.gd"
 ## debug menu's cast toggles the Imp is out of the world and the villager has
 ## the controls (and the camera). Standing, its spine floppy, facing the camera into
 ## <out>/stand/, then trudging past side on into <out>/walk/, every second
-## frame (30 fps). The twitches are seeded, so every run is the same. Prints
+## frame (30 fps). One eye winces half-shut now and then. The twitches and winces are seeded, so every run is the same. Prints
 ## crops for encode.sh.
 
 
@@ -22,6 +22,9 @@ func run() -> void:
 	face_camera(villager)
 	cam.snap_to_target()
 	villager.visual.twitch.rng.seed = 11
+	var blinker: Blinker = villager.visual.blinker
+	blinker._rng.seed = 5  # the one-eye wince lands at the same moments every run
+	blinker._wince_wait = 1.5
 	villager.visual.set(&"subjugated", true)
 	await settle(60)
 	var base := out_dir

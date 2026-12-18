@@ -47,6 +47,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 | `annoyed` | Flat upper edge and furrowed brow |
 | `spin_smear` | Eyes trail around the ball during the forced spin, driven by the skull’s vertical compression |
 | `subjugated` | Eyes become perfect circles, stark white (`Char_SubEye`, glowing past the tonemapper) ringed in the Imp's purple (`Char_SubEyeRing`), far apart toward the sides of the head; the dark pills sink out of sight. Villagers only, while being subjugated and after |
+| `sub_wince` | On top of `subjugated`: the right eye's white and ring squeeze half-shut from the bottom, a flat lid edge across the middle. The Blinker flicks it on at random every 3–8 s, once the eyes are fully subjugated |
 
 Check both templates with [body and clip parity](../../tests/test_template_bodies.gd) and [expression tests](../../tests/test_face_keys.gd).
 

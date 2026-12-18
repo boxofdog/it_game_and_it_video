@@ -21,6 +21,7 @@ const CHEERY_SHAPE := &"cheery"
 const ANNOYED_SHAPE := &"annoyed"
 const SUBJUGATED_SHAPE := &"subjugated"
 const SPIN_SHAPE := &"spin_smear"
+const WINCE_SHAPE := &"sub_wince"
 
 ## How far the eyes trail around the ball during a forced spin (0 .. 1).
 var spin_smear := 0.0
@@ -33,6 +34,19 @@ var spin_smear := 0.0
 @export var close_time := 0.06
 @export var hold_time := 0.05
 @export var open_time := 0.12
+
+## Subjugated, one eye twitches half-closed from the bottom (the "sub_wince"
+## key) every `wince_every` seconds (picked at random in this range): shut
+## over `wince_close`, held `wince_hold`, open over `wince_open` (proposal).
+@export var wince_every := Vector2(3.0, 8.0)
+@export var wince_close := 0.05
+@export var wince_hold := 0.12
+@export var wince_open := 0.18
+## How far that eye is twitched shut now (0..1), and twitches so far (for tests).
+var wince := 0.0
+var winces := 0
+var _wince_wait := 0.0
+var _wince_t := -1.0
 
 ## Minimum closure driven by a facial expression. A full blink can still overlap it.
 var squint := 0.0
@@ -60,6 +74,7 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_rng.randomize()
 	_wait = _rng.randf_range(every.x, every.y)
+	_wince_wait = _rng.randf_range(wince_every.x, wince_every.y)
 	refresh.call_deferred()
 
 
@@ -76,7 +91,8 @@ func refresh() -> void:
 		if idx >= 0:
 			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE),
 				mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE),
-				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE)])
+				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE),
+				mesh.find_blend_shape_by_name(WINCE_SHAPE)])
 
 
 ## Hold off natural blinks during expressions and forced eye smears.
@@ -132,7 +148,35 @@ func _process(delta: float) -> void:
 				_t = 0.0
 				count += 1
 		amount = maxf(amount, squint)
+	_update_wince(delta)
 	_apply()
+
+
+## The subjugated eye's twitch: only once the subjugated eyes are fully out
+## (not mid-spin), now and then at random.
+func _update_wince(delta: float) -> void:
+	var showing := subjugated * (1.0 - spin_smear)
+	if _wince_t < 0.0:
+		wince = 0.0
+		if showing >= 0.99:
+			_wince_wait -= delta
+			if _wince_wait <= 0.0:
+				_wince_t = 0.0
+				winces += 1
+				_wince_wait = _rng.randf_range(wince_every.x, wince_every.y)
+		return
+	_wince_t += delta
+	var t := _wince_t
+	if t < wince_close:
+		wince = smoothstep(0.0, 1.0, t / wince_close)
+	elif t < wince_close + wince_hold:
+		wince = 1.0
+	elif t < wince_close + wince_hold + wince_open:
+		wince = 1.0 - smoothstep(0.0, 1.0, (t - wince_close - wince_hold) / wince_open)
+	else:
+		wince = 0.0
+		_wince_t = -1.0
+	wince *= showing
 
 
 func _apply() -> void:
@@ -150,3 +194,5 @@ func _apply() -> void:
 				mesh.set_blend_shape_value(entry[5], subjugated * (1.0 - spin_smear))  # the smear carries the eyes
 			if entry[6] >= 0:
 				mesh.set_blend_shape_value(entry[6], spin_smear)
+			if entry[7] >= 0:
+				mesh.set_blend_shape_value(entry[7], wince)

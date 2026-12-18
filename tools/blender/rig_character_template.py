@@ -665,12 +665,21 @@ annoyed.value = 0.0
 # apart toward the sides of the head. The circles are their own disks (added
 # after the ball joint, below), hidden inside the head until this key grows
 # them out; the dark pill shrinks and sinks under the head out of sight.
-# Laid out as the game camera sees the face (like cheery): points are placed on
-# screen, then back onto the head along the line of sight, so they read round.
+# Each circle is a true circle on the head ball (a round cap about its centre),
+# so it's round on the model from any side and only foreshortens evenly as the
+# head turns. (Laid out flat as the camera sees it, the far side stretched
+# round the ball into a teardrop.) The centres are placed as the camera sees
+# the face, drifted apart on screen, then back onto the head.
 SUB_APART = 1.5      # how far each eye drifts from the nose (fraction of the pill's half-width)
-SUB_EYE_R = 0.75     # the white circle's radius (fraction of the pill's half-height)
-SUB_RING = 0.4       # the purple outline's width (fraction of the white radius)
+SUB_EYE_R = 0.62     # the white circle's radius (fraction of the pill's half-height)
+SUB_RING = 0.55      # the purple outline's width (fraction of the white radius)
 SUB_SEGS = 24
+# A shape key "sub_wince" (owner request): one eye (its left) twitches
+# half-closed from the bottom, a lower lid rising to `SUB_WINCE` of the way up
+# the white (0 = its middle), the purple outline following it up. It only
+# moves the subjugated disks, on top of the "subjugated" key; the game
+# (Blinker.wince) flicks it now and then.
+SUB_WINCE = 0.0
 SUB_WHITE = (1.0, 1.0, 1.0, 1)
 SUB_WHITE_GLOW = 12.0  # past the game's tonemapper (AgX), so it reads stark pure white
 def srgb(c):
@@ -745,17 +754,29 @@ def sub_eye_disks(mesh):
     made = 0
     for o, r, shell in sub_eyes:
         for mat, radius, lift in ((ring_mat, r * (1 + SUB_RING), 0.004), (white_mat, r, 0.008)):
-            centre = on_shell(o, shell + lift)
-            hide = ball + (centre - ball).normalized() * shell * 0.7
-            pts = [Vector()] + [view_right * (radius * f * math.cos(a)) + view_up * (radius * f * math.sin(a))
-                                for f in (0.5, 1.0) for a in (k / SUB_SEGS * math.tau for k in range(SUB_SEGS))]
+            winces = o.x > 0  # its left eye
+            cut = r * SUB_WINCE - (radius - r)  # the lid line (the outline sits that far below the white's)
+            d = (on_shell(o, shell) - ball).normalized()  # the circle's centre, out from the ball
+            t1 = view_up.cross(d).normalized()
+            t2 = d.cross(t1)
+            hide = ball + d * shell * 0.7
+            rim = [(f, a) for f in (0.5, 1.0) for a in (k / SUB_SEGS * math.tau for k in range(SUB_SEGS))]
             vs = []
-            for p_ in pts:
-                v = bm.verts.new(hide + p_ * 0.05)
+            for f, a in [(0.0, 0.0)] + rim:
+                ang = radius * f / shell  # round the ball, the same angle every way
+                out = d * math.cos(ang) + (t1 * math.cos(a) + t2 * math.sin(a)) * math.sin(ang)
+                v = bm.verts.new(hide + (out - d) * shell * 0.05)
                 v[deform][skull_g] = 1.0
                 for key in shapes.values():
                     v[key] = v.co.copy()
-                v[shapes["subjugated"]] = on_shell(o + p_, shell + lift)
+                v[shapes["subjugated"]] = ball + out * (shell + lift)
+                if winces:
+                    # The lid: anything below the line comes up onto it, round the ball.
+                    x_, u_ = shell * ang * math.cos(a), shell * ang * math.sin(a)
+                    u_ = max(u_, cut)
+                    ang2, a2 = math.hypot(x_, u_) / shell, math.atan2(u_, x_)
+                    shut = d * math.cos(ang2) + (t1 * math.cos(a2) + t2 * math.sin(a2)) * math.sin(ang2)
+                    v[shapes["sub_wince"]] = v.co + (ball + shut * (shell + lift) - v[shapes["subjugated"]])
                 vs.append(v)
             inner, outer = vs[1:1 + SUB_SEGS], vs[1 + SUB_SEGS:]
             faces = []
@@ -776,6 +797,7 @@ def sub_eye_disks(mesh):
     bm.free()
     mesh.update()
     return made
+body.shape_key_add(name="sub_wince", from_mix=False).value = 0.0
 print("subjugated eyes: %d disks" % sub_eye_disks(me))
 
 # --- priest's collar (owner request) -------------------------------------------------

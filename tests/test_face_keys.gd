@@ -42,6 +42,84 @@ func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: flo
 	return []
 
 
+## How far from round each of a material's two disks is on the model itself
+## (in the "subjugated" key): (farthest rim point from its centre / nearest) - 1,
+## worst eye. Round on the model is round from any side.
+func disk_out_of_round(mi: MeshInstance3D, mat_name: String) -> float:
+	var mesh := mi.mesh as ArrayMesh
+	var k: int = mi.find_blend_shape_by_name(&"subjugated") if mesh else -1
+	if k < 0:
+		return INF
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		if mat == null or mat.resource_name != mat_name:
+			continue
+		var shape: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[k][Mesh.ARRAY_VERTEX]
+		var worst := 0.0
+		for side in 2:
+			var pts := PackedVector3Array()
+			for v in shape:
+				if (v.x > 0.0) == (side == 1):
+					pts.append(v)
+			var c := Vector3.ZERO
+			for p in pts:
+				c += p
+			c /= pts.size()
+			var far := 0.0
+			for p in pts:
+				far = maxf(far, p.distance_to(c))
+			var near := INF
+			for p in pts:
+				var r := p.distance_to(c)
+				if r > far * 0.75:  # the rim (the inner ring sits at half)
+					near = minf(near, r)
+			worst = maxf(worst, far / near - 1.0)
+		return worst
+	return INF
+
+
+## The "sub_wince" key over "subjugated", for a disk material: (how far one
+## eye's bottom rises, as a share of its height; the same for the other eye;
+## where that eye's new bottom sits, as a share of the white's height up from
+## the white's open bottom). Heights up the screen, as the game camera sees it.
+func _wince(mi: MeshInstance3D, mat_name: String, cam: Camera3D) -> Vector3:
+	var mesh := mi.mesh as ArrayMesh
+	var ks: int = mi.find_blend_shape_by_name(&"subjugated")
+	var kw: int = mi.find_blend_shape_by_name(&"sub_wince")
+	if ks < 0 or kw < 0:
+		return Vector3(-1, -1, -1)
+	var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
+	var up := Vector3(0, cos(pitch), -sin(pitch))  # screen up, in the mesh (which faces +Z)
+	var white_low := [INF, INF]
+	var white_high := [-INF, -INF]
+	for s in mesh.get_surface_count():  # the white's own extent, open
+		var m := mesh.surface_get_material(s)
+		if m and m.resource_name == "Char_SubEye":
+			for v in mesh.surface_get_blend_shape_arrays(s)[ks][Mesh.ARRAY_VERTEX]:
+				var side := 1 if v.x > 0.0 else 0
+				white_low[side] = minf(white_low[side], v.dot(up))
+				white_high[side] = maxf(white_high[side], v.dot(up))
+	for s in mesh.get_surface_count():
+		var m := mesh.surface_get_material(s)
+		if m == null or m.resource_name != mat_name:
+			continue
+		var base: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var open: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[ks][Mesh.ARRAY_VERTEX]
+		var shut: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[kw][Mesh.ARRAY_VERTEX]
+		var low_open := [INF, INF]
+		var low_shut := [INF, INF]
+		for i in base.size():
+			var side := 1 if open[i].x > 0.0 else 0
+			low_open[side] = minf(low_open[side], open[i].dot(up))
+			low_shut[side] = minf(low_shut[side], (open[i] + shut[i] - base[i]).dot(up))
+		var rise := [0.0, 0.0]
+		for side in 2:
+			rise[side] = (low_shut[side] - low_open[side]) / (white_high[side] - white_low[side])
+		var one := 1 if rise[1] > rise[0] else 0
+		return Vector3(rise[one], rise[1 - one], (low_shut[one] - white_low[one]) / (white_high[one] - white_low[one]))
+	return Vector3(-1, -1, -1)
+
+
 func _bounds(pts: PackedVector2Array) -> Rect2:
 	var r := Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
@@ -245,13 +323,21 @@ func _initialize() -> void:
 				var pill := _bounds(plain[side])
 				drift = minf(drift, absf(w.get_center().x) - absf(pill.get_center().x))
 		print("    the villager: white %.1f px across, %.0f%% off round, outline %.2f px, drifted %.2f px" % [size, round_worst * 100.0, outline, drift])
-		check(round_worst < 0.08, "each eye a circle (%.0f%% off round at worst)" % (round_worst * 100.0))
-		check(size >= 4.0, "big enough to read (%.1f px across)" % size)
+		var teardrop := maxf(disk_out_of_round(mi, "Char_SubEye"), disk_out_of_round(mi, "Char_SubEyeRing"))
+		print("    on the model: rim %.1f%% from round; on screen %.0f%% wide-to-tall" % [teardrop * 100.0, round_worst * 100.0])
+		check(teardrop < 0.02, "each eye a true circle on the head, no teardrop (rim %.1f%% from round)" % (teardrop * 100.0))
+		check(round_worst < 0.35, "and still reads round-ish from the game camera (%.0f%% wide-to-tall)" % (round_worst * 100.0))
+		check(size >= 4.0, "big enough to read (%.1f px across at the narrowest)" % size)
 		check(outline >= 1.0, "ringed by a purple outline a pixel or more wide (%.2f px)" % outline)
 		check(drift >= 2.5, "drifted far apart, mindless (%.2f px each)" % drift)
 		check(_flat(mi, "Char_SubEye", Color.WHITE, 4.0) and _flat(mi, "Char_SubEyeRing", Color(0.46, 0.2, 0.66)),
 			"stark pure white (glowing past the tonemapper), outlined in the Imp's purple, unlit")
 		check(_pill_hidden(mi), "the dark eyes sink out of sight under them")
+		var w := _wince(mi, "Char_SubEye", cam)
+		var wr := _wince(mi, "Char_SubEyeRing", cam)
+		print("    wince: one eye's white rises %.0f%% from the bottom (other %.0f%%), the outline still %.0f%% of the white below it" % [w.x * 100.0, w.y * 100.0, (w.z - wr.z) * 100.0])
+		check(w.x > 0.4 and w.x < 0.6 and w.y < 0.01, "one eye twitches half-closed from the bottom, the other doesn't (%.0f%%, %.0f%%)" % [w.x * 100.0, w.y * 100.0])
+		check(wr.z < w.z - 0.05, "its lid keeps a purple edge")
 	check(found, "the villager has the subjugated eyes")
 
 	print("No blinking during an emotion")

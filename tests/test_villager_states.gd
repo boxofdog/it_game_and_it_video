@@ -335,13 +335,30 @@ func _initialize() -> void:
 	var torso_peak := 0.0
 	var arm_peak := 0.0
 	var t0 := tw.twitches
+	var bl: Blinker = villager.visual.blinker
+	bl.wince_every = Vector2(1.5, 2.5)  # often enough to see a few in the test
+	bl._wince_wait = 1.0
+	var winces_from := bl.winces
+	var wince_peak := 0.0
+	var wince_times := []
+	var last_winces := bl.winces
 	for i in 60 * 6:
 		await physics_frame
+		wince_peak = maxf(wince_peak, bl.wince)
+		if bl.winces != last_winces:
+			wince_times.append(i / 60.0)
+			last_winces = bl.winces
 		head_peak = maxf(head_peak, rad_to_deg(maxf(absf(tw.head_now.y), absf(tw.head_now.z))))
 		torso_peak = maxf(torso_peak, rad_to_deg(tw.torso_now.length()))
 		for off: Vector3 in villager.visual._follow.arm_offsets:
 			arm_peak = maxf(arm_peak, rad_to_deg(off.length()))
 	check(tw.twitches - t0 >= 4, "a subjugated villager twitches every so often (%d in 6 s)" % (tw.twitches - t0))
+	var gap := INF
+	for k in range(1, wince_times.size()):
+		gap = minf(gap, wince_times[k] - wince_times[k - 1])
+	check(bl.winces - winces_from >= 2 and wince_peak > 0.99 and gap >= 1.5,
+		"one eye twitches half-shut now and then (%d times, gaps of %.1f s or more)" % [bl.winces - winces_from, gap])
+	bl.wince_every = Vector2(3.0, 8.0)
 	check(head_peak > 20.0 and head_peak < 75.0, "its head snaps round on the ball joint, unnaturally far (up to %.0f deg)" % head_peak)
 	check(torso_peak > 2.0, "its torso jerks (up to %.1f deg)" % torso_peak)
 	check(arm_peak > 5.0, "and its arms flick and flop (up to %.0f deg)" % arm_peak)
