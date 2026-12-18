@@ -99,11 +99,20 @@ func _initialize() -> void:
 			pivot_feet.append(skel.global_transform * skel.get_bone_global_pose(foot).origin)
 		elif pivot_clip != &"" and own.current == &"run":
 			scrambled = maxf(scrambled, own.animation_player.speed_scale)
+	# While the peg is down: after stepping onto it (the first 0.1 s) and
+	# before it lifts off into the first scramble step.
+	var planted: Array[Vector3] = []
+	var low := INF
+	for p in pivot_feet:
+		low = minf(low, p.y)
+	for p in pivot_feet.slice(6):
+		if p.y < low + 0.01:
+			planted.append(p)
 	var foot_drift := 0.0
-	for p in pivot_feet.slice(2):  # once blended into the pivot pose
-		foot_drift = maxf(foot_drift, Vector2(p.x - pivot_feet[2].x, p.z - pivot_feet[2].z).length())
+	for p in planted:
+		foot_drift = maxf(foot_drift, Vector2(p.x - planted[0].x, p.z - planted[0].z).length())
 	check(pivot_clip in [&"pivot_l", &"pivot_r"], "then pivots round on one peg (%s)" % pivot_clip)
-	check(pivot_feet.size() > 4 and foot_drift < 0.04, "the pivot peg stays planted (drifts %.1f cm while turning)" % (foot_drift * 100))
+	check(planted.size() >= 6 and foot_drift < 0.04, "the pivot peg stays planted (drifts %.1f cm over %d frames down)" % [foot_drift * 100, planted.size()])
 	check(pivot_speed < 0.7, "he stays on the spot while pivoting (%.2f m/s)" % pivot_speed)
 	check(scrambled > 1.3, "then scrambles off with frantic steps (run at %.1fx)" % scrambled)
 	for i in 20: await physics_frame
@@ -111,6 +120,37 @@ func _initialize() -> void:
 	Input.action_release("move_right")
 	Input.action_release("sprint")
 	for i in 60: await physics_frame
+	player.teleport(spawn)
+	for i in 10: await physics_frame
+	# On a keyboard the next key comes a beat after letting go (or both are
+	# briefly held, cancelling out); the spin must still happen, both ways.
+	print("Keyboard reversals: a late key or an overlap still skids and spins")
+	for case in [["gap 5 frames", "move_left", "move_right", 5, false], ["gap 10 frames", "move_right", "move_left", 10, false],
+			["both held 4 frames", "move_left", "move_right", 4, true]]:
+		player.teleport(spawn)
+		for i in 10: await physics_frame
+		Input.action_press("sprint")
+		Input.action_press(case[1])
+		for i in 70: await physics_frame
+		if case[4]:
+			Input.action_press(case[2])  # both down: no direction for a moment
+			for i in case[3]: await physics_frame
+			Input.action_release(case[1])
+		else:
+			Input.action_release(case[1])
+			for i in case[3]: await physics_frame
+			Input.action_press(case[2])
+		var skid := false
+		var spun: StringName = &""
+		for i in 50:
+			await physics_frame
+			skid = skid or player.skidding
+			if player.pivoting and own.current in [&"pivot_l", &"pivot_r"]:
+				spun = own.current
+		check(skid and spun != &"", "%s: skids and pivots (%s)" % [case[0], spun])
+		Input.action_release(case[2])
+		Input.action_release("sprint")
+		for i in 40: await physics_frame
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 

@@ -2,7 +2,8 @@ extends "res://tools/capture/capture_base.gd"
 ## The sprint turnaround (skid, pivot on one peg, scramble off) for the
 ## animation-audit skill. Cases: the Imp turning each way, the test villager
 ## turning each way, the Imp from a second camera angle (a quarter turn round)
-## and a double reversal (reversing again mid-scramble). Each case saves its
+## a double reversal (reversing again mid-scramble) and a keyboard gap (no
+## direction for 6 frames between the keys). Each case saves its
 ## frames to <out>/<case>/ and prints one line per physics frame from the
 ## reversal on:
 ##   frame, phase, clip, peg drift (cm, the planted foot while pivoting,
@@ -31,17 +32,18 @@ func run() -> void:
 	var left := -cam.global_basis.x.slide(Vector3.UP).normalized()
 	for c in [["imp_left", player, 1.0, 0.0, false], ["imp_right", player, -1.0, 0.0, false],
 			["villager_left", villager, 1.0, 0.0, false], ["villager_right", villager, -1.0, 0.0, false],
-			["imp_left_angle2", player, 1.0, PI / 2.0, false], ["imp_double", player, 1.0, 0.0, true]]:
+			["imp_left_angle2", player, 1.0, PI / 2.0, false], ["imp_double", player, 1.0, 0.0, true],
+			["imp_gap", player, 1.0, 0.0, false, 6]]:
 		if not only.is_empty() and c[0] not in only:
 			continue
 		out_dir = "%s/%s" % [base, c[0]]
 		DirAccess.make_dir_recursive_absolute(out_dir)
 		frame = 0
-		await _turnaround(c[0], c[1], spawn, left, c[2], c[3], c[4])
+		await _turnaround(c[0], c[1], spawn, left, c[2], c[3], c[4], c[5] if c.size() > 5 else 0)
 	out_dir = base
 
 
-func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vector3, side: float, cam_turn: float, again: bool) -> void:
+func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vector3, side: float, cam_turn: float, again: bool, gap := 0) -> void:
 	var other: CharacterMotor = player if who != player else get_first_node_in_group(&"villager_brain").get_parent()
 	var aside := left.cross(Vector3.UP)  # off the sprint line, up the screen
 	if aside.dot(cam.global_basis.z) > 0.0:
@@ -69,6 +71,9 @@ func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vecto
 	who.move_direction = left
 	await shoot(60)
 	print("--- %s (sprinted %.1f m/s)" % [label, who.velocity.length()])
+	if gap > 0:  # a keyboard's let-go before the next key
+		who.move_direction = Vector3.ZERO
+		await shoot(gap)
 	who.move_direction = (-left).rotated(Vector3.UP, side * 0.12)
 	var reversed_again := false
 	var peg_start := Vector3.INF

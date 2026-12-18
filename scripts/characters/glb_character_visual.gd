@@ -83,6 +83,11 @@ const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"skid", &"c
 ## over `scramble_time` seconds: a frantic first few steps.
 @export var scramble_rate: float = 1.8
 @export var scramble_time: float = 0.4
+## The pivot clips end on the run's pose with the free foot touching down
+## (see the rig script): the run picks up at that phase, cross-fading over
+## `scramble_blend` seconds, so the spin carries straight into the stride.
+const SCRAMBLE_PHASE := {&"pivot_l": 0.5, &"pivot_r": 0.0}
+@export var scramble_blend: float = 0.08
 ## Speeding back up after easing off (a "surge"): a little dip, then he tucks
 ## forward into it: leaning in, his back curling (degrees, shared down the
 ## spine) and his head nodding down on its gimbal (degrees), held while he
@@ -740,7 +745,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_end_transition()
 		&"pivot_left", &"pivot_right":
 			# Round on one peg; without the clip, straight into the scramble.
-			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.05) \
+			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.08) \
 					and transition != &"":
 				_end_transition()
 		&"trip":
@@ -780,7 +785,13 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time
-			if transition != &"":
+			if transition in SCRAMBLE_PHASE and has_clip(&"run") and not _action_playing:
+				# Straight into the stride the pivot ended on.
+				animation_player.play(clips[&"run"], scramble_blend)
+				animation_player.seek(SCRAMBLE_PHASE[transition] * animation_player.current_animation_length, true)
+				transition = &""
+				current = &"run"
+			elif transition != &"":
 				_end_transition()
 
 

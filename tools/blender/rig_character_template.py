@@ -827,6 +827,33 @@ def lowest_point(f):
         ev.to_mesh_clear()
     return low
 
+# Each gait's pose at a phase, for clips that hand straight into one (the pivot).
+GAIT_POSES = {}
+
+def as_quat(parts_):
+    """A rots entry (a Quaternion, or (axis, degrees) turns in order) as a Quaternion."""
+    if isinstance(parts_, Quaternion):
+        return parts_
+    q = Quaternion()
+    for axis, deg in parts_:
+        q = q @ Quaternion(axis, math.radians(deg))
+    return q
+
+def mix_poses(a, b, t):
+    """Blend two (rots, pelvis, shift, ankles, stretch) poses; the legs re-solve
+    from the blended ankles, so planted feet blend where they stand."""
+    rots = {k: as_quat(a[0].get(k, [])).slerp(as_quat(b[0].get(k, [])), t) for k in (set(a[0]) | set(b[0])) - {"hips"}}
+    pad = lambda v: tuple(v) + (0.0,) * (4 - len(v))
+    ankles = {side: tuple(lerp(x, y, t) for x, y in zip(pad(a[3][side]), pad(b[3][side]))) for side in a[3]}
+    stretch = {k: lerp(a[4].get(k, 1.0), b[4].get(k, 1.0), t) for k in set(a[4]) | set(b[4])}
+    return rots, a[1].slerp(b[1], t), a[2].lerp(b[2], t), ankles, stretch
+
+def key_pose(f, p):
+    rots, pelvis, shift, ankles, stretch = p
+    rots = dict(rots, hips=pelvis)
+    legs(rots, pelvis, shift, ankles)
+    pose(f, rots, {"hips": tuple(shift)}, stretch)
+
 def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway, tilt, toe=20.0, catch=0.3, low_at=None,
          ground=False):
     """A hopping peg-step. Each foot is planted for `duty` of the cycle, sliding
@@ -881,6 +908,7 @@ def gait(name, frames, duty, reach, hop, lift, kick, upper_fn, twist, hike, sway
         legs(rots, pelvis, shift, ankles)
         pose(f, rots, {"hips": (shift.x, 0, shift.z)}, stretch)
 
+    GAIT_POSES[name] = frame_at
     need = [0.0] * frames  # how far each frame's hips must rise to clear the floor
     for f in range(frames + 1):
         place(f, 0.0)
@@ -1020,7 +1048,8 @@ gait("clamber", 24, duty=0.45, reach=0.35, hop=0.02, lift=0.1, kick=1.2, upper_f
 # digs in tip-up. `wob` is the settle after it: a slow, fading rock forward
 # and back over planted feet (feet never move, so nothing slides).
 L_LEG = THIGH_LEN + SHIN_LEN
-def brake_pose(f, brace, wob, shake=0.0):
+def brake_parts(brace, wob, shake=0.0):
+    """The braking pose as (rots, pelvis, shift, ankles, stretch)."""
     tilt = -14 * brace + 5 * wob
     pelvis = Quaternion(Y, math.radians(shake)) @ Quaternion(X, math.radians(tilt))
     shift = Vector((0, 0.045 * brace - 0.012 * wob, -0.03 * brace + 0.004 * abs(wob)))
@@ -1033,8 +1062,10 @@ def brake_pose(f, brace, wob, shake=0.0):
         rots[f"upper_arm.{side}"] = [(X, -65 * brace + 18 * wob), (Y, sx * (6 + 14 * brace))]
         rots[f"forearm.{side}"] = [(X, -(12 + 22 * brace - 8 * wob))]
         rots[f"hand.{side}"] = [(X, -10 * brace)]
-    legs(rots, pelvis, shift, {"L": (-0.05, 0.0, -18 * brace), "R": (0.01, 0.0, 0.0)})
-    pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.06 * brace + 0.035 * wob})
+    return rots, pelvis, shift, {"L": (-0.05, 0.0, -18 * brace), "R": (0.01, 0.0, 0.0)}, {"chest": 1 - 0.06 * brace + 0.035 * wob}
+
+def brake_pose(f, brace, wob, shake=0.0):
+    key_pose(f, brake_parts(brace, wob, shake))
 
 # Skid: held while sliding to a stop before a turnaround (a short loop with a
 # little skid judder).
@@ -1057,34 +1088,51 @@ for f in range(STOP_FRAMES + 1):
 # his middle (the turning axis) so it stays planted while the game spins him;
 # the body hangs off it, crouched and leaning away from it, the free leg kicks
 # out to the side as a counterweight, arms fling out and the head whips round first.
+# It starts on the skid's pose and steps onto the peg over the first 0.1 s (no
+# cut from the skid; the foot lifts, not slides), and ends on the run's pose with the free foot touching
+# down ahead (pivot_l: run phase 0.5, pivot_r: 0.0; the game picks the run up
+# there), the peg lifting off behind: the first scramble step.
 # pivot_l turns left (planted on the left peg); pivot_r mirrors it.
 PIVOT_FRAMES = 9  # 0.3 s, matching the motor's pivot_time
+PIVOT_IN = 0.3    # of the clip spent stepping from the skid onto the peg
+PIVOT_OUT = 0.62  # where handing into the run starts
+def pivot_parts(t, s):
+    plant, free = ("L", "R") if s > 0 else ("R", "L")
+    e = smooth01(t)
+    crouch = math.sin(math.pi * min(1.0, t * 1.4))
+    kick = math.sin(math.pi * min(1.0, t * 1.25))
+    roll = -s * 20 * kick  # tipped away from the planted peg
+    pelvis = Quaternion(Z, math.radians(s * 14 * (1 - e))) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(8 * crouch))
+    shift = Vector((-s * (0.5 + 0.8 * kick) * HIP.x, 0.0, -0.035 * crouch - 0.01))
+    rots = {
+        "chest": [(X, 4 * crouch), (Y, -0.6 * roll), (Z, s * 16 * (1 - e))],
+        "head": [(X, -4 * crouch), (Z, s * 32 * (1 - e) + s * 6 * math.sin(math.pi * t))],
+    }
+    for side, sx in (("L", 1), ("R", -1)):
+        fling = math.sin(math.pi * min(1.0, t * 1.3))
+        rots[f"upper_arm.{side}"] = [(X, -8 * fling - 6), (Y, -sx * (4 + 60 * fling))]
+        rots[f"forearm.{side}"] = [(X, -(15 + 20 * fling))]
+        rots[f"hand.{side}"] = [(X, -8 * fling)]
+    ankles = {
+        plant: (0.0, 0.0, 0.0, -s * HIP.x),
+        free: (lerp(0.04, -0.03, e), 0.12 * kick + 0.01, 30 * kick, -s * 0.19 * kick),
+    }
+    return rots, pelvis, shift, ankles, {"chest": 1 - 0.05 * crouch}
+
 for clip, s in (("pivot_l", 1), ("pivot_r", -1)):
     new_action(clip, PIVOT_FRAMES)
-    plant, free = ("L", "R") if s > 0 else ("R", "L")
+    run_rots, run_ankles, run_pelvis, run_shift, run_stretch = GAIT_POSES["run"](0.5 if s > 0 else 0.0)
+    run = (run_rots, run_pelvis, Vector((run_shift.x, 0.0, run_shift.z)), run_ankles, run_stretch)
+    skid = brake_parts(1.0, 0.0)
     for f in range(PIVOT_FRAMES + 1):
         t = f / PIVOT_FRAMES
-        e = smooth01(t)
-        crouch = math.sin(math.pi * min(1.0, t * 1.4))
-        kick = math.sin(math.pi * min(1.0, t * 1.25))
-        roll = -s * 20 * kick  # tipped away from the planted peg
-        pelvis = Quaternion(Z, math.radians(s * 12 * (1 - e))) @ Quaternion(Y, math.radians(roll)) @ Quaternion(X, math.radians(8 * crouch))
-        shift = Vector((-s * (0.5 + 0.8 * kick) * HIP.x, 0.0, -0.035 * crouch - 0.01))
-        rots = {
-            "hips": pelvis,
-            "chest": [(X, 4 * crouch), (Y, -0.6 * roll), (Z, s * 14 * (1 - e))],
-            "head": [(X, -4 * crouch), (Z, s * 26 * (1 - e) + s * 6 * math.sin(math.pi * t))],
-        }
-        for side, sx in (("L", 1), ("R", -1)):
-            fling = math.sin(math.pi * min(1.0, t * 1.3))
-            rots[f"upper_arm.{side}"] = [(X, -8 * fling - 6), (Y, -sx * (4 + 60 * fling))]
-            rots[f"forearm.{side}"] = [(X, -(15 + 20 * fling))]
-            rots[f"hand.{side}"] = [(X, -8 * fling)]
-        legs(rots, pelvis, shift, {
-            plant: (0.0, 0.0, 0.0, -s * HIP.x),
-            free: (lerp(0.04, -0.03, e), 0.12 * kick + 0.01, 30 * kick, -s * 0.19 * kick),
-        })
-        pose(f, rots, {"hips": tuple(shift)}, {"chest": 1 - 0.05 * crouch})
+        p = mix_poses(skid, pivot_parts(t, s), smooth01(t / PIVOT_IN))
+        p = mix_poses(p, run, smooth01((t - PIVOT_OUT) / (1 - PIVOT_OUT)))
+        # Onto the peg with a little step (lifted, not slid along the ground).
+        plant = "L" if s > 0 else "R"
+        z, height, toes, x = p[3][plant]
+        p[3][plant] = (z, height + 0.035 * math.sin(math.pi * min(1.0, t / PIVOT_IN)), toes, x)
+        key_pose(f, p)
 
 # Hairpin: a tight turn at speed, sharper than a bank can take but short of a
 # full reversal. He loads onto the inside peg (under his middle, so it stays

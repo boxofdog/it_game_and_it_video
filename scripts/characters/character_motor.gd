@@ -38,6 +38,11 @@ signal motion(event: StringName)
 ## the stick at least `skid_angle` degrees from where he's going.
 @export var skid_speed: float = 3.0
 @export var skid_angle: float = 150.0
+## Keys are let go a moment before the next is pressed (or both are briefly
+## held, cancelling out): a reversal still counts as one for this long
+## (seconds) after the last steer, judged on the speed he had then, and a
+## gap this short doesn't cut a skid or pivot short.
+@export var reverse_grace: float = 0.2
 ## A hairpin: the stick swung `hairpin_angle` degrees or more from where he's
 ## going (short of a skid) faster than `hairpin_speed` m/s. Too tight to bank
 ## round, so he plants his inside peg, spins round on it with a little hop
@@ -157,6 +162,11 @@ var _wind_yaw := NAN
 var _shake_left := 0.0
 var _last_steer := Vector3.ZERO
 var _pivot_sign := 1.0
+var _pivot_from := 0.0
+var _pivot_want := 0.0
+## Seconds since he was last steered, and his speed then (see `reverse_grace`).
+var _since_steer := 0.0
+var _steer_speed := 0.0
 ## Recent top pace (m/s), for telling a speed-up after easing off.
 var _pace := 0.0
 var _impact_cooldown := 0.0
@@ -282,9 +292,26 @@ func _physics_process(delta: float) -> void:
 	if _update_slide(ground, delta, on_stairs):
 		_finish_move(on_stairs, delta)
 		return
+	# A reversal straight after letting go (the next key a beat late) is
+	# judged on the speed he had while still steered, and brief gaps keep a
+	# skid or pivot going (`held`).
+	var gap := _since_steer
+	var held := steering or gap <= reverse_grace
+	var pace := ground.length()
+	if steering and gap > 0.0 and gap <= reverse_grace:
+		pace = maxf(pace, _steer_speed)
+	var off_course := rad_to_deg(Vector2(direction.x, direction.z).angle_to(ground)) if steering and ground.length() > 0.1 else 0.0
+	var reversal := not skidding and not hairpinning and steering and pace > skid_speed and absf(off_course) >= skid_angle
+	if steering:
+		_since_steer = 0.0
+		_steer_speed = ground.length()
+	else:
+		_since_steer += delta
 	# Moments the visual can react to: setting off, letting go, skidding into
 	# a turnaround, pivoting round on one peg and scrambling off.
-	if steering and not _was_steering:
+	if steering and not _was_steering and reversal:
+		pass  # not setting off: the skid below takes it from the brief let-go
+	elif steering and not _was_steering:
 		_motion_event(&"start_sprint" if sprinting and pace_override <= 0.0 else &"start")
 	elif _was_steering and not steering:
 		if ledge_direction == Vector3.ZERO and not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
@@ -293,8 +320,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			_motion_event(&"hard_stop" if _full_sprint_time >= hard_stop_after else &"stop", minf(ground.length() / walk_speed, 1.0))
 	_was_steering = steering
-	var off_course := rad_to_deg(Vector2(direction.x, direction.z).angle_to(ground)) if steering and ground.length() > 0.1 else 0.0
-	if not skidding and not hairpinning and steering and ground.length() > skid_speed and absf(off_course) >= skid_angle:
+	if reversal:
 		skidding = true
 		_motion_event(&"skid")
 	elif not skidding and not pivoting and not hairpinning and steering and ground.length() > hairpin_speed \
@@ -306,15 +332,17 @@ func _physics_process(delta: float) -> void:
 		_hairpin_to = atan2(-direction.x, -direction.z)
 		_hairpin_speed = ground.length()
 		_motion_event(&"hairpin_left" if angle_difference(facing_yaw, _hairpin_to) >= 0.0 else &"hairpin_right")
-	elif skidding and (not steering or ground.length() < 0.6):
+	elif skidding and not held:
 		skidding = false
-		if steering:
-			# Turn round on the peg on the inside of the turn.
-			var turn := angle_difference(facing_yaw, atan2(-direction.x, -direction.z))
-			_pivot_sign = 1.0 if turn >= 0.0 else -1.0
-			pivoting = true
-			_pivot_left = pivot_time
-			_motion_event(&"pivot_left" if _pivot_sign > 0.0 else &"pivot_right")
+	elif skidding and steering and ground.length() < 0.6:
+		skidding = false
+		# Turn round on the peg on the inside of the turn.
+		_pivot_from = facing_yaw
+		_pivot_want = atan2(-direction.x, -direction.z)
+		_pivot_sign = 1.0 if angle_difference(facing_yaw, _pivot_want) >= 0.0 else -1.0
+		pivoting = true
+		_pivot_left = pivot_time
+		_motion_event(&"pivot_left" if _pivot_sign > 0.0 else &"pivot_right")
 	# He's already balancing on the left peg. Use the planted turn
 	# directly, skipping the skid and the automatic running scramble.
 	if ledge_direction != Vector3.ZERO and not (pivoting or skidding or hairpinning) \
@@ -325,7 +353,24 @@ func _physics_process(delta: float) -> void:
 		_pivot_left = pivot_time
 		_pivot_sign = 1.0
 		_motion_event(&"ledge_pivot")
-	if pivoting:
+	if pivoting and not _ledge_pivot:
+		# Round on the peg: easing in as his weight goes onto it, whipping
+		# through the middle, and round before the end (85%), so he's set
+		# when the scramble takes over. A reversal goes the way it started.
+		_pivot_left -= delta
+		if steering:
+			_pivot_want = atan2(-direction.x, -direction.z)
+		var total := angle_difference(_pivot_from, _pivot_want)
+		if total * _pivot_sign < 0.0 and absf(total) > PI * 0.85:
+			total += _pivot_sign * TAU
+		var k := smoothstep(0.0, 1.0, clampf((1.0 - _pivot_left / pivot_time) / 0.85, 0.0, 1.0))
+		facing_yaw = _pivot_from + total * k
+		if not held:
+			pivoting = false
+		elif _pivot_left <= 0.0:
+			pivoting = false
+			_motion_event(&"scramble")
+	elif pivoting:
 		_pivot_left -= delta
 		if steering:
 			var want := atan2(-direction.x, -direction.z)
@@ -361,7 +406,10 @@ func _physics_process(delta: float) -> void:
 		# Hold off walking until he's nearly round.
 		var err := absf(angle_difference(facing_yaw, atan2(-direction.x, -direction.z)))
 		target *= 1.0 - smoothstep(deg_to_rad(25.0), deg_to_rad(80.0), err)
-	var rate := skid_friction if skidding else acceleration
+	# Letting go at speed slides like a skid for the grace window, so a skid
+	# from a late key still has its slide.
+	var coasting := not steering and _since_steer <= reverse_grace and _steer_speed > skid_speed
+	var rate := skid_friction if skidding or coasting else acceleration
 	if _ledge_pivot:
 		# Start stepping clear immediately, then carry the turn into the stride.
 		target *= lerpf(1.0, 0.12, smoothstep(0.0, pivot_time * 0.4, _pivot_left))

@@ -34,7 +34,9 @@ compare)
 	tmp=$(mktemp -d)
 	for f in $(frames "$a"); do
 		g="$b/$(basename "$f")"; [ -f "$g" ] || break
-		convert <(prep "$f" "$scale" "$crop") <(prep "$g" "$scale" "$crop") -bordercolor white -border 4 +append "$tmp/$(basename "$f")"
+		prep "$f" "$scale" "$crop" > "$tmp/a.png"
+		prep "$g" "$scale" "$crop" > "$tmp/b.png"
+		convert "$tmp/a.png" "$tmp/b.png" -bordercolor white -border 4 +append +repage "$tmp/$(basename "$f")"
 	done
 	convert -delay $(( 100 / fps )) -loop 0 "$tmp"/frame_*.png -layers Optimize "$out"
 	rm -rf "$tmp" ;;
