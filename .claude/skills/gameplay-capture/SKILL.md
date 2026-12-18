@@ -14,7 +14,7 @@ description: Record gameplay demonstrations, animation previews, before-and-afte
 4. Drive the action through the game's own systems (debug menu calls, inputs, `play_action`), never by posing nodes by hand.
 5. `shoot()` the frames; `crop_around()` the subject.
 6. Encode with [encode.sh](../../../tools/capture/encode.sh): `gif`, `sheet` or `compare`.
-7. Look at the result (a contact sheet is quickest) before sending it, and say plainly if it shows a problem.
+7. Look at the result before sending it (a few key frames, not a big sheet; see [what to send](../../../docs/WORKFLOW.md)), and say plainly if it shows a problem.
 
 ## Project conventions
 

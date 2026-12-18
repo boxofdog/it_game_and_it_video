@@ -46,6 +46,7 @@ Edit only the quoted text in the **Source** file. On pushes to main, [GitHub](..
 
 - Run relevant tests and playtest integration changes. Extend save tests when state changes. Mark only verified criteria complete. Explicit playtests require actual play. Reopen regressions.
 - For owner captures, use the game camera at the [configured viewport size](../project.godot). Disable cursor look unless demonstrating it.
+- Show motion as a GIF or video, and a pose as one head-on, fully in frame still. Avoid many-frame contact sheets: they show the owner less and cost tokens.
 - Run `python3 tools/check_docs.py` after syncing. Review the diff for repeated facts and conflicting instructions the check cannot detect.
 - Commit affected docs with the work. Increment the last component of `config/version` in [project settings](../project.godot) for every push. Larger bumps are the owner's call.
 - Push to `main`. Use another branch only at the owner's request or when required by the environment. Merge required branches before finishing.
