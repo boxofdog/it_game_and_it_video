@@ -25,7 +25,7 @@
 | System | Sources | Checks |
 |---|---|---|
 | Movement | [Motor](../scripts/characters/character_motor.gd) · [Controller](../scripts/characters/player_controller.gd) · [Idles](../scripts/characters/idle_fidgets.gd) | [Movement](../tests/test_movement_flow.gd) |
-| Visuals | [Interface](../scripts/characters/character_visual.gd) · [Animation](../scripts/characters/glb_character_visual.gd) · [Placeholders](../scenes/characters/visuals) | [Characters](../tests/test_characters.gd) |
+| Visuals | [Interface](../scripts/characters/character_visual.gd) · [Animation](../scripts/characters/glb_character_visual.gd) · [Placeholders](../scenes/characters/visuals) | [Characters](../tests/test_characters.gd) · [Animation audit](../tests/test_animation_audit.gd) |
 | Models | [Authoring](../assets/models/README.md) · [Template](../assets/models/character_template) · [Rig generation](../tools/blender/rig_character_template.py) | [Parity](../tests/test_template_bodies.gd) |
 | Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) |
 | Expressions | [Face keys](../scripts/characters/blinker.gd) | [Poses](../tests/test_face_keys.gd) |

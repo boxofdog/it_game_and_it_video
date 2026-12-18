@@ -27,6 +27,7 @@ These only make sense for this game, its characters and its pipeline.
 | [rig-templates](../.claude/skills/rig-templates/SKILL.md) | rig | Regenerates the character and villager templates from Blender. Never touches the skull. |
 | [villager-head](../.claude/skills/villager-head/SKILL.md) | skull's back | Rigs the owner's sculpted animal head onto a villager. |
 | [shared-animation](../.claude/skills/shared-animation/SKILL.md) | shared animation *clip* | Adds a clip every villager gets. Imp-only extras stay his. |
+| [animation-audit](../.claude/skills/animation-audit/SKILL.md) | audit the motion · animation audit *clip* | Checks spring, expression, jitter, transitions and clipping on both rigs. |
 | [face-key](../.claude/skills/face-key/SKILL.md) | face key *name* | Adds an expression to every head, measured at pixel size, with no blinking during it. |
 | [debug-toggle](../.claude/skills/debug-toggle/SKILL.md) | debug toggle *thing* | Adds a debug menu control or readout, with its test. |
 

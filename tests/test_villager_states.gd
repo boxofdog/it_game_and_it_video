@@ -38,26 +38,7 @@ func deepest_shape(who: CharacterMotor) -> float:
 ## from the skeleton's skeleton_updated signal, when that pose is applied.
 var mesh_lowest := {}
 func _record_mesh_lowest(sk: Skeleton3D, key: String) -> void:
-	var low := INF
-	for node in sk.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.skin == null:
-			continue
-		var xf: Array[Transform3D] = []
-		for k in mi.skin.get_bind_count():
-			xf.append(sk.global_transform * sk.get_bone_global_pose(sk.find_bone(mi.skin.get_bind_name(k))) * mi.skin.get_bind_pose(k))
-		for surface in mi.mesh.get_surface_count():
-			var a: Array = mi.mesh.surface_get_arrays(surface)
-			var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
-			var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
-			var per := bones.size() / verts.size()
-			for v in verts.size():
-				var p := Vector3.ZERO
-				for j in per:
-					p += xf[bones[v * per + j]] * verts[v] * w[v * per + j]
-				low = minf(low, p.y)
-	mesh_lowest[key] = low
+	mesh_lowest[key] = preload("res://tools/skinned_floor.gd").lowest(sk)
 
 
 func drawn_lowest(who: CharacterMotor) -> float:
