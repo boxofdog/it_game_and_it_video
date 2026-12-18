@@ -1,7 +1,8 @@
 extends SceneTree
-## Captures a villager being shooed off a building site for review: from the
-## map overlook, the test pond's ghost goes over a villager (red), a click
-## makes it jump, startled, and scurry off; the ghost turns purple and the
+## Captures a villager being shooed off a building site for review: under
+## the map overlook a villager wanders about looking up at the camera; the
+## test pond's ghost goes over it (red), a click makes it jump, startled and
+## staring up, then look down and scurry off; the ghost turns purple and the
 ## next click places the pond. Run (not headless) with --fixed-fps 30
 ## -s res://tools/capture_shoo.gd -- <out dir>; writes frame_0000.png... at
 ## the game's own low resolution, through the game camera, with cursor look
@@ -31,7 +32,7 @@ func _initialize() -> void:
 	menu.set_cursor_look(false)
 	menu.set_camera_drift(false)
 	menu.teleport(Vector2i(27, 21))
-	# The villager has wandered onto open ground a few tiles from the Imp.
+	# The villager potters about on open ground a few tiles from the Imp.
 	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
 	var spot := Vector2i(-1, -1)
 	for r in range(3, 10):
@@ -47,11 +48,24 @@ func _initialize() -> void:
 	for i in 20: await process_frame
 	var cam := player.get_viewport().get_camera_3d() as IsoCamera
 
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	brain.wander_radius = 2.0
 	await _shoot(10)
 	placer.begin("test_pond")
-	await _shoot(40)  # flying up
-	# Slide the ghost across onto the villager.
-	var site := spot - Vector2i(1, 0)
+	await _shoot(40)  # flying up; it looks up
+	placer.aim_at_world(grid.cell_to_world(spot + Vector2i(-6, 3)))
+	brain.stroll_now()
+	await _shoot(70)  # wandering, eyes up on the camera
+	while brain._walking:
+		await _shoot(1)
+	await _shoot(10)
+	# Slide the ghost across onto wherever it has stopped.
+	var at := grid.world_to_cell(villager.global_position)
+	var site := at - Vector2i(1, 0)
+	for off in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1)]:
+		if grid.objects.can_place(grid, "test_pond", at - off, 0):
+			site = at - off
+			break
 	for step in [Vector2i(-4, 2), Vector2i(-2, 1), Vector2i(0, 0)]:
 		placer.aim_at_world(grid.cell_to_world(site + step))
 		await _shoot(14)

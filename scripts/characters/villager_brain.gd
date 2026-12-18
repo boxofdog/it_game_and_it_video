@@ -21,6 +21,12 @@ extends Node
 ## a sprint to the nearest open spot clear of the building site (proposal,
 ## awaiting owner review). STATIC stands its ground.
 ##
+## In build mode (the map overlook up, IsoCamera.overlook) TESTING and
+## MOTIONLESS villagers carry on but keep their eyes up on the high camera,
+## like Miis looking up at you (owner request): stood still they turn to face
+## it, and shooed they whip round to face it as they jump, so their surprise
+## shows; they look down to scurry off, then back up.
+##
 ## Interactions (INT-01, not built yet) will treat it like any villager in
 ## TESTING and MOTIONLESS.
 
@@ -50,6 +56,11 @@ enum Mode { TESTING, STATIC, MOTIONLESS }
 @export var hop_speed := 2.3
 @export var hop_time := 0.22
 @export var scurry_limit := 3.0
+## In build mode they look this far (m) up the camera's line of sight from
+## their head (far enough to read as "at the camera").
+@export var look_up_distance := 30.0
+## Startled, how fast it whips round to face the camera (radians a second).
+@export var startle_turn_rate := 16.0
 @export_group("Motionless")
 ## Seconds after it was last moved before it pops back to its spot.
 @export var return_after := 10.0
@@ -195,7 +206,6 @@ func scurry(area: Rect2i) -> bool:
 	_motor.move_direction = Vector3.ZERO
 	_motor.velocity.y = hop_speed
 	if _motor.visual:
-		_motor.visual.set_head_look()
 		_motor.visual.motion_event(&"startle")
 	return true
 
@@ -204,6 +214,11 @@ func _scurry(delta: float) -> void:
 	if _hop_left > 0.0:
 		_hop_left -= delta
 		_motor.move_direction = Vector3.ZERO
+		var cam := build_view()
+		if cam and _motor.visual:
+			# Startled: whips round to stare up at whoever clicked.
+			_motor.facing_yaw = rotate_toward(_motor.facing_yaw, _toward_camera(cam), startle_turn_rate * delta)
+			_look_up(cam)
 		return
 	var to := _scurry_goal - _motor.global_position
 	to.y = 0.0
@@ -216,6 +231,7 @@ func _scurry(delta: float) -> void:
 		_last_spot = Vector3.INF  # MOTIONLESS: counts as just moved
 		return
 	if not _motor.sprinting and _motor.visual:
+		_motor.visual.set_head_look()  # eyes down: where it's going
 		_motor.visual.motion_event(&"start_sprint")
 	_motor.sprinting = true
 	_motor.move_direction = to.normalized()
@@ -286,10 +302,41 @@ func _pick_goal() -> Vector3:
 	return home
 
 
-## Look at the Imp when he's near; turn to face him when stood still.
+## The camera, while build mode (the map overlook) is up, else null.
+func build_view() -> IsoCamera:
+	var cam := get_viewport().get_camera_3d() as IsoCamera if get_viewport() else null
+	return cam if cam and cam.overlook and cam.overlook_weight > 0.25 else null
+
+
+## Eyes up on the high camera.
+func _look_up(cam: IsoCamera) -> void:
+	var head := _motor.global_position + Vector3.UP * 0.9
+	_motor.visual.look_at_point(head + cam.global_basis.z * look_up_distance)
+
+
+## The facing that turns it toward the camera.
+func _toward_camera(cam: IsoCamera) -> float:
+	var back := cam.global_basis.z
+	return atan2(-back.x, -back.z)
+
+
+## Look at the Imp when he's near; turn to face him when stood still. In
+## build mode, look up at the camera instead (the Imp is hidden).
 func _notice(delta: float, may_turn: bool) -> void:
 	var imp := get_tree().get_first_node_in_group("player") as CharacterMotor
 	if imp == null or _motor.visual == null:
+		return
+	var cam := build_view()
+	if cam:
+		_look_up(cam)
+		if may_turn:
+			var want := _toward_camera(cam)
+			var off := absf(angle_difference(_motor.facing_yaw, want))
+			if off > deg_to_rad(30.0) or _turning:
+				_turning = off > deg_to_rad(6.0)
+				_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, turn_rate * delta)
+		else:
+			_turning = false
 		return
 	var to := imp.global_position - _motor.global_position
 	to.y = 0.0

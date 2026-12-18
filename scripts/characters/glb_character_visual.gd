@@ -771,9 +771,8 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_stretch_vel += 0.45
 			_lean_vel -= release_lean * amount
 		&"startle":
-			# Shooed off a building site: a jolt up with a blink, arms
-			# flapping up and rocking back, before scurrying off.
-			blink()
+			# Shooed off a building site: a jolt up, arms flapping up and
+			# rocking back, eyes wide open (no blink: the surprise shows).
 			_stretch_vel += 1.5 * amount
 			_lean_vel -= 140.0 * amount
 			if _follow:

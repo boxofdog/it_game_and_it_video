@@ -216,26 +216,51 @@ func _initialize() -> void:
 	var vcell := grid.world_to_cell(villager_motor.global_position)
 	var site := vcell - Vector2i(1, 0)
 	check(grid.objects.can_place(grid, "test_pond", site, 0), "(the villager stands on otherwise open ground: %s)" % vcell)
+	var vis := villager_motor.visual as GlbCharacterVisual
+	var vfollow: FollowThrough = vis.find_children("*", "FollowThrough", true, false).front()
+	check(vis.head_look.x > -10.0, "(before build mode it isn't looking up: %.0f°)" % vis.head_look.x)
 	check(placer.begin("test_pond"), "begins placing")
+	for i in 70: await physics_frame
+	check(vis.head_look.x < -30.0, "in build mode it looks up at the high camera (%.0f° up)" % -vis.head_look.x)
+	check(vfollow.eye_aim_error < deg_to_rad(12.0), "its eyes on the camera (%.1f° off)" % rad_to_deg(vfollow.eye_aim_error))
+	var cam_facing := atan2(-cam.global_basis.z.x, -cam.global_basis.z.z)
+	check(absf(angle_difference(villager_motor.facing_yaw, cam_facing)) < deg_to_rad(30.0),
+		"stood still, it turns to face the camera (%.0f° off)" % rad_to_deg(absf(angle_difference(villager_motor.facing_yaw, cam_facing))))
+	villager_motor.facing_yaw = cam_facing + PI * 0.8  # turned away, so the startle has to whip round
 	placer.aim_at_world(grid.cell_to_world(site))
 	await process_frame
 	check(not placer.valid and placer.in_the_way.has(villager_motor), "it won't go on the villager, who's all that's in the way")
 	var floor_y := villager_motor.global_position.y
 	var shooed_ok := [false]  # (a lambda can't assign an outer local)
 	placer.shooed.connect(func(v: Array) -> void: shooed_ok[0] = v.has(villager_motor), CONNECT_ONE_SHOT)
+	vis.blinker._wait = 10.0  # no idle blink due (so any blink would be the startle's)
 	check(placer.confirm() == "" and placer.is_placing(), "clicking doesn't place it yet")
 	check(shooed_ok[0] and brain.scurrying, "it shoos the villager")
 	var highest := 0.0
 	var sprinted := false
 	var stretched := 0.0
-	var vis := villager_motor.visual as GlbCharacterVisual
 	var frames := 0
+	var blinks := vis.blinker.count
+	var blinked_in_hop := false
+	var facing_in_hop := PI
+	var up_in_hop := 0.0
+	var down_running := -90.0
 	while (brain.scurrying or not placer.valid) and frames < 300:
 		await physics_frame
 		frames += 1
 		highest = maxf(highest, villager_motor.global_position.y - floor_y)
 		sprinted = sprinted or villager_motor.sprinting
 		stretched = maxf(stretched, vis._stretch)
+		if brain._hop_left > 0.0:
+			up_in_hop = minf(up_in_hop, vis.head_look.x)
+			facing_in_hop = absf(angle_difference(villager_motor.facing_yaw, cam_facing))
+			blinked_in_hop = blinked_in_hop or vis.blinker.count != blinks or vis.blinker.amount > 0.05
+		elif villager_motor.sprinting:
+			down_running = maxf(down_running, vis.head_look.x)
+	check(up_in_hop < -30.0, "startled, it stares up at the camera as it jumps (%.0f° up)" % -up_in_hop)
+	check(not blinked_in_hop, "eyes wide open: no blink as it's startled")
+	check(facing_in_hop < deg_to_rad(15.0), "having whipped round to face the camera from 144° away (%.0f° off by the end of the jump)" % rad_to_deg(facing_in_hop))
+	check(down_running > -5.0, "then looks down to scurry off (%.0f°)" % down_running)
 	check(highest > 0.12 and highest < 0.4, "it jumps a little, startled (%.2f m)" % highest)
 	check(stretched > 0.03, "jolting up with a stretch (%.0f%%)" % (stretched * 100.0))
 	check(sprinted, "and scurries off at a sprint")
@@ -243,8 +268,28 @@ func _initialize() -> void:
 	var area_s := grid.objects.footprint("test_pond", site, 0)
 	check(not area_s.grow(1).has_point(out), "clear of the site (%s → %s) in %.1f s" % [vcell, out, frames / 60.0])
 	check(placer.valid and placer.in_the_way.is_empty(), "the ghost turns back to purple once it's gone")
+	for i in 10: await physics_frame
+	check(vis.head_look.x < -30.0, "and once it's settled, looks back up (%.0f° up)" % -vis.head_look.x)
 	var built := placer.confirm()
 	check(built != "", "and the next click places it")
+	for i in 10: await physics_frame
+	check(vis.head_look.x > -10.0, "out of build mode, it stops looking up (%.0f°)" % vis.head_look.x)
+
+	print("Wandering in build mode")
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+	placer.begin("test_pond")
+	for i in 70: await physics_frame
+	brain.stroll_now()
+	var from := villager_motor.global_position
+	var up_frames := 0
+	for i in 90:
+		await physics_frame
+		if vis.head_look.x < -30.0:
+			up_frames += 1
+	check(villager_motor.global_position.distance_to(from) > 0.3, "it still wanders about (%.1f m)" % villager_motor.global_position.distance_to(from))
+	check(up_frames > 80, "looking up at the camera as it goes (%d of 90 frames)" % up_frames)
+	placer.cancel()
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
 	brain.return_in = 0.01
 	for i in 3: await physics_frame
 	check(not area_s.has_point(grid.world_to_cell(villager_motor.global_position)), "it doesn't pop back home into the pond (home is where it is now)")
