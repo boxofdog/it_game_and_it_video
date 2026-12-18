@@ -4,7 +4,7 @@ extends RefCounted
 ## the whole of the villager's be_subjugated clip. He shoves it off with one
 ## arm, leaning into it, and holds it there, arm out, until it rises. He lifts
 ## it with that arm alone for `LEAD` seconds, then the other arm joins as he
-## straightens up, both steady. Once it's pinned at the top he strains,
+## straightens up, both steady. Once its neck snaps he strains,
 ## shaking. His hair stands on end. When its head snaps back, so does his.
 ## As it sinks everything follows it down (head forward, arms lowering,
 ## shaking and hair settling), so he's back to neutral before it lands.
@@ -76,12 +76,14 @@ func _read_cues() -> void:
 	while t <= anim.length:
 		if hips_track >= 0:
 			var up := anim.position_track_interpolate(hips_track, t).y - _hips_rest
-			peak = maxf(peak, up)
+			# Later convulsions kick the hips higher than the actual lift.
+			if snap_at == INF:
+				peak = maxf(peak, up)
 			if up > OFF_GROUND and rise_at == INF:
 				rise_at = t
-		if head_track >= 0 and snap_at == INF:
+		if head_track >= 0 and rise_at != INF and snap_at == INF:
 			var q := head_rest.inverse() * anim.rotation_track_interpolate(head_track, t)
-			if rad_to_deg(2.0 * atan2(q.x, q.w)) < -SNAP_DEGREES:  # X- tips it back
+			if rad_to_deg(wrapf(2.0 * atan2(q.x, q.w), -PI, PI)) < -SNAP_DEGREES:  # X- tips it back
 				snap_at = t
 		t += 1.0 / 60.0
 	if rise_at == INF:
@@ -118,9 +120,12 @@ func drive(t: float, delta: float) -> bool:
 	v.set(&"channel_hold", hold)
 	v.set(&"channel_push", 1.0 - smoothstep(rise_at + LEAD, rise_at + LEAD + JOIN, t))
 	v.set(&"channel_lift", up)
-	v.set(&"channel_recoil", hold if t >= snap_at else 0.0)
+	# He looks up through the lift, pitches forward with the spin and rebounds
+	# as the rotation brakes. Both use the same compression envelope.
+	var spin := villager.visual.blinker.spin_smear
+	v.set(&"channel_recoil", hold * (1.0 - 0.65 * spin) if t >= snap_at else 0.20 * up)
 	v.set(&"hair_on_end", hold)
-	v.set(&"channel_strain", hold if _peaked else 0.0)  # tapering off as it sinks
+	v.set(&"channel_strain", hold if _peaked and t >= snap_at else 0.0)  # tapering off as it sinks
 	return true
 
 

@@ -21,10 +21,10 @@ func check(ok: bool, what: String) -> void:
 ## still): one PackedVector2Array per eye (left, right), three corners a
 ## triangle.
 ## The screen bounds (pixels) of each of a material's two disks (left, right)
-## in the "subjugated" key, or [] if the mesh hasn't got them.
-func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: float) -> Array:
+## in the requested key, or [] if the mesh lacks it.
+func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: float, key := &"subjugated") -> Array:
 	var mesh := mi.mesh as ArrayMesh
-	var k: int = mi.find_blend_shape_by_name(&"subjugated") if mesh else -1
+	var k: int = mi.find_blend_shape_by_name(key) if mesh else -1
 	if k < 0:
 		return []
 	for s in mesh.get_surface_count():
@@ -36,8 +36,11 @@ func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: flo
 		var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
 		var screen_up := Vector3(0, cos(pitch), -sin(pitch))
 		var sides := [PackedVector2Array(), PackedVector2Array()]
-		for v in shape:
-			sides[1 if v.x > 0.0 else 0].append(Vector2(v.x, -v.dot(screen_up)) * size)
+		# A long trail can cross the nose. Use the undeformed side.
+		var base: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		for i in shape.size():
+			var v := shape[i]
+			sides[1 if base[i].x > 0.0 else 0].append(Vector2(v.x, -v.dot(screen_up)) * size)
 		return [_bounds(sides[0]), _bounds(sides[1])]
 	return []
 
@@ -308,6 +311,17 @@ func _initialize() -> void:
 		if white.is_empty() or ring.is_empty():
 			continue
 		found = true
+		var pills := eyes_on_screen(mi, &"splay", cam, px)
+		var streaks := disk_on_screen(mi, "Char_SubEyeRing", cam, px, &"spin_ring")
+		if plain.is_empty() or pills.is_empty() or streaks.is_empty():
+			check(false, "missing freeze or spin eye geometry")
+			continue
+		for side in 2:
+			var pill := _bounds(pills[side])
+			var spread := absf(pill.get_center().x) - absf(_bounds(plain[side]).get_center().x)
+			check(spread > 2.5 and pill.size.y > 1.5 * pill.size.x,
+				"dark eye stays tall and moves outward %.2f px" % spread)
+			check(streaks[side].size.x > ring[side].size.x + 4.0, "purple rim streaks before settling")
 		var round_worst := 0.0
 		var outline := INF
 		var size := INF

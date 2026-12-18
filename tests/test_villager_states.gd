@@ -423,7 +423,11 @@ func _initialize() -> void:
 	var last_yaw := NAN
 	var facing_err := 180.0
 	var spot_after_push := Vector3.ZERO
-	var derpy_early := 0.0
+	var splayed := true
+	var dark_spin := false
+	var ring_spin := false
+	var rings_held := true
+	var imp_spinning := false
 	# The Imp's side: one arm shoving, then both rising with it, hair on end,
 	# head thrown back when its head snaps back.
 	var isk := player.visual.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -497,7 +501,15 @@ func _initialize() -> void:
 			shove = villager.global_position.distance_to(start_at)
 		if i == 40:
 			spot_after_push = villager.global_position
-			derpy_early = villager.visual.blinker.subjugated
+		var face := villager.visual.blinker
+		if i >= 8 and streak_frames == 0:
+			splayed = splayed and face.subjugated == 0.0 and face.splay > 0.95
+		if face.spin_smear > 0.95:
+			dark_spin = dark_spin or (face.splay > 0.95 and not ring_spin)
+			ring_spin = ring_spin or (dark_spin and face.subjugated > 0.95)
+			imp_spinning = imp_spinning or (held and player.visual.channel_recoil < 0.5)
+		if ring_spin:
+			rings_held = rings_held and face.subjugated > 0.95
 		peak = maxf(peak, vsk.get_bone_global_pose(hips_b).origin.y - rest_hips)
 		var f := vsk.get_bone_pose_rotation(skull_b) * Vector3.BACK
 		var yaw := atan2(f.x, f.z)
@@ -519,12 +531,14 @@ func _initialize() -> void:
 	var pushed := Vector2(spot_after_push.x - player.global_position.x, spot_after_push.z - player.global_position.z).length()
 	check(shove > 0.9, "the shove covers %.2f m in the first tenth of a second" % shove)
 	check(jolts >= 40, "repeated violent torso jolts (%d frames over 7 deg)" % jolts)
-	check(absf(streak_turn) > 5 * 360 and streak_frames <= 78,
+	check(absf(streak_turn) > 8.5 * 360 and streak_frames <= 78,
 		"fast one-way spin with eye trails (%.2f turns in %.2f s)" % [absf(streak_turn) / 360.0, streak_frames / 60.0])
 	check(villager.visual.blinker.spin_smear == 0.0, "eye trails end with the spin")
 	check(pushed > 2.0 and spot_after_push.distance_to(start_at) > 0.8, "locking up, it's shoved back from him (to %.1f m)" % pushed)
 	check(peak > 0.6, "it rises into the air (%.2f m)" % peak)
-	check(derpy_early > 0.9, "its eyes go mindless, far apart, while it's being subjugated (%.2f)" % derpy_early)
+	check(splayed, "the original pills splay at the freeze and stay through the lift and convulsions")
+	check(dark_spin and ring_spin and rings_held, "dark trails turn into ringed trails, then stay ringed")
+	check(imp_spinning, "the Imp pitches forward during the spin")
 	check(facing_err < 15.0, "turning to face him as it rises (%.0f deg off)" % facing_err)
 	check(not brain.is_being_subjugated() and villager.visual.subjugated and not villager.frozen, "then it's down, subjugated, and free to go")
 	check(absf(vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) < 0.1, "back on the ground")
@@ -554,6 +568,17 @@ func _initialize() -> void:
 		"held still through it and freed once he lets go")
 	villager.visual.subjugated = false
 	brain.set_mode(VillagerBrain.Mode.STATIC)
+	# At half speed wall time passes the snap while the villager is still
+	# rising. The Imp must wait for the actual neck key to recoil.
+	check(brain.subjugate(player), "a second hold can start after release")
+	var ap: AnimationPlayer = villager.visual.animation_player
+	ap.speed_scale = 0.5
+	await frames(ceili((cues.snap_at + 0.3) * 60))
+	check(player.visual.channel_recoil < 0.3 and player.visual.channel_strain == 0.0,
+		"slower playback keeps the Imp lifting until the snap")
+	await frames(ceili(cues.snap_at * 60))
+	check(player.visual.channel_recoil > 0.9 and player.visual.channel_strain > 0.9,
+		"the Imp recoils on the delayed snap")
 
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)

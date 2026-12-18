@@ -318,12 +318,14 @@ func _face_subjugator(delta: float) -> void:
 	if not _subjugator_active():
 		return
 	var was := _subjugated_for
-	_subjugated_for += delta
-	if _channel and not _channel.drive(_subjugated_for, delta):
-		_channel = null
+	# Follow the sampled pose, including playback rate changes and holds.
+	var ap: AnimationPlayer = _motor.visual.animation_player
+	_subjugated_for = ap.current_animation_position
 	if was < subjugate_push_time and _push != Vector3.ZERO:
 		var ease_at := func(t: float) -> float: return 1.0 - pow(1.0 - clampf(t / subjugate_push_time, 0.0, 1.0), 3.0)
 		_motor.move_and_collide(_push * (ease_at.call(_subjugated_for) - ease_at.call(was)))
+	if _channel and not _channel.drive(_subjugated_for, delta):
+		_channel = null
 	if _subjugated_for < subjugate_turn.x or _subjugated_for > subjugate_turn.y:
 		return
 	var to := _subjugator.global_position - _motor.global_position

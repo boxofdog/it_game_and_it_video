@@ -205,6 +205,7 @@ var _spin_phase := 0.0
 @export_group("")
 
 var animation_player: AnimationPlayer
+var _spin_midpoint := INF
 ## Maps our names (idle, walk, run, or any action) to the clip's real name.
 var clips: Dictionary = {}
 var current: StringName = &""
@@ -364,8 +365,27 @@ func _index_clips() -> void:
 	for full in animation_player.get_animation_list():
 		var key := StringName(String(full).get_slice("|", String(full).get_slice_count("|") - 1).to_lower())
 		clips[key] = full
+		if key == &"be_subjugated":
+			_spin_midpoint = _spin_center(animation_player.get_animation(full))
 		if key in LOOPED:
 			animation_player.get_animation(full).loop_mode = Animation.LOOP_LINEAR
+
+
+## Halfway through the odd number of turns the face points away.
+## Find that instant from the authored compression, including after a seek.
+static func _spin_center(anim: Animation) -> float:
+	for i in anim.get_track_count():
+		if anim.track_get_type(i) != Animation.TYPE_SCALE_3D or anim.track_get_path(i).get_concatenated_subnames() != &"skull":
+			continue
+		var first := INF
+		var last := 0.0
+		for k in anim.track_get_key_count(i):
+			var scale_key: Vector3 = anim.track_get_key_value(i, k)
+			if scale_key.y < 0.99:
+				last = anim.track_get_key_time(i, k)
+				first = minf(first, last)
+		return (first + last) * 0.5
+	return INF
 
 
 func _add_bone_attachments() -> void:
@@ -552,10 +572,19 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
 		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
 		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
-		# Subjugated: the beaten-down eyes, unless something angrier shows.
-		var being := current == &"be_subjugated" and _action_playing
-		var beaten := 1.0 if (subjugated or being) and blinker.scowl == 0.0 else 0.0
-		blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
+		if current == &"be_subjugated" and _action_playing:
+			# One face at a time. Blending halfway between the recessed pills
+			# and the hidden rings would bury both inside the head.
+			var t := animation_player.current_animation_position
+			blinker.subjugated = 1.0 if t >= _spin_midpoint else 0.0
+			blinker.splay = smoothstep(0.0, 0.08, t) * (1.0 - blinker.subjugated)
+			blinker.scowl = 0.0
+			blinker.cheery = 0.0
+			blinker.annoyed = 0.0
+		else:
+			blinker.splay = 0.0
+			var beaten := 1.0 if subjugated and blinker.scowl == 0.0 else 0.0
+			blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
 	if _follow:
 		if _arm_spring.x < 0.0:
 			_arm_spring = Vector2(_follow.arm_hz, _follow.arm_damping)

@@ -10,7 +10,7 @@ extends Node
 ## mesh has one (angry eyes: the lids slant down toward the nose), and
 ## `cheery` a "cheery" one (smiling eyes: folded up into happy crescents) and
 ## `annoyed` an "annoyed" one (a flat lid: brow furrowed) and `subjugated` a
-## "subjugated" one (eyes drifting apart under lids sloping down outward). Nobody blinks
+## "subjugated" one (white eyes with purple outlines). Nobody blinks
 ## while an emotion shows (owner request): a blink would break the look, so
 ## blinks wait until the face is plain again (one already under way finishes;
 ## close_eyes() still shuts them, it's not a blink).
@@ -25,6 +25,8 @@ const WINCE_SHAPE := &"sub_wince"
 
 ## How far the eyes trail around the ball during a forced spin (0 .. 1).
 var spin_smear := 0.0
+## Original eye pills sliding apart before the transformation.
+var splay := 0.0
 
 ## Seconds between blinks (picked at random in this range), and the chance a
 ## blink comes as a quick double.
@@ -92,12 +94,13 @@ func refresh() -> void:
 			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE),
 				mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE),
 				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE),
-				mesh.find_blend_shape_by_name(WINCE_SHAPE)])
+				mesh.find_blend_shape_by_name(WINCE_SHAPE), mesh.find_blend_shape_by_name(&"splay"),
+				mesh.find_blend_shape_by_name(&"spin_ring")])
 
 
 ## Hold off natural blinks during expressions and forced eye smears.
 func emoting() -> bool:
-	return spin_smear > 0.0 or scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0
+	return splay > 0.0 or spin_smear > 0.0 or scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0
 
 
 ## True if the character has anything to blink.
@@ -183,7 +186,7 @@ func _apply() -> void:
 	for entry in _meshes:
 		var mesh: MeshInstance3D = entry[0]
 		if is_instance_valid(mesh):
-			mesh.set_blend_shape_value(entry[1], amount * (1.0 - spin_smear))
+			mesh.set_blend_shape_value(entry[1], amount * (1.0 - spin_smear) * (1.0 - splay))
 			if entry[2] >= 0:
 				mesh.set_blend_shape_value(entry[2], scowl)
 			if entry[3] >= 0:
@@ -191,8 +194,12 @@ func _apply() -> void:
 			if entry[4] >= 0:
 				mesh.set_blend_shape_value(entry[4], annoyed)
 			if entry[5] >= 0:
-				mesh.set_blend_shape_value(entry[5], subjugated * (1.0 - spin_smear))  # the smear carries the eyes
+				mesh.set_blend_shape_value(entry[5], subjugated * (1.0 - spin_smear))
 			if entry[6] >= 0:
-				mesh.set_blend_shape_value(entry[6], spin_smear)
+				mesh.set_blend_shape_value(entry[6], spin_smear * (1.0 - subjugated))
 			if entry[7] >= 0:
 				mesh.set_blend_shape_value(entry[7], wince)
+			if entry[8] >= 0:
+				mesh.set_blend_shape_value(entry[8], splay * (1.0 - spin_smear))
+			if entry[9] >= 0:
+				mesh.set_blend_shape_value(entry[9], spin_smear * subjugated)

@@ -692,6 +692,11 @@ def on_shell(o, shell):
     b_ = o.dot(toward_cam)
     k = -b_ + math.sqrt(max(0.0, b_ * b_ - (o.dot(o) - shell * shell)))
     return ball + o + toward_cam * k
+# At lock-up the pills slide intact along the sphere. Only the later
+# spin swaps them for the blank eyes, trailing first in dark then purple.
+splay = body.shape_key_add(name="splay", from_mix=False)
+ring_trail = body.shape_key_add(name="spin_ring", from_mix=False)
+splay.value = ring_trail.value = 0.0
 sub_eyes = []  # (centre on screen from the ball's centre, white radius, shell) per eye
 subjugated = body.shape_key_add(name="subjugated", from_mix=False)
 for isl in islands:
@@ -702,22 +707,26 @@ for isl in islands:
     shell = max((me.vertices[i].co - ball).length for i in isl)
     o = c + view_right * (SUB_APART * wide * out_) - ball
     sub_eyes.append((o, SUB_EYE_R * half, shell))
+    drift = (c - ball).rotation_difference(on_shell(o, shell) - ball)
+    for i in isl:
+        splay.data[i].co = ball + drift @ (me.vertices[i].co - ball)
     hide = ball + (on_shell(o, shell) - ball).normalized() * shell * 0.8  # under the head
     for i in isl:
         subjugated.data[i].co = hide + (me.vertices[i].co - c) * 0.1
+        ring_trail.data[i].co = subjugated.data[i].co
 subjugated.value = 0.0
 
 # Spin smear. Drag the back of each eye along a latitude on the ball,
 # tapering the trail. Keep the leading edge at the actual gaze direction.
 smear = body.shape_key_add(name="spin_smear", from_mix=False)
 for isl in islands:
-    xs = [me.vertices[i].co.x for i in isl]
-    mid = sum(me.vertices[i].co.z for i in isl) / len(isl)
+    xs = [splay.data[i].co.x for i in isl]
+    mid = sum(splay.data[i].co.z for i in isl) / len(isl)
     for i in isl:
-        v = me.vertices[i].co.copy()
+        v = splay.data[i].co.copy()
         trail = (max(xs) - v.x) / (max(xs) - min(xs))
         v.z = mid + (v.z - mid) * (0.78 - 0.58 * trail)
-        radial = (v - ball).normalized() * (me.vertices[i].co - ball).length
+        radial = (v - ball).normalized() * (splay.data[i].co - ball).length
         smear.data[i].co = ball + Quaternion(Vector((0, 0, 1)), -0.55 * trail) @ radial
 smear.value = 0.0
 
@@ -742,7 +751,7 @@ def sub_eye_mat(name, color, glow=1.0):
 def sub_eye_disks(mesh):
     """The subjugated eyes' disks: an outline (purple) and in front of it the
     white, each a fan of SUB_SEGS on two rings, hidden small inside the head
-    except in the "subjugated" key."""
+    except in the "spin_ring" and "subjugated" keys."""
     mesh.materials.append(sub_eye_mat("Char_SubEyeRing", SUB_PURPLE))
     mesh.materials.append(sub_eye_mat("Char_SubEye", SUB_WHITE, SUB_WHITE_GLOW))
     ring_mat, white_mat = len(mesh.materials) - 2, len(mesh.materials) - 1
@@ -770,6 +779,11 @@ def sub_eye_disks(mesh):
                 for key in shapes.values():
                     v[key] = v.co.copy()
                 v[shapes["subjugated"]] = ball + out * (shell + lift)
+                # Stretch the two concentric caps together around the ball.
+                # Keep the leading edge round and trail the far edge.
+                trail = 0.5 * (1 - f * math.cos(a))
+                arc = Quaternion(Vector((0, 0, 1)), -0.38 * trail)
+                v[shapes["spin_ring"]] = ball + (arc @ out) * (shell + 1.6 * lift)
                 if winces:
                     # The lid: anything below the line comes up onto it, round the ball.
                     x_, u_ = shell * ang * math.cos(a), shell * ang * math.sin(a)
@@ -1257,7 +1271,7 @@ for f in range(0, 91, 3):
 BS = {"lock": 3, "rise": 24, "risen": 85, "snap": 91, "snapped": 94, "head": 99, "head_done": 102,
       "shake": 107, "spin": 210, "spun": 246, "slumped": 260, "landed": 306, "end": 312}
 BS_LIFT = 0.75     # metres up at the top
-BS_TURNS = 6       # full turns of the head
+BS_TURNS = 9       # full turns of the head
 def bs_pose(kind, lift):
     rots = {}
     feet = {"L": (0.0, lift, 0.0, 0.0), "R": (0.0, lift, 0.0, 0.0)}
