@@ -16,6 +16,45 @@ func check(ok: bool, what: String) -> void:
 		failures += 1
 
 
+## Degrees between the Imp's `side` arm (shoulder to hand) and the way to
+## `at`, along the ground.
+func _arm_off(sk: Skeleton3D, side: String, at: Vector3) -> float:
+	var shoulder := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("upper_arm." + side)).origin
+	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand." + side)).origin
+	var arm := (hand - shoulder).slide(Vector3.UP)
+	return rad_to_deg(arm.angle_to((at - shoulder).slide(Vector3.UP)))
+
+
+## How far above level the `side` arm points (degrees).
+func _arm_rise(sk: Skeleton3D, side: String) -> float:
+	var shoulder := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("upper_arm." + side)).origin
+	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand." + side)).origin
+	return rad_to_deg(asin((hand - shoulder).normalized().y))
+
+
+## Degrees the chest is turned from the body (about the vertical).
+func _chest_twist(sk: Skeleton3D) -> float:
+	var chest := sk.find_bone("chest")
+	var turn := sk.get_bone_global_pose(chest).basis.get_rotation_quaternion() * sk.get_bone_global_rest(chest).basis.get_rotation_quaternion().inverse()
+	var front := (turn * Vector3.BACK).slide(Vector3.UP)
+	return rad_to_deg(front.angle_to(Vector3.BACK))
+
+
+## How far up the head's front points (the y of its facing, in the skeleton's frame).
+func _gaze_up(sk: Skeleton3D) -> float:
+	var head := sk.find_bone("head")
+	var turn := sk.get_bone_global_pose(head).basis.get_rotation_quaternion() * sk.get_bone_global_rest(head).basis.get_rotation_quaternion().inverse()
+	return (turn * Vector3.BACK).y
+
+
+## How upright the Imp's hair is: the mean of each strand's root-to-tip y share.
+func _hair_up(vh: VoidHead) -> float:
+	var up := 0.0
+	for pts in vh.strands:
+		up += (pts[pts.size() - 1] - pts[0]).normalized().y
+	return up / maxf(1.0, vh.strands.size())
+
+
 func flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
@@ -335,8 +374,46 @@ func _initialize() -> void:
 	var last_yaw := NAN
 	var facing_err := 180.0
 	var spot_after_push := Vector3.ZERO
+	# The Imp's side: one arm shoving, then both rising with it, hair on end,
+	# head thrown back when its head snaps back.
+	var isk := player.visual.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var void_head: VoidHead = player.get_node("VoidHead")
+	var shove_aim := []
+	var lunge := 0.0
+	var low_rise := 0.0
+	var high_rise := 0.0
+	var risen_aim := 0.0
+	var gaze_before := 0.0
+	var gaze_after := -1.0
+	var hair_up := 0.0
+	var frozen_through := true
+	var shook := 0.0
+	var last_imp_head := Vector3.ZERO
+	var cues: SubjugationChannel = brain._channel
 	for i in 60 * 12:
 		await physics_frame
+		var secs := i / 60.0
+		var held := brain._channel != null
+		if held:
+			frozen_through = frozen_through and player.frozen
+			await isk.skeleton_updated  # the modifiers' pose (the reach) only holds then
+			var chest_at := vsk.global_transform * vsk.get_bone_global_pose(chest_b).origin
+			if i == 12:  # mid-shove
+				shove_aim = [_arm_off(isk, "R", chest_at), _arm_off(isk, "L", chest_at)]
+				lunge = _chest_twist(isk)
+			if absf(secs - (cues.rise_at + 0.3)) < 0.5 / 60.0:
+				low_rise = (_arm_rise(isk, "R") + _arm_rise(isk, "L")) / 2.0
+			if absf(secs - (cues.snap_at - 0.2)) < 0.5 / 60.0:
+				high_rise = (_arm_rise(isk, "R") + _arm_rise(isk, "L")) / 2.0
+				risen_aim = maxf(_arm_off(isk, "R", chest_at), _arm_off(isk, "L", chest_at))
+				gaze_before = _gaze_up(isk)
+				hair_up = _hair_up(void_head)
+			if absf(secs - (cues.snap_at + 0.5)) < 0.5 / 60.0:
+				gaze_after = _gaze_up(isk)
+			var head_at := isk.global_transform * isk.get_bone_global_pose(isk.find_bone("head")).origin - player.global_position
+			if secs > cues.snap_at + 0.3 and last_imp_head != Vector3.ZERO:
+				shook += head_at.distance_to(last_imp_head)
+			last_imp_head = head_at
 		if i == 6:
 			shove = villager.global_position.distance_to(start_at)
 		if i == 40:
@@ -370,6 +447,16 @@ func _initialize() -> void:
 	check(facing_err < 15.0, "turning to face him as it rises (%.0f deg off)" % facing_err)
 	check(not brain.is_being_subjugated() and villager.visual.subjugated and not villager.frozen, "then it's down, subjugated, and free to go")
 	check(absf(vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) < 0.1, "back on the ground")
+	check(shove_aim.size() == 2 and shove_aim[0] < 20.0 and shove_aim[1] > 45.0,
+		"the Imp shoves with one arm (%.0f deg off it), the other swung clear (%.0f deg)" % (shove_aim if shove_aim.size() == 2 else [0.0, 0.0]))
+	check(lunge > 12.0, "twisting his shoulder into the shove (%.0f deg)" % lunge)
+	check(high_rise - low_rise > 25.0, "his arms start low and rise with it (%.0f to %.0f deg)" % [low_rise, high_rise])
+	check(risen_aim < 30.0, "both pointed at it once it's up (%.0f deg off at most)" % risen_aim)
+	check(hair_up > 0.8 and void_head.on_end == 0.0, "his hair stands on end (tips %.2f up), and settles after" % hair_up)
+	check(gaze_after - gaze_before > 0.25, "his head's thrown back when its head snaps back (%.2f to %.2f)" % [gaze_before, gaze_after])
+	check(shook > 0.15, "and he shakes (head travels %.2f m)" % shook)
+	check(frozen_through and not player.frozen and player.visual.channel_target == null,
+		"held still through it and freed once he lets go")
 	villager.visual.subjugated = false
 	brain.set_mode(VillagerBrain.Mode.STATIC)
 

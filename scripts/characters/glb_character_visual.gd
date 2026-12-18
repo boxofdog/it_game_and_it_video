@@ -181,6 +181,23 @@ var _spin_phase := 0.0
 @export var release_lean := 70.0
 ## Startled (shooed off a building site): how hard the arms flap up.
 @export var startle_flap := 420.0
+## Subjugating a villager (SubjugationChannel sets the channel_* values): the
+## one-armed shove twists his shoulder `push_twist` degrees into the arm and
+## leans him `push_lean` toward it and `push_tilt` to that side, the other arm
+## swung back. Then both arms aim at it, raised from `lift_raise.x` degrees
+## (the villager on the ground) to `lift_raise.y` (at its height). When its
+## head snaps back his is thrown back `recoil_throw` degrees on a spring
+## (`recoil_hz`), trembling `recoil_tremble` degrees, his body shaking
+## `recoil_shake` times harder (proposal, awaiting owner review).
+@export var push_twist := 30.0
+@export var push_lean := 14.0
+@export var push_tilt := 9.0
+@export var lift_raise := Vector2(-45.0, 12.0)
+@export var recoil_throw := 34.0
+@export var recoil_hz := 6.0
+@export var recoil_damping := 0.35
+@export var recoil_tremble := 3.5
+@export var recoil_shake := 2.0
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -256,6 +273,16 @@ var _jostles := 0.0
 ## How far into channelling his powers he is (0..1, eased; VoidHead reads it).
 var channel := 0.0
 var _channel_point := Vector3.ZERO
+## Set while subjugating (SubjugationChannel): the one-armed shove (0..1), how
+## high the villager is (0..1; below 0, the placement's held-up reach), its head
+## snapped back (0 or 1) and his hair standing on end (VoidHead reads it).
+var channel_push := 0.0
+var channel_lift := -1.0
+var channel_recoil := 0.0
+var hair_on_end := 0.0
+var _recoil := 0.0
+var _recoil_vel := 0.0
+var _held_raise := NAN
 var _releasing := false
 var _shake_time := 0.0
 
@@ -446,6 +473,8 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		_channel_point = channel_target
 		_releasing = false
 	var fade := channel_in if channelling else release_time if _releasing else channel_out
+	if channel_push > 0.0:
+		fade = 0.06  # the shove snaps out
 	channel = move_toward(channel, 1.0 if channelling else 0.0, delta / fade)
 	if channel <= 0.0:
 		_releasing = false
@@ -630,7 +659,7 @@ func _channel_shake(delta: float) -> Vector3:
 		return Vector3.ZERO
 	_shake_time += delta
 	var t := _shake_time * TAU
-	var amount := channel_shake * smoothstep(0.5, 1.0, channel)
+	var amount := channel_shake * smoothstep(0.5, 1.0, channel) * (1.0 + recoil_shake * clampf(_recoil, 0.0, 1.0))
 	return Vector3(sin(t * 17.0) + 0.5 * sin(t * 29.0 + 1.3), 0.0, sin(t * 13.0 + 0.7) + 0.5 * sin(t * 23.0)) * amount / 1.5
 
 
@@ -658,7 +687,8 @@ func _update_follow(delta: float) -> void:
 	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
 	_follow.reach = smoothstep(0.0, 1.0, channel)
 	_follow.reach_target = _channel_point
-	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel)
+	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0))
+	_update_subjugating(delta)
 	var weight := 1.0
 	if current == &"get_up":
 		weight = 0.0  # baked into the clip already
@@ -672,6 +702,30 @@ func _update_follow(delta: float) -> void:
 	else:
 		_follow_easing = false
 		_follow.clip_weight = weight
+
+
+## Subjugating: one arm shoving, then both rising with the villager, and the
+## head thrown back on a spring when its head snaps back, trembling.
+func _update_subjugating(delta: float) -> void:
+	var w := TAU * recoil_hz
+	_recoil_vel += (w * w * (channel_recoil - _recoil) - 2.0 * recoil_damping * w * _recoil_vel) * delta
+	_recoil += _recoil_vel * delta
+	if channel_recoil == 0.0 and absf(_recoil) < 1e-3 and absf(_recoil_vel) < 1e-2:
+		_recoil = 0.0
+		_recoil_vel = 0.0
+	var push := smoothstep(0.0, 1.0, channel_push)
+	_follow.reach_one = push
+	_follow.lunge = push * smoothstep(0.0, 1.0, channel)
+	_follow.lunge_angles = Vector3(deg_to_rad(push_twist), deg_to_rad(push_lean), deg_to_rad(push_tilt))
+	if is_nan(_held_raise):
+		_held_raise = _follow.reach_raise  # the placement's own held-up reach
+	if channel_lift >= 0.0:
+		var raise := lerpf(lift_raise.x, lift_raise.y, smoothstep(0.0, 1.0, channel_lift))
+		_follow.reach_raise = deg_to_rad(lerpf(raise, 0.0, push))  # the shove goes straight at it
+	else:
+		_follow.reach_raise = _held_raise
+	_follow.head_throw = deg_to_rad(recoil_throw) * _recoil
+	_follow.head_tremble = deg_to_rad(recoil_tremble) * clampf(_recoil, 0.0, 1.0)
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while

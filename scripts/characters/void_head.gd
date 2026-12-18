@@ -139,6 +139,13 @@ const SHED_POOL := 240
 ## Using his powers (GlbCharacterVisual.channel), his hair stands up and flares
 ## this worked up (proposal).
 @export var channel_agitation := 0.6
+## On end (subjugating): every strand at full length, bristling stiffly
+## straight out from his skull and up (`on_end_spread` of the way outward),
+## crackling `on_end_crackle` with the power. Comes and goes over
+## `on_end_time` seconds (proposal).
+@export var on_end_spread := 0.45
+@export var on_end_crackle := 0.35
+@export var on_end_time := 0.15
 
 var puffs_flung := 0
 var plume_puffs := 0
@@ -175,6 +182,8 @@ var _flare := PackedFloat32Array()
 var _flare_wait := PackedFloat32Array()
 ## Purple puffs popped off the hair so far (for tests).
 var flares_popped := 0
+## How far his hair stands on end (0..1, from the visual's `hair_on_end`).
+var on_end := 0.0
 var _next_puff := 0
 var _last_xform := Transform3D()
 var _has_last := false
@@ -376,6 +385,8 @@ func _after_pose() -> void:
 	var channel = _visual.get(&"channel") if _visual else null
 	if channel != null:
 		agitation = maxf(agitation, channel_agitation * smoothstep(0.0, 1.0, float(channel)))
+	var stand = _visual.get(&"hair_on_end") if _visual else null
+	on_end = move_toward(on_end, clampf(float(stand), 0.0, 1.0) if stand != null else 0.0, delta / on_end_time)
 	if grump > 0.0 and not _seething and _plume_left <= 0.0:
 		# Simmering: bubbles off the top and sides of his skull, rising away.
 		_simmer_debt += simmer_puffs_per_second * grump * delta
@@ -465,7 +476,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	# Drag grows with the square of speed (scaled to match `air_drag` at walking pace).
 	var wind := _wind * air_drag * maxf(1.0, _wind.length() / drag_ref_speed)
 	var t := clampf(_wind.length() / full_length_speed, 0.0, 1.0)
-	var grow := maxf(1.0 - (1.0 - t) * (1.0 - t), clampf(agitation, 0.0, 1.0))
+	var grow := maxf(maxf(1.0 - (1.0 - t) * (1.0 - t), clampf(agitation, 0.0, 1.0)), on_end)
 	_length = lerpf(_length, lerpf(rest_length, 1.0, grow), 1.0 - exp(-length_rate * delta))
 	var centre := xform.origin
 	var min_r := head_radius * 1.02
@@ -498,8 +509,13 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 			pull += out.normalized() * bloom / maxf(1.0, out.length() / head_radius)
 			var w := (sway + 3.0 * agitation) * s
 			pull += Vector3(sin(_time * 2.1 + phase + s * 3.0), 0.0, cos(_time * 1.7 + phase * 1.3 + s * 2.0)) * w
+			if on_end > 0.0:
+				# Bristling: stiff, straight out and up, crackling.
+				var bristle := (pts[0] - centre).normalized() * on_end_spread + Vector3.UP * (1.0 - on_end_spread)
+				bristle += Vector3(sin(_time * 41.0 + phase * 3.1 + s * 5.0), 0.0, cos(_time * 37.0 + phase * 2.3)) * on_end_crackle * s
+				pull = pull.normalized().lerp(bristle.normalized(), on_end)
 			var target := pts[i - 1] + pull.normalized() * _seg[k] * _length
-			var follow := lerpf(root_follow, tip_follow, s) * (1.0 + agitation)
+			var follow := lerpf(root_follow, tip_follow, s) * (1.0 + agitation) * (1.0 + 4.0 * on_end)
 			pts[i] = pts[i].lerp(target, 1.0 - exp(-follow * delta))
 			pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * _seg[k] * _length
 			var from_centre := pts[i] - centre

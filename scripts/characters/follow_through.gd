@@ -72,6 +72,19 @@ var reach_raise := deg_to_rad(30.0)
 var reach_straight := 0.8
 var tremble := 0.0
 var tremble_hz := 11.0
+## One arm only (0..1): the lead arm (the right, unless the target is off to
+## his left) reaches straight at the target and the other swings back.
+var reach_one := 0.0
+## Lunging into a one-armed reach (0..1): the chest twists the lead shoulder
+## toward the target, leans toward it and tips to the lead side, by
+## `lunge_angles` (twist, lean, tilt; radians).
+var lunge := 0.0
+var lunge_angles := Vector3(deg_to_rad(30.0), deg_to_rad(14.0), deg_to_rad(9.0))
+## The head thrown back on its gimbal (radians), trembling `head_tremble`
+## radians at about `head_tremble_hz` on top.
+var head_throw := 0.0
+var head_tremble := 0.0
+var head_tremble_hz := 9.0
 var _tremble_time := 0.0
 ## The rebound after letting go of something he held with his powers: a
 ## spring (`rebound_hz`, `rebound_damping`) set going by `recoil()`. While the
@@ -290,6 +303,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	if absf(tuck) > 1e-4:
 		for bone in _spine:  # from the hips up, so each rides the one below
 			_apply(skeleton, bone, curl * _spine[bone], world)
+	if lunge > 1e-3 and reach > 1e-3:
+		_apply_lunge(skeleton, world)
 	if _head >= 0:
 		var push := Vector3.UP.cross(-_accel) * head_push  # an upright weight tips against the acceleration
 		var r := _spring(head_offset, _head_vel, push, turned, head_hz, head_damping, head_max, delta)
@@ -297,6 +312,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		_head_vel = r[1]
 		_apply(skeleton, _head, head_offset, world)
 		_apply_look(skeleton, delta)
+		_apply_throw(skeleton)
 	if arms_out > 1e-3 and _chest >= 0:
 		var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin
 		for k in _arms.size():
@@ -392,29 +408,83 @@ func _swing_rebound(skeleton: Skeleton3D, world: Quaternion) -> void:
 		_apply(skeleton, arm, lift, world)
 
 
-## Arms out toward `reach_target`, straining (see `reach`).
+## Arms out toward `reach_target`, straining (see `reach`), or one arm
+## (`reach_one`) with the other swung back.
 func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
 	_tremble_time += delta
 	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin if _chest >= 0 else skeleton.global_position
 	var toward := reach_target - chest_at
-	var across := Vector3.UP.cross(Vector3(toward.x, 0.0, toward.z)).normalized()  # to his right, facing it
+	var across := Vector3.UP.cross(Vector3(toward.x, 0.0, toward.z)).normalized()
+	var lead := _lead_side(skeleton, across)
 	for k in _arms.size():
 		var arm: int = _arms[k]
 		var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin
 		var side := signf((shoulder - chest_at).dot(across))
-		var aim := (reach_target + across * side * reach_spread - shoulder).normalized()
+		var leading := side == lead
+		var weight := reach * (1.0 if leading else 1.0 - reach_one)
+		var spread := reach_spread * (1.0 - reach_one)
+		var aim := (reach_target + across * side * spread - shoulder).normalized()
 		var level := Vector3(aim.x, 0.0, aim.z).normalized()
 		var rise := minf(asin(clampf(aim.y, -1.0, 1.0)) + reach_raise + maxf(rebound, 0.0), deg_to_rad(80.0))
 		aim = level * cos(rise) + Vector3.UP * sin(rise)
-		_align(skeleton, arm, aim, reach, world)
+		if not leading and reach_one > 0.0:
+			# The free arm swings back and down, balancing the shove.
+			var back := (Vector3.DOWN * 1.4 - level).normalized()
+			_align(skeleton, arm, back, reach * reach_one * 0.7, world)
+		if weight <= 1e-3:
+			continue
+		_align(skeleton, arm, aim, weight, world)
 		if tremble > 0.0:
 			var t := _tremble_time * TAU * tremble_hz
 			var shake := Vector3(sin(t + k * 1.9), sin(t * 1.37 + 0.6 + k * 0.8), sin(t * 0.83 + 2.1 + k * 2.6))
 			shake -= aim * shake.dot(aim)  # bend, never twist
-			_apply(skeleton, arm, shake * tremble * reach, world)
+			_apply(skeleton, arm, shake * tremble * weight, world)
 		if k < _noodles.size():
 			for bone: int in _noodles[k]:
-				_align(skeleton, bone, aim, reach * reach_straight, world)
+				_align(skeleton, bone, aim, weight * reach_straight, world)
+
+
+## Which side (along `across`) the lead arm is on: the right arm, unless the
+## target is well off to his left.
+func _lead_side(skeleton: Skeleton3D, across: Vector3) -> float:
+	var right := Vector3.ZERO
+	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin if _chest >= 0 else skeleton.global_position
+	for arm in _arms:
+		if skeleton.get_bone_name(arm).ends_with("R"):
+			right = skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin - chest_at
+	var facing := skeleton.global_basis.z  # the model's front is +Z
+	var off := (reach_target - chest_at).normalized().dot(facing.cross(Vector3.UP).normalized())
+	var side := signf(right.dot(across))
+	if side == 0.0:
+		side = 1.0
+	return -side if off < -0.5 else side
+
+
+## Twist the lead shoulder into a one-armed reach, leaning toward the target
+## and tipping to that side (see `lunge`).
+func _apply_lunge(skeleton: Skeleton3D, world: Quaternion) -> void:
+	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin
+	var toward := reach_target - chest_at
+	var d := Vector3(toward.x, 0.0, toward.z)
+	if d.length() < 1e-3:
+		return
+	d = d.normalized()
+	var across := Vector3.UP.cross(d)
+	var s := _lead_side(skeleton, across)
+	# A turn about UP of -s moves the lead shoulder (at s * across) toward d;
+	# about `across` tips the top toward d; about -s * d tips it to the lead side.
+	var turn := Vector3.UP * -s * lunge_angles.x + across * lunge_angles.y - d * s * lunge_angles.z
+	_apply(skeleton, _chest, turn * lunge, world)
+
+
+## The head thrown back (`head_throw`) and trembling (`head_tremble`).
+func _apply_throw(skeleton: Skeleton3D) -> void:
+	if absf(head_throw) < 1e-4 and head_tremble < 1e-4:
+		return
+	var t := _tremble_time * TAU * head_tremble_hz
+	var shake := Vector3(sin(t * 1.13 + 0.4), sin(t * 0.91 + 2.2), sin(t + 1.1)) * head_tremble
+	var q := Quaternion(Vector3.RIGHT, -head_throw) * Quaternion.from_euler(shake)
+	_turn_bone(skeleton, _head, q, look_pivot)
 
 
 ## Swing a bone on its joint so it points (along its length) `weight` of the

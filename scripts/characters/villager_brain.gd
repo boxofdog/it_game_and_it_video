@@ -77,6 +77,8 @@ var _performing := false  # playing a clip from the debug menu, held still
 ## Being subjugated: by whom (it turns to face them as it rises), and seconds in.
 var _subjugator: Node3D = null
 var _subjugated_for := 0.0
+## The subjugator's side of it (his arms out at it, hair on end...), if he can.
+var _channel: SubjugationChannel = null
 ## While rising (seconds into the be_subjugated clip) it turns to face its
 ## subjugator, at most this fast (degrees a second).
 @export var subjugate_turn := Vector2(0.45, 2.4)
@@ -162,8 +164,11 @@ func _physics_process(delta: float) -> void:
 		_performing = false
 		if _subjugator_active():
 			_subjugator = null
+			_end_channel()
 			_motor.visual.set(&"subjugated", true)  # lands in the subjugated idle's own pose
 		_motor.frozen = false
+	if _channel and _motor and _motor.ragdoll and _motor.ragdoll.limp:
+		_end_channel()  # knocked out of it: he loses his hold
 	if _motor == null or _motor.ragdoll == null or _motor.ragdoll.limp or _motor.frozen:
 		return
 	if scurrying:
@@ -288,7 +293,16 @@ func subjugate(by: Node3D) -> bool:
 		away = Basis(Vector3.UP, _motor.facing_yaw) * Vector3.BACK  # right on top: back the way it faces
 	# A static villager stands its ground (nothing moves it): no shove.
 	_push = Vector3.ZERO if mode == Mode.STATIC else away.normalized() * maxf(subjugate_distance - away.length(), 0.0)
+	_end_channel()
+	if by is CharacterMotor and (by as CharacterMotor).visual:
+		_channel = SubjugationChannel.new(by, _motor)
 	return true
+
+
+func _end_channel() -> void:
+	if _channel:
+		_channel.finish()
+		_channel = null
 
 
 ## Whether it's being subjugated right now (the sequence under way).
@@ -305,6 +319,8 @@ func _face_subjugator(delta: float) -> void:
 		return
 	var was := _subjugated_for
 	_subjugated_for += delta
+	if _channel and not _channel.drive(_subjugated_for, delta):
+		_channel = null
 	if was < subjugate_push_time and _push != Vector3.ZERO:
 		var ease_at := func(t: float) -> float: return 1.0 - pow(1.0 - clampf(t / subjugate_push_time, 0.0, 1.0), 3.0)
 		_motor.move_and_collide(_push * (ease_at.call(_subjugated_for) - ease_at.call(was)))
