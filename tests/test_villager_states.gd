@@ -326,30 +326,48 @@ func _initialize() -> void:
 	check(brain.subjugate(player), "the Imp sets about subjugating the villager")
 	check(not brain.subjugate(player), "and it can't be started twice")
 	var peak := 0.0
-	var spun := 0.0
+	var streak_frames := 0
+	var streak_turn := 0.0
+	var shove := 0.0
+	var jolts := 0
+	var last_chest := Quaternion.IDENTITY
+	var chest_b := vsk.find_bone("chest")
 	var last_yaw := NAN
 	var facing_err := 180.0
 	var spot_after_push := Vector3.ZERO
 	for i in 60 * 12:
 		await physics_frame
+		if i == 6:
+			shove = villager.global_position.distance_to(start_at)
 		if i == 40:
 			spot_after_push = villager.global_position
 		peak = maxf(peak, vsk.get_bone_global_pose(hips_b).origin.y - rest_hips)
 		var f := vsk.get_bone_pose_rotation(skull_b) * Vector3.BACK
 		var yaw := atan2(f.x, f.z)
 		if not is_nan(last_yaw):
-			spun += rad_to_deg(absf(angle_difference(last_yaw, yaw)))
+			var turn := rad_to_deg(angle_difference(last_yaw, yaw))
+			if villager.visual.blinker.spin_smear > 0.1:
+				streak_frames += 1
+				streak_turn += turn
+		var chest := vsk.get_bone_global_pose(chest_b).basis.get_rotation_quaternion()
+		if i > 0 and rad_to_deg(chest.angle_to(last_chest)) > 7.0:
+			jolts += 1
+		last_chest = chest
 		last_yaw = yaw
-		if i == 150:  # risen, crucified
+		if i == 190:  # risen, crucified
 			var to_imp := player.global_position - villager.global_position
 			facing_err = rad_to_deg(absf(angle_difference(villager.facing_yaw, atan2(-to_imp.x, -to_imp.z))))
 		if not brain.is_being_subjugated():
 			break
 	var pushed := Vector2(spot_after_push.x - player.global_position.x, spot_after_push.z - player.global_position.z).length()
+	check(shove > 0.9, "the shove covers %.2f m in the first tenth of a second" % shove)
+	check(jolts >= 40, "repeated violent torso jolts (%d frames over 7 deg)" % jolts)
+	check(absf(streak_turn) > 5 * 360 and streak_frames <= 78,
+		"fast one-way spin with eye trails (%.2f turns in %.2f s)" % [absf(streak_turn) / 360.0, streak_frames / 60.0])
+	check(villager.visual.blinker.spin_smear == 0.0, "eye trails end with the spin")
 	check(pushed > 2.0 and spot_after_push.distance_to(start_at) > 0.8, "locking up, it's shoved back from him (to %.1f m)" % pushed)
 	check(peak > 0.6, "it rises into the air (%.2f m)" % peak)
 	check(facing_err < 15.0, "turning to face him as it rises (%.0f deg off)" % facing_err)
-	check(spun > 360.0 * 3, "its head spins round and round on the ball joint (%.1f turns, twitches included)" % (spun / 360.0))
 	check(not brain.is_being_subjugated() and villager.visual.subjugated and not villager.frozen, "then it's down, subjugated, and free to go")
 	check(absf(vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) < 0.1, "back on the ground")
 	villager.visual.subjugated = false

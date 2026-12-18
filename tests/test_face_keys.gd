@@ -128,6 +128,12 @@ func _initialize() -> void:
 			var eyes := eyes_on_screen(mi, &"cheery", cam, px)
 			if eyes.is_empty():
 				continue
+			var trails := eyes_on_screen(mi, &"spin_smear", cam, px)
+			if not trails.is_empty():
+				var width := minf(band(trails[0]).z, band(trails[1]).z)
+				check(width >= 10.0, "%s's spinning eyes sweep at least ten pixels each (%.2f px)" % [label, width])
+			else:
+				check(false, label + " has no spin trails")
 			var a := band(eyes[0])
 			var b := band(eyes[1])
 			print("    %s: thinnest %.2f / %.2f px, hollow %.2f / %.2f px, width %.2f / %.2f px" % [label, a.x, b.x, a.y, b.y, a.z, b.z])

@@ -685,6 +685,20 @@ for isl in islands:
         subjugated.data[i].co = ball + o + toward_cam * k
 subjugated.value = 0.0
 
+# Spin smear. Drag the back of each eye along a latitude on the ball,
+# tapering the trail. Keep the leading edge at the actual gaze direction.
+smear = body.shape_key_add(name="spin_smear", from_mix=False)
+for isl in islands:
+    xs = [me.vertices[i].co.x for i in isl]
+    mid = sum(me.vertices[i].co.z for i in isl) / len(isl)
+    for i in isl:
+        v = me.vertices[i].co.copy()
+        trail = (max(xs) - v.x) / (max(xs) - min(xs))
+        v.z = mid + (v.z - mid) * (0.78 - 0.58 * trail)
+        radial = (v - ball).normalized() * (me.vertices[i].co - ball).length
+        smear.data[i].co = ball + Quaternion(Vector((0, 0, 1)), -0.55 * trail) @ radial
+smear.value = 0.0
+
 print("ball joint: the ball's rim of %d edges ripped from the neck and capped" % ball_joint(me))
 
 # --- priest's collar (owner request) -------------------------------------------------
@@ -1160,10 +1174,10 @@ for f in range(0, 91, 3):
 # its ball joint (the skull: the one clip that turns it). Then it slumps over
 # in the air and sinks to the ground in the subjugated idle's own first pose,
 # so it hands straight on to it. Timings in frames (30 a second).
-BS = {"lock": 8, "rise": 14, "risen": 72, "snap": 78, "snapped": 83, "head": 82, "head_done": 87,
-      "shake": 120, "spin": 180, "spun": 246, "slumped": 270, "landed": 306, "end": 312}
+BS = {"lock": 3, "rise": 15, "risen": 85, "snap": 91, "snapped": 94, "head": 99, "head_done": 102,
+      "shake": 107, "spin": 210, "spun": 246, "slumped": 260, "landed": 306, "end": 312}
 BS_LIFT = 0.75     # metres up at the top
-BS_TURNS = 3       # full turns of the head
+BS_TURNS = 6       # full turns of the head
 def bs_pose(kind, lift):
     rots = {}
     feet = {"L": (0.0, lift, 0.0, 0.0), "R": (0.0, lift, 0.0, 0.0)}
@@ -1215,18 +1229,43 @@ def snap_ease(t):  # quick, overshooting a little and settling
     return 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2
 def span(f, a, b):
     return max(0.0, min(1.0, (f - a) / (b - a)))
-def bs_twitches():
-    """The head's twitches, (frame, (nod, cock, twist) degrees), quickening and
-    widening from the head snapping back to the spin."""
-    rng = random.Random(7)
-    out, f = [], BS["head_done"] + 6
-    while f < BS["spin"]:
-        k = 0.35 + 0.65 * span(f, BS["head_done"], BS["spin"])
-        side = rng.choice((-1, 1))
-        out.append((f, (rng.uniform(-12, 12) * k, side * rng.uniform(15, 40) * k, rng.uniform(-45, 45) * k)))
-        f += int(lerp(14, 4, k * k) * rng.uniform(0.7, 1.3))
-    return out
-TWITCHES = bs_twitches()
+# Long crooked holds punctuated by two-frame yanks. The head trails the
+# initial shove, hits the restraint, then hangs sideways during the lift.
+TWITCHES = [
+    (1, (18, -14, 10)), (4, (-30, 30, -24)), (8, (22, 44, -14)),
+    (35, (14, 58, 12)), (38, (21, 43, -11)), (68, (30, -36, 24)),
+    (92, (19, -52, 12)), (99, (-16, 8, -10)),
+    (111, (20, 54, -35)), (126, (-14, -46, 44)), (130, (4, -32, 27)),
+    (145, (24, 60, 18)), (157, (-8, -57, -32)), (166, (28, 46, -46)),
+    (173, (3, -61, 26)), (178, (-12, 49, 36)), (183, (19, -38, -24)),
+    (187, (-9, 38, -42)), (191, (11, -54, 34)), (194, (6, 39, -26)),
+    (197, (-16, -48, 25)), (200, (15, 52, -44)), (203, (-10, -59, 26)),
+    (206, (9, 38, -40)),
+]
+
+def bs_pull(f, start, release):
+    """A string goes taut in two frames, holds, then goes slack."""
+    return span(f, start, start + 2) * (1 - smooth01(span(f, release, release + 5)))
+
+def bs_strings(f, rots, feet):
+    # Break the silhouette one joint at a time. Lift the ankle to fold
+    # the knee through IK, keeping the short leg at its actual length.
+    suspended = smooth01(span(f, 30, 55)) * (1 - smooth01(span(f, 246, 256)))
+    for side, sign, pulls in (("L", 1, [(35, 40), (68, 76), (111, 121), (145, 155), (173, 177), (187, 189), (219, 230)]),
+                              ("R", -1, [(50, 59), (84, 87), (126, 137), (157, 165), (181, 184), (194, 199), (233, 243)])):
+        yank = max(bs_pull(f, a, b) for a, b in pulls)
+        loose = suspended * (1 - smooth01(span(f, 87, 93)))
+        arm = f"upper_arm.{side}"
+        elbow = f"forearm.{side}"
+        hand = f"hand.{side}"
+        rots[arm] = as_quat(rots.get(arm, [])) @ Quaternion(Y, -sign * math.radians(20 * loose + 24 * yank))
+        rots[elbow] = as_quat(rots.get(elbow, [])) @ Quaternion(X, math.radians(sign * (30 * loose + 68 * yank)))
+        rots[hand] = as_quat(rots.get(hand, [])) @ Quaternion(Y, math.radians(sign * (42 * suspended - 86 * yank)))
+        z, h, toe, lateral = feet[side]
+        fold = (0.42 if sign > 0 else 0.12) * suspended + 0.64 * yank
+        feet[side] = (z + sign * 0.055 * fold, h + 0.076 * fold, toe - 38 * fold,
+                      lateral + sign * (0.045 * loose + 0.036 * yank))
+
 def bs_skull(f):
     """The skull's turn at frame f (nod, cock, twist degrees): snapping
     between twitches (two frames each), the spin, then back upright."""
@@ -1241,8 +1280,14 @@ def bs_skull(f):
     if f >= BS["spin"]:
         last = TWITCHES[-1][1] if TWITCHES else (0.0, 0.0, 0.0)
         t = span(f, BS["spin"], BS["spun"])
-        spin = 360 * BS_TURNS * smooth01(t)
-        settle = 1 - smooth01(t * 1.6)  # the last twitch unwinds into the spin
+        # Four-frame acceleration and brake. Constant speed in between
+        # keeps consecutive samples distinct even at 30 fps.
+        ramp = 4 / (BS["spun"] - BS["spin"])
+        edge = min(t, 1 - t)
+        distance = edge ** 2 / (2 * ramp) if edge < ramp else edge - ramp / 2
+        progress = distance / (1 - ramp)
+        spin = 360 * BS_TURNS * (progress if t <= 0.5 else 1 - progress)
+        settle = 1 - smooth01(t * 5)  # the last twitch unwinds into the spin
         wob = 10 * math.sin(math.pi * t) * math.sin(f * 0.9)
         at = (last[0] * settle + wob, last[1] * settle, last[2] * settle + spin)
     return at
@@ -1264,19 +1309,34 @@ for f in range(0, BS["end"] + 1):
         p_ = bs_air(p_, lift)
     rots, pelvis, shift, feet, stretch = p_
     rots = dict(rots)
+    bs_strings(f, rots, feet)
+    # The sternum takes the hit first. Catch hard, rebound, leave it hanging.
+    whip = bs_pull(f, 0, 2) - 0.77 * bs_pull(f, 4, 7)
+    wrench = bs_pull(f, 91, 94) - bs_pull(f, 99, 103)
+    drop = bs_pull(f, 246, 249)
+    rots["chest"] = as_quat(rots["chest"]) @ Quaternion(X, math.radians(-23 * whip - 13 * wrench + 25 * drop))
+    rots["head"] = as_quat(rots["head"]) @ Quaternion(X, math.radians(38 * whip + 21 * drop))
+    # Straighten the spin axis with a jerk so the eyes flash past the
+    # camera. Flatten the ball across that axis without losing volume.
+    spin = span(f, BS["spin"], BS["spun"])
+    speed = min(1.0, min(spin, 1 - spin) * (BS["spun"] - BS["spin"]) / 4)
+    upright = span(f, BS["spin"] - 3, BS["spin"]) * (1 - span(f, BS["spun"], BS["spun"] + 3))
+    rots["head"] = rots["head"].slerp(Quaternion(X, math.radians(5)), upright)
+    stretch["skull"] = 1 - 0.22 * speed
     # Trembling while bound, then shaking harder and harder (to the spin's end).
     tremble = 1.0 if f < BS["snap"] else 0.6
-    shake = tremble + 6 * smooth01(span(f, BS["shake"], BS["spin"])) * (1 - smooth01(span(f, BS["spun"] - 12, BS["spun"])))
-    if f < BS["lock"] or f >= BS["slumped"]:
+    shake = tremble + 14 * span(f, BS["shake"], BS["shake"] + 12) * (1 - 0.72 * speed)
+    shake *= 1 - smooth01(span(f, BS["spun"] - 4, BS["spun"]))
+    if f < BS["lock"] or f >= BS["spun"]:
         shake = 0.0
     n1, n2, n3 = math.sin(f * 2.1), math.sin(f * 2.9 + 1.3), math.sin(f * 1.7 + 2.6)
     if shake:
         rots["chest"] = as_quat(rots.get("chest", [])) @ Quaternion(Vector((n1, n2 * 0.6, n3)).normalized(), math.radians(shake))
-        shift = shift + Vector((n2, n3, n1 * 0.5)) * 0.002 * shake
+        shift = shift + Vector((n2, n3, n1 * 0.5)) * 0.003 * shake
         for side in ("L", "R"):
             key = f"upper_arm.{side}"
-            rots[key] = as_quat(rots.get(key, [])) @ Quaternion(Vector((n3, n1, n2)).normalized(), math.radians(0.8 * shake))
-    nod, cock, twist = bs_skull(f) if BS["head_done"] <= f < BS["slumped"] else (0.0, 0.0, 0.0)
+            rots[key] = as_quat(rots.get(key, [])) @ Quaternion(Vector((n3, n1, n2)).normalized(), math.radians(1.45 * shake))
+    nod, cock, twist = bs_skull(f)
     rots["skull"] = [(Z, twist), (Y, cock), (X, nod)]
     key_pose(f, (rots, pelvis, shift, feet, stretch))
 

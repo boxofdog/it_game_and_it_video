@@ -46,7 +46,7 @@ The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smok
 - A live villager wanders near home, pauses, notices the Imp and turns toward him. The Imp can nudge them aside.
 - After a tumble, roll face down, gather the pegs, push up and catch the overshoot with a step. Review timing and poses in play.
 - A subjugated villager (villagers only, never the Imp) bows over, cranes the head up and forward, lets the arms hang loose and trudges a softer stomp on the same paths. The idle hunch is a proposal.
-- Being subjugated (proposal): the villager locks up as if bound and is shoved back from the Imp. It rises, turns to face him and is crucified, its head snapping back. It twitches, then shakes, its head spinning round three times. It slumps in the air and sinks down subjugated. A static villager isn't shoved.
+- Being subjugated (proposal): the villager is hurled back from the Imp, then slowly hoisted to face him. Its limbs wrench out of line, its neck snaps back and its body convulses. The head spins six times in a blur. It slumps in the air and sinks down subjugated. A static villager isn't shoved.
 - A subjugated villager twitches: the head snaps to odd cocks and twists on its ball joint, the torso jerks and an arm flicks (proposal: rate and reach).
 - Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional.
 

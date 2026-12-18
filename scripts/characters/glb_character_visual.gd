@@ -467,6 +467,13 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	# Hold a narrow slit through the swings, then relax with the clip.
 	if blinker:
 		blinker.squint = 0.0
+		# The baked ball compression drives the eye trails at any playback speed.
+		blinker.spin_smear = 0.0
+		if current == &"be_subjugated" and _action_playing and twitch:
+			var sk := twitch.get_skeleton()
+			var skull := sk.find_bone("skull")
+			if skull >= 0:
+				blinker.spin_smear = smoothstep(0.0, 0.2, 1.0 - sk.get_bone_pose_scale(skull).y)
 		blinker.scowl = 0.0
 		if transition == &"shake_off" and animation_player:
 			var elapsed := animation_player.current_animation_position
@@ -901,7 +908,7 @@ func play_action(action: StringName, speed := 1.0, from := -1.0) -> bool:
 		animation_player.play(clips[action], 0.0)
 		animation_player.seek(from, true)
 	else:
-		animation_player.play(clips[action], blend_time)
+		animation_player.play(clips[action], 0.04 if action == &"be_subjugated" else blend_time)
 	current = action
 	transition = &""
 	_action_playing = true

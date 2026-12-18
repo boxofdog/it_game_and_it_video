@@ -85,7 +85,7 @@ var _subjugated_for := 0.0
 ## `subjugate_distance` metres) over `subjugate_push_time` seconds, fast then
 ## easing off, stopping at anything in the way: room to rise and be seen.
 @export var subjugate_distance := 2.2
-@export var subjugate_push_time := 0.4
+@export var subjugate_push_time := 0.13
 var _push := Vector3.ZERO
 var _pause := 0.0
 var _stuck := 0.0

@@ -20,6 +20,10 @@ const SCOWL_SHAPE := &"scowl"
 const CHEERY_SHAPE := &"cheery"
 const ANNOYED_SHAPE := &"annoyed"
 const SUBJUGATED_SHAPE := &"subjugated"
+const SPIN_SHAPE := &"spin_smear"
+
+## How far the eyes trail around the ball during a forced spin (0 .. 1).
+var spin_smear := 0.0
 
 ## Seconds between blinks (picked at random in this range), and the chance a
 ## blink comes as a quick double.
@@ -70,12 +74,14 @@ func refresh() -> void:
 			continue
 		var idx := mesh.find_blend_shape_by_name(SHAPE)
 		if idx >= 0:
-			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE), mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE), mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE)])
+			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE),
+				mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE),
+				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE)])
 
 
-## True while an emotion shows on the face (scowl, cheery, annoyed or subjugated): no blinking then.
+## Hold off natural blinks during expressions and forced eye smears.
 func emoting() -> bool:
-	return scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0
+	return spin_smear > 0.0 or scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0
 
 
 ## True if the character has anything to blink.
@@ -133,7 +139,7 @@ func _apply() -> void:
 	for entry in _meshes:
 		var mesh: MeshInstance3D = entry[0]
 		if is_instance_valid(mesh):
-			mesh.set_blend_shape_value(entry[1], amount)
+			mesh.set_blend_shape_value(entry[1], amount * (1.0 - spin_smear))
 			if entry[2] >= 0:
 				mesh.set_blend_shape_value(entry[2], scowl)
 			if entry[3] >= 0:
@@ -142,3 +148,5 @@ func _apply() -> void:
 				mesh.set_blend_shape_value(entry[4], annoyed)
 			if entry[5] >= 0:
 				mesh.set_blend_shape_value(entry[5], subjugated)
+			if entry[6] >= 0:
+				mesh.set_blend_shape_value(entry[6], spin_smear)
