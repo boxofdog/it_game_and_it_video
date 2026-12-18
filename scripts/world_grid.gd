@@ -238,6 +238,9 @@ func _ready() -> void:
 		world_seed = randi()
 	_ensure_nodes()
 	_reload()
+	# Setters that ran while loading (before the tree) asked for a reload;
+	# this was it, so a later rebuild mustn't reload again (and drop objects).
+	_reload_queued = false
 	rebuild()
 
 
@@ -610,6 +613,12 @@ const EDGE_CORNERS := {
 }
 
 
+## Rebuild the terrain at the end of the frame (e.g. after placing or
+## removing something sunk into the ground).
+func queue_rebuild() -> void:
+	_queue_rebuild()
+
+
 func _queue_rebuild(reload_maps: bool = false) -> void:
 	_reload_queued = _reload_queued or reload_maps
 	if _rebuild_queued or not is_inside_tree():
@@ -634,6 +643,7 @@ func rebuild() -> void:
 	var water := _Builder.new()
 	var collision := PackedVector3Array()
 	var origin := _origin()
+	var holes := objects.insets(self)
 
 	for z in range(-outer_margin, depth + outer_margin):
 		for x in range(-outer_margin, width + outer_margin):
@@ -653,6 +663,8 @@ func rebuild() -> void:
 			# The tile's top surface (stairs draw steps but collide as a slope)
 			if kind == Kind.STAIRS and inside:
 				_build_steps(terrain, cell, x0, z0)
+			elif inside and objects.is_inset(cell):
+				pass  # the hole round an inset is drawn whole, below
 			else:
 				terrain.quad(nw, ne, se, sw, _top_color(cell, kind), Vector3.UP)
 			if inside:
@@ -714,6 +726,9 @@ func rebuild() -> void:
 					var w3 := Vector3(p0.x, hi, p0.z)
 					collision.append_array([w0, w1, w2, w0, w2, w3])
 
+	for hole in holes:
+		_build_hole(terrain, hole)
+
 	var mesh := ArrayMesh.new()
 	if terrain.count() > 0:
 		terrain.commit(mesh, _get_terrain_material())
@@ -734,6 +749,59 @@ func rebuild() -> void:
 		curve.apply_to(_mesh_instance)
 		curve.apply_to(_trees)
 	rebuilt.emit()
+
+
+## The ground round an oval hole: the footprint's flat top with the oval cut
+## out of it. The footprint's edge has points only at tile corners (as its
+## neighbours' edges do, so the tiny globe bends them alike: no cracks), the
+## oval has the pond banks' own points (WorldObjects.INSET_SEGMENTS), and the
+## two are zipped together in angle order. Each triangle takes the shade of
+## the tile it's mostly in.
+func _build_hole(terrain: _Builder, hole: Dictionary) -> void:
+	var rect: Rect2 = hole.rect
+	var c: Vector2 = hole.centre
+	var r: Vector2 = hole.radii
+	var h: float = hole.height
+	var angle_of := func(p: Vector2) -> float:
+		return fposmod(atan2((p.y - c.y) / r.y, (p.x - c.x) / r.x), TAU)
+	var outer: Array[Vector2] = []
+	var nx := roundi(rect.size.x / TILE_SIZE)
+	var nz := roundi(rect.size.y / TILE_SIZE)
+	for i in nx:
+		outer.append(rect.position + Vector2(i, 0) * TILE_SIZE)
+	for i in nz:
+		outer.append(rect.position + Vector2(nx, i) * TILE_SIZE)
+	for i in nx:
+		outer.append(rect.position + Vector2(nx - i, nz) * TILE_SIZE)
+	for i in nz:
+		outer.append(rect.position + Vector2(0, nz - i) * TILE_SIZE)
+	outer.sort_custom(func(a: Vector2, b: Vector2) -> bool: return angle_of.call(a) < angle_of.call(b))
+	var inner: Array[Vector2] = []
+	var segments: int = WorldObjects.INSET_SEGMENTS
+	for i in segments:
+		var a := TAU * i / segments
+		inner.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	var oa: Array[float] = []
+	for p in outer:
+		oa.append(angle_of.call(p))
+	var origin := _origin()
+	var i := 0
+	var j := 0
+	var n := outer.size()
+	while i < n or j < segments:
+		var next_outer: float = oa[(i + 1) % n] + TAU * float((i + 1) / n) if i < n else INF
+		var next_inner := TAU * (j + 1) / segments if j < segments else INF
+		var tri: Array[Vector2]
+		if next_outer < next_inner:
+			tri = [outer[i % n], outer[(i + 1) % n], inner[j % segments]]
+			i += 1
+		else:
+			tri = [outer[i % n], inner[(j + 1) % segments], inner[j % segments]]
+			j += 1
+		var mid := (tri[0] + tri[1] + tri[2]) / 3.0
+		var cell := Vector2i(floori((mid.x - origin.x) / TILE_SIZE), floori((mid.y - origin.y) / TILE_SIZE))
+		var col := _top_color(cell, get_kind(cell))
+		terrain._tri(Vector3(tri[0].x, h, tri[0].y), Vector3(tri[1].x, h, tri[1].y), Vector3(tri[2].x, h, tri[2].y), col, col, col, Vector3.UP)
 
 
 ## Treads, risers and side faces of one stairs tile. Each tread sits at the

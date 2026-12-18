@@ -4,10 +4,21 @@ extends RefCounted
 ## One record per object. The reverse tile index and physical bodies are
 ## derived, so neither can become a second source of truth in a save.
 
-const SIZES := {"block": Vector2i.ONE, "bench": Vector2i(2, 1), "test_cube": Vector2i.ONE}
+const SIZES := {"block": Vector2i.ONE, "bench": Vector2i(2, 1), "test_cube": Vector2i.ONE, "test_pond": Vector2i(3, 2)}
 ## Kinds drawn from a scene (origin at the middle of its base) rather than a
 ## placeholder box; these are the ones EntityPlacer can pick up.
-const SCENES := {"test_cube": "res://scenes/props/test_cube.tscn"}
+const SCENES := {
+	"test_cube": "res://scenes/props/test_cube.tscn",
+	"test_pond": "res://scenes/props/test_pond.tscn",
+}
+## Structures: placed from the map overlook rather than by the Imp's powers.
+const STRUCTURES := ["test_pond"]
+## Kinds sunk into the ground: the terrain leaves an oval hole for each,
+## inset this far (m) from the edge of its footprint; the scene fills it.
+const INSETS := {"test_pond": 0.2}
+## Points round each inset's oval (the terrain's hole and the scene's banks
+## share them, so they meet without a gap).
+const INSET_SEGMENTS := 48
 var _objects := {}
 var _cells := {}
 var _bodies := {}
@@ -36,6 +47,34 @@ func kind_of(id: String) -> String:
 ## The body spawned for an object (null if there's none).
 func body(id: String) -> Node3D:
 	return _bodies.get(id)
+
+
+## The oval holes the terrain leaves for inset kinds, in the grid's own
+## space: [{rect: Rect2 (XZ, the footprint), centre: Vector2, radii: Vector2,
+## height: float (ground level)}].
+func insets(grid: WorldGrid) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id: String in _objects:
+		var rec: Dictionary = _objects[id]
+		if not INSETS.has(rec.kind):
+			continue
+		var origin := Vector2i(rec.x, rec.z)
+		var rect := footprint(rec.kind, origin, rec.turns)
+		var a := grid.to_local(grid.cell_to_world(origin)) - Vector3(0.5, 0.0, 0.5) * WorldGrid.TILE_SIZE
+		var area := Rect2(Vector2(a.x, a.z), Vector2(rect.size) * WorldGrid.TILE_SIZE)
+		out.append({
+			"rect": area,
+			"centre": area.get_center(),
+			"radii": area.size * 0.5 - Vector2.ONE * float(INSETS[rec.kind]),
+			"height": grid.get_level(origin) * grid.level_height,
+		})
+	return out
+
+
+## Whether a cell is under an inset (its terrain top has a hole in it).
+func is_inset(cell: Vector2i) -> bool:
+	var id := id_at(cell)
+	return id != "" and INSETS.has(_objects[id].kind)
 
 
 func footprint(kind: String, origin: Vector2i, turns: int) -> Rect2i:
@@ -91,6 +130,9 @@ func remove(id: String) -> bool:
 			_cells.erase(Vector2i(x, z))
 	_objects.erase(id)
 	if _bodies.has(id):
+		var grid := _bodies[id].get_parent() as WorldGrid
+		if grid and INSETS.has(rec.kind):
+			grid.queue_rebuild()  # fill its hole back in
 		_bodies[id].free()
 		_bodies.erase(id)
 	return true
@@ -116,6 +158,8 @@ func _spawn(grid: WorldGrid, id: String) -> void:
 		made.position = middle
 		grid.add_child(made)
 		_bodies[id] = made
+		if INSETS.has(rec.kind):
+			grid.queue_rebuild()  # cut its hole
 		return
 	var body := StaticBody3D.new()
 	body.name = id

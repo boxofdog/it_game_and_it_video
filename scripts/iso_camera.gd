@@ -48,6 +48,27 @@ const SCREEN_OUTLINE := preload("res://shaders/screen_outline.gdshader")
 @export var drift_amount: Vector2 = Vector2(0.3, 0.18)
 @export var drift_period: float = 24.0
 
+@export_group("Overlook")
+## The map overlook for placing structures (proposal, awaiting owner review):
+## the view flies up off the player to look down over the map from higher up
+## and more nearly top-down, `overlook_pitch` degrees, showing
+## `overlook_zoom` metres. It pans with the movement controls
+## (`overlook_pan` metres a second at the default zoom), tilts while
+## camera_tilt_up/down (keys, right stick, middle-mouse drag) are held, up to
+## `tilt_range` degrees either way, and springs back to `overlook_pitch` when
+## let go. `overlook_speed` is how quickly it flies up and back down.
+@export var overlook_pitch: float = -62.0
+@export var overlook_zoom: float = 18.0
+@export var overlook_pan: float = 12.0
+@export var overlook_speed: float = 1.8
+@export var tilt_range: float = 22.0
+@export var tilt_speed: float = 70.0
+@export var tilt_spring: float = 7.0
+## Degrees of tilt per screen pixel of middle-mouse drag.
+@export var tilt_drag: float = 0.35
+## The tiny globe bends gentler from up there (its radius in metres).
+@export var overlook_curve_radius: float = 42.0
+
 @export_group("Outline")
 ## Outline the world over the finished picture (see screen_outline.gdshader).
 ## Characters keep their own outline.
@@ -65,6 +86,18 @@ var _drift_weight := 0.0
 var _drift_time := 0.0
 var _yaw: float
 var _yaw_goal: float
+
+## Whether the overlook is on (see `set_overlook`), how far it has flown up
+## (0 down with the player, 1 all the way up), the free point it looks at, and
+## the held tilt (degrees, + toward flat-on).
+var overlook := false
+var overlook_weight := 0.0
+var overlook_focus := Vector3.ZERO
+var tilt := 0.0
+## Where the overlook may pan (world XZ), set by whoever turns it on.
+var overlook_bounds := Rect2()
+var _drag_tilt := 0.0
+var _dragging := false
 
 
 func _ready() -> void:
@@ -87,6 +120,59 @@ func _ready() -> void:
 	_update_transform()
 
 
+## Fly up into the map overlook, looking down over `at` (default: where the
+## view is now), panning within `bounds` (world XZ; empty = anywhere); or
+## fly back down to the target.
+func set_overlook(on: bool, at: Variant = null, bounds := Rect2()) -> void:
+	if on and not overlook:
+		overlook_focus = at if at is Vector3 else _focus
+		overlook_bounds = bounds
+	overlook = on
+	if not on:
+		_dragging = false
+		_drag_tilt = 0.0
+
+
+## The pitch the view is at now (degrees), overlook and tilt included.
+func current_pitch() -> float:
+	var k := smoothstep(0.0, 1.0, overlook_weight)
+	return lerpf(pitch_degrees, overlook_pitch + tilt, k)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not overlook:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
+		_dragging = event.pressed
+		if not event.pressed:
+			_drag_tilt = 0.0
+	elif event is InputEventMouseMotion and _dragging:
+		_drag_tilt = clampf(_drag_tilt - event.relative.y * tilt_drag, -tilt_range, tilt_range)
+
+
+func _update_overlook(delta: float) -> void:
+	overlook_weight = move_toward(overlook_weight, 1.0 if overlook else 0.0, overlook_speed * delta * (1.0 if overlook else 1.4))
+	if not overlook:
+		tilt = lerpf(tilt, 0.0, 1.0 - exp(-tilt_spring * delta))
+		return
+	# Held tilt (keys or stick) moves it; let go and it springs back.
+	var held := Input.get_axis("camera_tilt_down", "camera_tilt_up")
+	if _dragging:
+		tilt = lerpf(tilt, _drag_tilt, 1.0 - exp(-20.0 * delta))
+	elif absf(held) > 0.1:
+		tilt = clampf(tilt + held * tilt_speed * delta, -tilt_range, tilt_range)
+	else:
+		tilt = lerpf(tilt, 0.0, 1.0 - exp(-tilt_spring * delta))
+	# Pan across the map with the movement controls, along the screen.
+	var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if move.length() > 0.05:
+		var flat := Basis(Vector3.UP, _yaw) * Vector3(move.x, 0.0, move.y)
+		overlook_focus += flat * overlook_pan * (overlook_zoom / 18.0) * delta
+	if overlook_bounds.has_area():
+		overlook_focus.x = clampf(overlook_focus.x, overlook_bounds.position.x, overlook_bounds.end.x)
+		overlook_focus.z = clampf(overlook_focus.z, overlook_bounds.position.y, overlook_bounds.end.y)
+
+
 func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("camera_rotate_left"):
 		_yaw_goal -= deg_to_rad(rotate_step_degrees)
@@ -94,10 +180,11 @@ func _process(delta: float) -> void:
 		_yaw_goal += deg_to_rad(rotate_step_degrees)
 	_yaw = lerp_angle(_yaw, _yaw_goal, 1.0 - exp(-rotate_speed * delta))
 
+	_update_overlook(delta)
 	if target:
 		_focus = _focus.lerp(_target_position(), 1.0 - exp(-follow_speed * delta))
 		_update_drift(delta)
-	size = zoom
+	size = lerpf(zoom, overlook_zoom, smoothstep(0.0, 1.0, overlook_weight))
 	_update_transform()
 
 
@@ -118,13 +205,15 @@ func _update_drift(delta: float) -> void:
 	var w := TAU / maxf(drift_period, 1.0)
 	var across := sin(_drift_time * w) * 0.75 + sin(_drift_time * w * 2.71 + 0.8) * 0.25
 	var up := sin(_drift_time * w * 1.37 + 1.9)
-	var b := Basis.from_euler(Vector3(deg_to_rad(pitch_degrees), _yaw, 0.0))
+	var b := Basis.from_euler(Vector3(deg_to_rad(current_pitch()), _yaw, 0.0))
 	drift_offset = (b.x * across * drift_amount.x + b.y * up * drift_amount.y) * smoothstep(0.0, 1.0, _drift_weight)
 
 
 func _update_transform() -> void:
-	var b := Basis.from_euler(Vector3(deg_to_rad(pitch_degrees), _yaw, 0.0))
-	var cam_pos := _focus + drift_offset + b.z * distance
+	var b := Basis.from_euler(Vector3(deg_to_rad(current_pitch()), _yaw, 0.0))
+	var k := smoothstep(0.0, 1.0, overlook_weight)
+	var look := (_focus + drift_offset).lerp(overlook_focus, k)
+	var cam_pos := look + b.z * distance
 	snap_offset = Vector2.ZERO
 
 	if pixel_snap:
@@ -132,7 +221,8 @@ func _update_transform() -> void:
 		var texel := size / float(get_viewport().get_visible_rect().size.y)
 		# Use the same interpolated anchor as the follow calculation. Snapping
 		# in world space instead shifts the target's sampling grid every frame.
-		var lag := _focus + drift_offset - _target_position() if target else _focus
+		# Up in the overlook (no player on screen) the world is the anchor.
+		var lag := look - _target_position() if target and k <= 0.0 else look
 		var pixels := Vector2(lag.dot(b.x), lag.dot(b.y)) / texel
 		snap_offset = pixels - pixels.round()
 		cam_pos -= (b.x * snap_offset.x + b.y * snap_offset.y) * texel
@@ -140,6 +230,8 @@ func _update_transform() -> void:
 	global_transform = Transform3D(b, cam_pos)
 	# Keep the bend centred on the rendered view.
 	_update_world_curve(b, cam_pos - b.z * distance)
+	near = maxf(0.05, distance - 25.0 - 10.0 * k)
+	far = distance + 50.0
 
 
 func _update_world_curve(b: Basis, origin: Vector3) -> void:
@@ -147,7 +239,8 @@ func _update_world_curve(b: Basis, origin: Vector3) -> void:
 	forward.y = 0.0
 	RenderingServer.global_shader_parameter_set("curve_origin", origin)
 	RenderingServer.global_shader_parameter_set("curve_forward", forward.normalized())
-	RenderingServer.global_shader_parameter_set("curve_radius", world_curve_radius if world_curve_enabled else 0.0)
+	var radius := lerpf(world_curve_radius, overlook_curve_radius, smoothstep(0.0, 1.0, overlook_weight))
+	RenderingServer.global_shader_parameter_set("curve_radius", radius if world_curve_enabled else 0.0)
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)
 	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)
 	# Metres per low-res pixel (orthographic), for pixel-wide outlines.

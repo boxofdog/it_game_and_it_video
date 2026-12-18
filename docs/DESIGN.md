@@ -52,6 +52,13 @@ The village follows local real time. Terrain changes and placed objects persist.
 
 **Placement proposal.** The Imp channels a translucent purple preview with trembling hands, narrowed eyes and flaring smoke. He shuffles in place to face it. Blocked tiles turn red. On confirmation the object lands with a thunk and a wobble as he recoils and exhales.
 
+**Structure placement proposal.** Houses, bridges and opening structures such as the patron's pond are placed from a map overlook.
+
+- The view flies up, higher and nearly top-down but still slightly isometric. The Imp is hidden.
+- Movement controls pan the map. Holding R/F, the right stick or a middle-mouse drag tilts the view, which springs back on release.
+- There is no reach limit. A sunken structure's ghost shows through the ground as a hole.
+- On confirmation the hole is cut into the terrain and the water wells up. If it lands where the Imp stood, he steps aside.
+
 ## Villager continuity and housing
 
 <!-- source:continuity -->

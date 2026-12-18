@@ -34,7 +34,7 @@ SOC-01 · SOC-03 · TECH-02 · WORLD-07 · HOME-01
 - Use two members of one species to test [individuality](DEV_IDEAS.md#villager-collectibility). Keep ordinary invitations independent of cult recruitment.
 
 ### M04 Live in a village
-VILL-01/02/03/05 · SOC-02 · ITEM-01 · PLACE-01 · FURN-01 · ECON-01 · REQUEST-01/02
+VILL-01/02/03/05 · SOC-02 · ITEM-01 · PLACE-01 · PLACE-02 · FURN-01 · ECON-01 · REQUEST-01/02
 - [ ] `VILL-04` Playtest 3–5 residents following routines, gathering, trading, reacting to gifts and maintaining relationships. Change clothes and furnish a home.
 - [ ] Have a neighbor [initiate a request](DEV_IDEAS.md#villager-depth-and-agency). Compare refusal with acceptance and later fulfillment across a reload. Try a deadline only after clock rules exist.
 - Show an item without gifting it. This supports the [fish reaction](DEV_IDEAS.md#characters-and-village-life) without requiring a fishing system. Test one incidental reaction with no progression reward.

@@ -13,12 +13,20 @@ extends Node3D
 ## GlbCharacterVisual's channel). Confirm (`place_confirm`) and it's placed
 ## for good through the grid's WorldObjects (saved with the world), landing
 ## solid with a thunk; cancel (`place_cancel`) to let it go.
+##
+## Structures (WorldObjects.STRUCTURES: ponds, later houses, bridges, the
+## patron's pool) are placed from the map overlook instead: the camera flies
+## up to look down over the map (IsoCamera.set_overlook; pan with the
+## movement controls, tilt while held, springing back), the Imp is hidden
+## and there's no reach limit. Kinds sunk into the ground (WorldObjects.
+## INSETS) show their ghost through the ground over them.
 
 signal placement_started(kind: String)
 signal placed(id: String, body: Node3D)
 signal cancelled
 
 const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
+const INSET_GHOST_SHADER := preload("res://shaders/placement_ghost_inset.gdshader")
 
 ## How far from the Imp (m, along the ground) he can put something.
 @export var reach := 8.0
@@ -53,6 +61,12 @@ var target := Vector3.ZERO
 var turns := 0
 var ghost: Node3D
 var cursor_hidden := false
+## Placing a structure from the map overlook (see the class notes).
+var overlook := false
+var _camera: IsoCamera
+var _was_visible := true
+## Parts of him drawn on their own (top_level: his smoke hair), hidden too.
+var _hidden_parts: Array[Node3D] = []
 var _footprint := AABB()
 var _ghost_mat: ShaderMaterial
 var _player: CharacterMotor
@@ -107,6 +121,7 @@ func begin(kind: String) -> bool:
 		return false
 	placing = kind
 	turns = 0
+	overlook = kind in WorldObjects.STRUCTURES
 	_build_ghost(load(WorldObjects.SCENES[kind]) as PackedScene)
 	_was_frozen = _player.frozen
 	_player.frozen = true
@@ -114,8 +129,25 @@ func begin(kind: String) -> bool:
 	_turning = false
 	_step_left = 0.0
 	steps_taken = 0
+	var ahead := 2.0
+	if overlook:
+		ahead = 4.0
+		_was_visible = _player.visible
+		_player.visible = false
+		_hidden_parts.clear()
+		for n in _player.find_children("*", "Node3D", true, false):
+			var part := n as Node3D
+			if part.top_level and part.visible:
+				part.visible = false
+				_hidden_parts.append(part)
+		_camera = _player.get_viewport().get_camera_3d() as IsoCamera
+		if _camera:
+			var grid := _grid()
+			var a := grid.cell_to_world(Vector2i.ZERO)
+			var b := grid.cell_to_world(Vector2i(grid.width - 1, grid.depth - 1))
+			_camera.set_overlook(true, _player.global_position, Rect2(Vector2(a.x, a.z), Vector2(b.x - a.x, b.z - a.z)))
 	# Start in front of him until the cursor says otherwise.
-	aim_at_world(_player.global_position + Basis(Vector3.UP, _player.facing_yaw) * Vector3.FORWARD * 2.0)
+	aim_at_world(_player.global_position + Basis(Vector3.UP, _player.facing_yaw) * Vector3.FORWARD * ahead)
 	ghost.global_position = target
 	_set_cursor_hidden(true)
 	placement_started.emit(kind)
@@ -133,8 +165,13 @@ func confirm() -> String:
 		return ""
 	var body := objects.body(id)
 	if body:
-		_land(body)
-	var visual := _player.visual if _player else null
+		if body.has_method("land"):
+			body.call("land")
+		else:
+			_land(body)
+	var visual := _player.visual if _player and not overlook else null
+	if overlook:
+		_step_aside(objects.footprint(placing, cell, turns))
 	_finish()
 	if visual:
 		visual.motion_event(&"release")
@@ -154,7 +191,18 @@ func _finish() -> void:
 	if ghost:
 		ghost.queue_free()
 		ghost = null
-	if _player:
+	if overlook:
+		if _camera:
+			_camera.set_overlook(false)
+		if is_instance_valid(_player):
+			_player.visible = _was_visible
+		for part in _hidden_parts:
+			if is_instance_valid(part):
+				part.visible = true
+		_hidden_parts.clear()
+	overlook = false
+	_camera = null
+	if is_instance_valid(_player):
 		_player.frozen = _was_frozen
 		if _player.visual:
 			_player.visual.channel_target = null
@@ -177,12 +225,15 @@ func _build_ghost(scene: PackedScene) -> void:
 	var source := scene.instantiate() as Node3D
 	ghost = Node3D.new()
 	ghost.name = "Ghost"
+	var inset := WorldObjects.INSETS.has(placing)
 	_ghost_mat = ShaderMaterial.new()
-	_ghost_mat.shader = GHOST_SHADER
+	_ghost_mat.shader = INSET_GHOST_SHADER if inset else GHOST_SHADER
 	_ghost_mat.set_shader_parameter("tint", ghost_tint)
 	_footprint = AABB()
 	var first := true
 	for mi: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
+		if mi.get_meta("no_ghost", false):
+			continue
 		var at := _relative_transform(source, mi)
 		var copy := MeshInstance3D.new()
 		copy.mesh = mi.mesh
@@ -199,8 +250,13 @@ func _build_ghost(scene: PackedScene) -> void:
 	# Edges round the whole footprint (the ghost has no rotation or scale, so
 	# each mesh's own space is the ghost's, offset by its position).
 	var mesh_at: Vector3 = (ghost.get_child(0) as Node3D).position if ghost.get_child_count() > 0 else Vector3.ZERO
-	_ghost_mat.set_shader_parameter("box_centre", _footprint.get_center() - mesh_at)
-	_ghost_mat.set_shader_parameter("box_half", _footprint.size * 0.5)
+	if inset:
+		# A line round where it meets the ground and round its floor instead.
+		_ghost_mat.set_shader_parameter("ground_rim", 1.0)
+		_ghost_mat.set_shader_parameter("rim_floor", _footprint.position.y - mesh_at.y)
+	else:
+		_ghost_mat.set_shader_parameter("box_centre", _footprint.get_center() - mesh_at)
+		_ghost_mat.set_shader_parameter("box_half", _footprint.size * 0.5)
 	add_child(ghost)
 
 
@@ -231,7 +287,8 @@ func _process(delta: float) -> void:
 			aim_at_screen(cam, _player.get_viewport().get_mouse_position())
 	ghost.global_position = ghost.global_position.lerp(target, 1.0 - exp(-glide * delta))
 	_ghost_mat.set_shader_parameter("invalid", 0.0 if valid else 1.0)
-	_channel(delta)
+	if not overlook:
+		_channel(delta)
 	if Input.is_action_just_pressed("place_confirm"):
 		confirm()
 	elif Input.is_action_just_pressed("place_cancel"):
@@ -307,17 +364,46 @@ func _fits(grid: WorldGrid) -> bool:
 	if not grid.objects.can_place(grid, placing, cell, turns):
 		return false
 	var flat := Vector2(target.x - _player.global_position.x, target.z - _player.global_position.z)
-	if flat.length() > reach:
+	if flat.length() > reach and not overlook:
 		return false
+	# Clear of everyone (from the overlook, the hidden Imp steps aside instead).
+	var size := _footprint.size
+	size.y = maxf(size.y, 1.0)
 	var shape := BoxShape3D.new()
-	shape.size = (_footprint.size - Vector3(0.08, 0.08, 0.08)).max(Vector3(0.05, 0.05, 0.05))
+	shape.size = (size - Vector3(0.08, 0.08, 0.08)).max(Vector3(0.05, 0.05, 0.05))
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
-	query.transform = Transform3D(Basis(), target + _footprint.get_center() + Vector3.UP * 0.02)
+	query.transform = Transform3D(Basis(), target + Vector3(_footprint.get_center().x, size.y * 0.5 + 0.02, _footprint.get_center().z))
 	for hit in get_world_3d().direct_space_state.intersect_shape(query, 8):
+		if overlook and (hit.collider == _player or (hit.collider is PhysicalBone3D and _player.is_ancestor_of(hit.collider))):
+			continue
 		if hit.collider is CharacterBody3D or hit.collider is PhysicalBone3D:
 			return false
 	return true
+
+
+## A structure set down over the (hidden) Imp: he steps out to the nearest
+## open tile beside it, so he isn't left inside it.
+func _step_aside(area: Rect2i) -> void:
+	var grid := _grid()
+	var at := grid.world_to_cell(_player.global_position)
+	if not area.grow(1).has_point(at):
+		return
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	var around := area.grow(3)
+	for x in range(around.position.x, around.end.x):
+		for z in range(around.position.y, around.end.y):
+			var c := Vector2i(x, z)
+			if area.grow(1).has_point(c) or not grid.in_bounds(c) or not grid.is_walkable(c) or grid.get_level(c) != grid.get_level(at):
+				continue
+			var d := Vector2(c - at).length()
+			if d < best_d:
+				best_d = d
+				best = c
+	if best.x >= 0:
+		_player.global_position = grid.cell_to_world(best)
+		_player.reset_physics_interpolation()
 
 
 ## A ray that passes through characters.
@@ -354,4 +440,4 @@ func describe() -> String:
 	var count := placed_ids().size()
 	if not is_placing():
 		return "%d placed" % count
-	return "placing %s at %s %s, %d placed" % [placing, cell, "(fits)" if valid else "(can't go there)", count]
+	return "placing %s at %s %s%s, %d placed" % [placing, cell, "(fits)" if valid else "(can't go there)", " from the overlook" if overlook else "", count]

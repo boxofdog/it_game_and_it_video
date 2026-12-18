@@ -277,8 +277,9 @@ func _placer() -> EntityPlacer:
 	return get_tree().get_first_node_in_group("entity_placer") as EntityPlacer
 
 
-## The Imp picks up a `kind` of world object with his powers to place it
-## (click to set it down, right click or Esc to let it go).
+## Place a `kind` of world object: the Imp picks it up with his powers, or a
+## structure is placed from the map overlook (click to set it down, right
+## click or Esc to let it go).
 func place(kind: String) -> void:
 	var p := _placer()
 	if p == null:
@@ -471,7 +472,10 @@ func _build() -> void:
 
 	grid = _section(box, "Placement (closes the menu; click to place, right click / Esc to drop)", 2)
 	_button(grid, "Test cube", place.bind("test_cube"))
-	_button(grid, "Clear test cubes", clear_placed)
+	_button(grid, "Clear placed things", clear_placed)
+
+	grid = _section(box, "Structures (from the map overlook: move pans, R/F or middle-drag tilts; click to place, right click / Esc to drop)", 2)
+	_button(grid, "Test pond", place.bind("test_pond"))
 
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()
