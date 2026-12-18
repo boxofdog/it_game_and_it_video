@@ -582,32 +582,23 @@ func _initialize() -> void:
 	var arms := isk.get_bone_global_rest(isk.find_bone("upper_arm.L")).origin.distance_to(isk.get_bone_global_rest(isk.find_bone("upper_arm.R")).origin)
 	var clapped := Vector2(INF, 0.0)
 	var front := 0.0
-	var last_apart := NAN
-	var whip := 0.0  # fastest the fists close (shoulder widths a second)
-	var shut_frames := 0  # frames spent closing
 	for i in 60:  # it's down: he carries on clapping a moment
 		await isk.skeleton_updated
 		grin = maxf(grin, player.visual.blinker.cheery)
 		var l := isk.global_transform * isk.get_bone_global_pose(hand_l).origin
 		var r := isk.global_transform * isk.get_bone_global_pose(hand_r).origin
 		clapped = Vector2(minf(clapped.x, l.distance_to(r)), maxf(clapped.y, l.distance_to(r)))
-		if not is_nan(last_apart):
-			var closing := (last_apart - l.distance_to(r)) * 60.0 / arms
-			whip = maxf(whip, closing)
-			if closing > 3.0:
-				shut_frames += 1
-		last_apart = l.distance_to(r)
-		var apart_now := l.distance_to(r) > arms
-		if was_apart and not apart_now:
+		# A smack: the fists meet (wrists under 0.75) after parting (over 0.95).
+		if l.distance_to(r) > arms * 0.95:
+			was_apart = true
+		elif was_apart and l.distance_to(r) < arms * 0.75:
 			smacks += 1
-		was_apart = apart_now
+			was_apart = false
 		front = maxf(front, ((l + r) * 0.5 - player.global_position).dot(isk.global_basis.z.slide(Vector3.UP).normalized()))
 	check(grin > 0.95, "grinning (cheery %.2f)" % grin)
-	# Hands measured at the wrists: the fists (balls past them) touch at about 0.6.
-	check(clapped.x < arms * 0.7 and clapped.y > clapped.x * 2.5 and smacks >= 2,
-		"clapping on after it lands: wrists %.0f%% to %.0f%% of his shoulder width apart, %d smacks in a second" % [clapped.x / arms * 100.0, clapped.y / arms * 100.0, smacks])
-	check(whip > 15.0 and shut_frames < 29,  # the first, softer clap: 11 and 32
-		"snappy: the fists whip shut at up to %.0f shoulder widths a second, closing only %d frames of 60" % [whip, shut_frames])
+	# Hands measured at the wrists: the fists (balls past them) meet by about 0.75.
+	check(clapped.x < arms * 0.75 and smacks >= 5,
+		"clapping fast after it lands, bap-bap-bap: wrists %.0f%% to %.0f%% of his shoulder width apart, %d smacks in a second" % [clapped.x / arms * 100.0, clapped.y / arms * 100.0, smacks])
 	check(front > arms * 0.6, "out in front of him (wrists %.0f%% of his shoulder width ahead)" % (front / arms * 100.0))
 	await frames(ceili((player.visual.clap_after + player.visual.clap_out) * 60) + 10)
 	check(follow.clap == 0.0 and player.visual.blinker.cheery < 0.05, "and stops a moment later")

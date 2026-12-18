@@ -92,7 +92,7 @@ var clap_nod := 0.0
 var clap_splay := 0.3
 var clap_dip := 0.15
 var clap_wide := 0.35
-var clap_fold := 1.3
+var clap_fold := 1.7
 ## The head thrown back on its gimbal (radians), trembling `head_tremble`
 ## radians at about `head_tremble_hz` on top.
 var head_throw := 0.0
@@ -524,7 +524,7 @@ func _apply_clap(skeleton: Skeleton3D, world: Quaternion) -> void:
 		var upper := facing + out * (clap_splay + clap_wide * clap_open) + Vector3.DOWN * clap_dip
 		_align(skeleton, _arms[k], upper.normalized(), clap, world)
 		var folded := facing * 0.6 - out * clap_fold
-		var fore := folded.lerp(facing + out * 0.3, clap_open)
+		var fore := folded.lerp(facing + out * 0.9, clap_open)
 		for bone: int in _noodles[k] if k < _noodles.size() else []:
 			_align(skeleton, bone, fore.normalized(), clap, world)
 	if _head >= 0 and clap_nod != 0.0:
