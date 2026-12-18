@@ -9,7 +9,7 @@
 [Source · docs/DESIGN.md](docs/DESIGN.md#shared-pitch) · [README.md](README.md#shared-pitch)
 <!-- /shared -->
 
-[Design](docs/DESIGN.md) · [Milestones](docs/MILESTONES.md) · [Features](docs/FEATURES.md) · [Dev Ideas](docs/DEV_IDEAS.md) · [Technical index](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md)
+[Design](docs/DESIGN.md) · [Milestones](docs/MILESTONES.md) · [Features](docs/FEATURES.md) · [Dev Ideas](docs/DEV_IDEAS.md) · [Technical index](docs/TECHNICAL.md) · [Workflow](docs/WORKFLOW.md) · [Skills](docs/SKILLS.md)
 
 ## Run
 

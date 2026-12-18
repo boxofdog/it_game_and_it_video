@@ -26,6 +26,7 @@
 | Behavior, settings and bindings | Source files via the [technical index](TECHNICAL.md) |
 | How to author an asset or data file | The nearest authoring README, linked from the index |
 | Game launch and test commands | [Project README](../README.md#run) |
+| Shorthand terms the owner invokes | [Skills](SKILLS.md) |
 
 - Prefer links. For wording needed in several places, use a shared block. Keep checklists and settings in their owning file.
 - Edit in place. When an idea advances, move the agreed part and keep only unresolved details in Dev Ideas.
