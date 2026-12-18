@@ -9,8 +9,8 @@ extends Control
 ##
 ## The pixel size follows the screen (owner request): it is picked from the
 ## window height so the picture stays about `target_rows` rows tall on any
-## screen, in whole steps so every game pixel is an even square: 2 at 720p,
-## 3 at 1080p, 4 at 1440p, 6 at 4K, all a 640x360 picture. The camera shows
+## screen, in whole steps so every game pixel is an even square: 3 at 1440p
+## (853x480), 2 at 1080p (960x540), 5 at 4K (432 rows). The camera shows
 ## the same patch of world whatever the size, so a screen only changes how
 ## big the pixels are, never how much you see (wider screens see further to
 ## the sides).
@@ -26,9 +26,10 @@ extends Control
 ## The screen size the UI is laid out for.
 const UI_SIZE := Vector2(1920, 1080)
 
-## Rows of game pixels to aim for. 360 is the look the owner approved; more
-## rows means finer pixels (the debug menu's "Finer pixels" tries 480).
-@export var target_rows := 360
+## Rows of game pixels to aim for: 480, the crisper look the owner picked
+## (853x480 at 1440p). Fewer rows means chunkier pixels (the debug menu's
+## "Chunky pixels" tries the earlier 360).
+@export var target_rows := 480
 ## A fixed pixel size instead (0 = pick from the window), for captures.
 @export_range(0, 8) var fixed_pixel_scale := 0
 ## How big each game pixel is on screen right now (picked every frame).

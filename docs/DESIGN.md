@@ -17,7 +17,7 @@
 - A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Overcast light, mist, mossy greens, timber cabins and no deciduous trees.
 - Isometric framing inspired by *A Short Hike*, *Animal Crossing* and *Lil Gator Game*. The world rolls over a tiny-globe horizon while physics stays flat.
 - Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp.
-- The same picture on every screen: about 360 rows of game pixels, each an even block of screen pixels (4× at 1440p). The UI scales to match.
+- The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
 - A bigger screen shows bigger pixels, never more world; wider ones see further to the sides.
 - Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
 - Proposed shadows follow the ground beneath each character, including stairs and water. The environment retains sun shadows.

@@ -4,7 +4,7 @@ extends Control
 ## game; close it (F1, Back, Esc or B) to watch what you picked. Teleport to
 ## the test range's stations, play any idle animation, shorten the idle
 ## rhythm, place a test entity, change the game speed, switch the world outline and curve, the
-## camera drift and the Imp's cursor look, vsync and finer pixels, and show
+## camera drift and the Imp's cursor look, vsync and chunky pixels, and show
 ## an info readout (FPS and frame time, the picture's size and pixel size,
 ## position, tile, idle schedule) that stays up while you
 ## play. A tool for testing, not part of the game: it lives in main.tscn's UI
@@ -318,12 +318,12 @@ func set_vsync(on: bool) -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED)
 
 
-## Finer pixels: a 480-row picture (3x at 1440p) instead of the usual 360, to
-## compare on a real screen; off goes back to the approved look.
-func set_finer_pixels(on: bool) -> void:
+## Chunky pixels: the earlier 360-row picture (4x at 1440p) instead of the
+## usual 480, to compare on a real screen; off goes back to the crisper look.
+func set_chunky_pixels(on: bool) -> void:
 	var display := _display()
 	if display:
-		display.target_rows = 480 if on else 360
+		display.target_rows = 360 if on else 480
 
 
 func set_info(on: bool) -> void:
@@ -533,7 +533,7 @@ func _build() -> void:
 	_toggle(grid, "Cursor look", true, set_cursor_look)
 	_toggle(grid, "Info readout", false, set_info)
 	_toggle(grid, "Vsync", true, set_vsync)
-	_toggle(grid, "Finer pixels", false, set_finer_pixels)
+	_toggle(grid, "Chunky pixels", false, set_chunky_pixels)
 
 
 func _section(box: VBoxContainer, heading: String, columns: int) -> GridContainer:
