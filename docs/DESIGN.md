@@ -34,7 +34,7 @@ The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smok
 ### Movement proposals for owner review
 
 - Creep on tiptoe, skip at a walk and scurry forward at a sprint. Carry the step through speed changes. Dip before accelerating and finish a walking step before settling.
-- Let eyes lead a gentle head turn. Mouse and right stick control gaze independently of travel. Screen height guides pitch. Ease gaze back toward travel for nearby or rear targets.
+- Let eyes lead a gentle head turn. Mouse and right stick control gaze independently of travel. A cursor left still for 4 seconds, or moved off the window, lets go and he looks where he is going. Screen height guides pitch. Ease gaze back toward travel for nearby or rear targets.
 - Patter around from rest and bank through curves. Skid after a sustained sprint. Hop through a hairpin or pivot on one peg and scramble out of a full reversal. A late second key (or both briefly held) still counts as a reversal, and the spin runs from the skid straight into the stride.
 - Shorten uphill steps, lean back downhill and clamber up stairs on all fours. A fast descent can become a seated slide. Carry momentum onto flat ground as hips rise, spine unrolls and head follows.
 - Emphasize weight through springy follow-through. Repeated turns spread the arms. Frantic reversals provoke a squinting shake and a puff of smoke.

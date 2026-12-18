@@ -7,8 +7,9 @@ extends Control
 ## camera drift and the Imp's cursor look, vsync and chunky pixels, and show
 ## an info readout (FPS and frame time, the picture's size and pixel size,
 ## position, tile, idle schedule) that stays up while you
-## play. A tool for testing, not part of the game: it lives in main.tscn's UI
-## layer and builds itself in code.
+## play. Five tabs (Move, World, Imp, Villagers, Display) in a fixed-width
+## column whose text wraps rather than widening it. A tool for testing, not
+## part of the game: it lives in main.tscn's UI layer and builds itself in code.
 
 ## Test-range stations by map cell (see assets/maps/README.md).
 const STATIONS := [
@@ -40,7 +41,12 @@ const SPEEDS := [0.25, 0.5, 1.0, 2.0]
 ## Idle rhythm with "quick idles" on, in seconds (first wait and gap).
 const QUICK_IDLE := 3.0
 
+## The panel's width in UI space (1920x1080, scaled to the screen).
+const PANEL_WIDTH := 500
+
 var _panel: PanelContainer
+var _tabs: TabContainer
+var _tab_first: Array = []  # each tab's first control, focused on switching to it
 var _info: Label
 var _clock_label: Label
 var _world_status: Label
@@ -72,8 +78,8 @@ func toggle() -> void:
 func set_open(open: bool) -> void:
 	_panel.visible = open
 	get_tree().paused = open
-	if open and _first_button:
-		_first_button.grab_focus()
+	if open:
+		_focus_tab()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -409,138 +415,186 @@ func _build() -> void:
 	_info.add_theme_constant_override("outline_size", 6)
 	add_child(_info)
 
+	# A fixed-width column on the right (UI space is 1920x1080, scaled to the
+	# screen), growing leftward; text inside wraps rather than widening it.
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
 	_panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_panel.offset_left = -470
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_panel.offset_left = -PANEL_WIDTH - 16
 	_panel.offset_right = -16
 	_panel.offset_top = 16
 	_panel.offset_bottom = -16
+	_panel.clip_contents = true
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.05, 0.04, 0.07, 0.88)
+	bg.bg_color = Color(0.05, 0.04, 0.07, 0.9)
 	bg.set_corner_radius_all(8)
-	bg.set_content_margin_all(16)
+	bg.set_content_margin_all(14)
 	_panel.add_theme_stylebox_override("panel", bg)
 	add_child(_panel)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	_panel.add_child(scroll)
-	var box := VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 6)
-	scroll.add_child(box)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	_panel.add_child(outer)
 
 	var title := Label.new()
-	title.text = "Debug  (F1 / Back to close)"
+	title.text = "Debug"
 	title.add_theme_font_size_override("font_size", 24)
-	box.add_child(title)
+	outer.add_child(title)
 	var version := Label.new()
 	version.name = "Version"
 	version.text = version_text()
 	version.add_theme_color_override("font_color", Color(0.7, 0.7, 0.75))
-	box.add_child(version)
+	outer.add_child(version)
+	outer.add_child(_hint("F1 / Back / Esc closes. Up from the first button reaches the tabs; left and right switch them."))
 
+	_tabs = TabContainer.new()
+	_tabs.name = "Tabs"
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tabs.tab_focus_mode = Control.FOCUS_ALL
+	_tabs.tab_changed.connect(func(_t: int) -> void: _focus_tab())
+	outer.add_child(_tabs)
+
+	var box := _tab("Move")
 	var grid := _section(box, "Teleport", 3)
-	for s in STATIONS:
-		_button(grid, s[0], teleport.bind(s[1]))
+	for st in STATIONS:
+		_button(grid, st[0], teleport.bind(st[1]))
+	grid = _section(box, "Game speed", 4)
+	var speeds := ButtonGroup.new()
+	for sp in SPEEDS:
+		var b := _choice(grid, "%sx" % str(sp), is_equal_approx(sp, 1.0))
+		b.toggled.connect(func(on): if on: set_speed(sp))
+		b.button_group = speeds
+		b.set_meta("speed", sp)
+		_speed_buttons.append(b)
 
-	grid = _section(box, "World clock • local time + debug offset", 4)
+	box = _tab("World")
+	grid = _section(box, "World clock", 4, "Local time plus a debug offset.")
 	_clock_label = Label.new()
+	_clock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_clock_label)
+	box.move_child(_clock_label, grid.get_index())
 	for hour in [6, 12, 18, 0]:
 		_button(grid, "%02d:00" % hour, _clock.set_time.bind(hour, 0))
 	for minutes in [-60, -1, 1, 60]:
 		_button(grid, "%+d min" % minutes, _clock.advance_minutes.bind(minutes))
-	grid = _section(box, "World • edit the tile ahead", 3)
-	_button(grid, "Local time", _clock.reset)
+	_button(_section(box, "", 1), "Back to local time", _clock.reset)
+	grid = _section(box, "Save", 2)
 	_button(grid, "Save now", _save_world)
 	_button(grid, "Load save", _load_world)
+	grid = _section(box, "Edit the tile ahead", 3)
 	for action in ["Block", "Bench", "Rotate", "Remove", "Path", "Grass"]:
 		_button(grid, action, _edit_tile.bind(action))
 	_world_status = Label.new()
 	_world_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_world_status)
+	grid = _section(box, "Placement", 2, "Closes the menu. Click to place; right click or Esc to drop.")
+	_button(grid, "Test cube", place.bind("test_cube"))
+	_button(grid, "Clear placed", clear_placed)
+	grid = _section(box, "Structures", 2, "From the map overlook: move pans, R/F or middle-drag tilts. Click to place; right click or Esc to drop.")
+	_button(grid, "Test pond", place.bind("test_pond"))
 
-	grid = _section(box, "Idle animations (closes the menu)", 3)
+	box = _tab("Imp")
+	grid = _section(box, "Idle animations", 3, "Closes the menu.")
 	for c in IDLES:
 		_button(grid, c[0], play_idle.bind(c[1]))
 	_button(grid, "Skip to next", skip_idle)
+	grid = _section(box, "Idles and face", 2)
 	_toggle(grid, "Quick idles", false, set_quick_idles)
 	_toggle(grid, "Cheery eyes", false, set_imp_cheery)
 	_toggle(grid, "Annoyed eyes", false, set_imp_annoyed)
+	grid = _section(box, "Ragdoll", 2, "Closes the menu. Steer to get him up.")
+	_button(grid, "Go limp", ragdoll_player.bind(Vector3.ZERO))
+	_button(grid, "Shove over", ragdoll_player.bind(Vector3(0, 1.2, 0)))
+	_button(grid, "Tantrum", tantrum_now)
+	_button(grid, "Everyone up", everyone_up)
 
-	grid = _section(box, "Villagers (Motionless again: back to its spot)", 3)
-	var chosen_mode := StyleBoxFlat.new()
-	chosen_mode.bg_color = Color(0.42, 0.22, 0.6)
-	chosen_mode.set_corner_radius_all(4)
+	box = _tab("Villagers")
+	grid = _section(box, "Mode", 3, "Motionless again sends them back to their spot.")
 	for m in [["Testing", VillagerBrain.Mode.TESTING], ["Static", VillagerBrain.Mode.STATIC], ["Motionless", VillagerBrain.Mode.MOTIONLESS]]:
-		var b := Button.new()
-		b.text = m[0]
-		b.toggle_mode = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_stylebox_override("pressed", chosen_mode)
+		var b := _choice(grid, m[0], false)
 		b.set_meta("mode", m[1])
 		b.pressed.connect(set_villager_mode.bind(m[1]))
-		grid.add_child(b)
 		_mode_buttons.append(b)
 	_sync_mode_buttons()
-
-	grid = _section(box, "Villager animations (closes the menu)", 3)
+	grid = _section(box, "Animations", 3, "Closes the menu.")
 	for c in VILLAGER_ANIMS:
 		_button(grid, c[0], play_villagers.bind(c[1]))
-	_button(grid, "Grumpy: stomp 10 s", grumpy_villagers)
+	_button(_section(box, "", 1), "Grumpy: stomp about for 10 s", grumpy_villagers)
+	grid = _section(box, "Face", 2)
 	_toggle(grid, "Scowl", false, set_villager_scowl)
 	_toggle(grid, "Cheery eyes", false, set_villager_cheery)
 	_toggle(grid, "Annoyed eyes", false, set_villager_annoyed)
-
-	grid = _section(box, "Ragdoll (closes the menu; steer to get the Imp up)", 2)
-	_button(grid, "Imp goes limp", ragdoll_player.bind(Vector3.ZERO))
-	_button(grid, "Shove the Imp over", ragdoll_player.bind(Vector3(0, 1.2, 0)))
-	_button(grid, "Villagers go limp", ragdoll_villagers)
+	grid = _section(box, "Ragdoll", 2, "Closes the menu.")
+	_button(grid, "Go limp", ragdoll_villagers)
 	_button(grid, "Everyone up", everyone_up)
-	_button(grid, "Imp throws a tantrum", tantrum_now)
 
-	grid = _section(box, "Placement (closes the menu; click to place, right click / Esc to drop)", 2)
-	_button(grid, "Test cube", place.bind("test_cube"))
-	_button(grid, "Clear placed things", clear_placed)
-
-	grid = _section(box, "Structures (from the map overlook: move pans, R/F or middle-drag tilts; click to place, right click / Esc to drop)", 2)
-	_button(grid, "Test pond", place.bind("test_pond"))
-
-	grid = _section(box, "Game speed", 4)
-	var speeds := ButtonGroup.new()
-	var chosen := StyleBoxFlat.new()
-	chosen.bg_color = Color(0.42, 0.22, 0.6)
-	chosen.set_corner_radius_all(4)
-	for sp in SPEEDS:
-		var b := Button.new()
-		b.text = "%sx" % str(sp)
-		b.toggle_mode = true
-		b.button_pressed = is_equal_approx(sp, 1.0)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_stylebox_override("pressed", chosen)
-		b.toggled.connect(func(on): if on: set_speed(sp))
-		grid.add_child(b)
-		b.button_group = speeds
-		b.set_meta("speed", sp)
-		_speed_buttons.append(b)
-
-	grid = _section(box, "Display", 2)
+	box = _tab("Display")
+	grid = _section(box, "Picture", 1)
 	_toggle(grid, "World outline", true, set_world_outline)
 	_toggle(grid, "World curve", true, set_world_curve)
+	_toggle(grid, "Chunky pixels", false, set_chunky_pixels)
+	_toggle(grid, "Vsync", true, set_vsync)
+	grid = _section(box, "Camera and look", 1)
 	_toggle(grid, "Camera drift", true, set_camera_drift)
 	_toggle(grid, "Cursor look", true, set_cursor_look)
+	grid = _section(box, "Readout", 1)
 	_toggle(grid, "Info readout", false, set_info)
-	_toggle(grid, "Vsync", true, set_vsync)
-	_toggle(grid, "Chunky pixels", false, set_chunky_pixels)
 
 
-func _section(box: VBoxContainer, heading: String, columns: int) -> GridContainer:
-	var label := Label.new()
-	label.text = heading
-	label.add_theme_color_override("font_color", Color(0.75, 0.6, 0.95))
-	box.add_child(label)
+## A tab: a scrolling column of sections.
+func _tab(title: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_tabs.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 6)
+	scroll.add_child(box)
+	_tab_first.append(null)
+	return box
+
+
+func tab_count() -> int:
+	return _tabs.get_tab_count()
+
+
+func show_tab(index: int) -> void:
+	_tabs.current_tab = index
+
+
+func _focus_tab() -> void:
+	var first: Button = _tab_first[_tabs.current_tab] if _tabs.current_tab < _tab_first.size() else null
+	if is_open() and first and not _tabs.get_tab_bar().has_focus():
+		first.grab_focus()
+
+
+## A small grey line of help that wraps to the panel.
+func _hint(text: String) -> Label:
+	var hint := Label.new()
+	hint.text = text
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = 1  # wrap to the panel, never widen it
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", Color(0.62, 0.6, 0.68))
+	return hint
+
+
+func _section(box: VBoxContainer, heading: String, columns: int, hint := "") -> GridContainer:
+	if heading != "":
+		var label := Label.new()
+		label.text = heading
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 1
+		label.add_theme_color_override("font_color", Color(0.75, 0.6, 0.95))
+		if box.get_child_count() > 0:
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 6
+			box.add_child(gap)
+		box.add_child(label)
+	if hint != "":
+		box.add_child(_hint(hint))
 	var grid := GridContainer.new()
 	grid.columns = columns
 	grid.add_theme_constant_override("h_separation", 6)
@@ -549,14 +603,38 @@ func _section(box: VBoxContainer, heading: String, columns: int) -> GridContaine
 	return grid
 
 
+## One of a set of choices, highlighted while chosen.
+func _choice(parent: Control, text: String, on: bool) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.toggle_mode = true
+	b.button_pressed = on
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var chosen := StyleBoxFlat.new()
+	chosen.bg_color = Color(0.42, 0.22, 0.6)
+	chosen.set_corner_radius_all(4)
+	b.add_theme_stylebox_override("pressed", chosen)
+	parent.add_child(b)
+	_note_first(b)
+	return b
+
+
+func _note_first(b: Control) -> void:
+	if not _tab_first.is_empty() and _tab_first[-1] == null:
+		_tab_first[-1] = b
+	if _first_button == null and b is Button:
+		_first_button = b
+
+
 func _button(parent: Control, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
 	b.pressed.connect(action)
 	parent.add_child(b)
-	if _first_button == null:
-		_first_button = b
+	_note_first(b)
 	return b
 
 
@@ -567,8 +645,10 @@ func _toggle(parent: Control, text: String, on: bool, action: Callable) -> Butto
 	b.toggle_mode = true
 	b.button_pressed = on
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
 	b.toggled.connect(action)
 	parent.add_child(b)
+	_note_first(b)
 	return b
 
 

@@ -173,6 +173,23 @@ func _initialize() -> void:
 	Input.action_release("look_right")
 	ctrl.mouse_look = true
 	check("mouse look" in main.get_node("UI/Scaled/ControlsHint").text, "enable restores hint")
+	# A cursor left alone, or taken off the window, stops being followed.
+	ctrl._cursor_still = 0.0
+	ctrl._mouse_inside = true
+	var moved := InputEventMouseMotion.new()
+	moved.relative = Vector2(3, 0)
+	ctrl._input(moved)
+	var fresh: bool = ctrl._cursor_still < ctrl.cursor_idle_time and ctrl._mouse_inside
+	ctrl.process_mode = Node.PROCESS_MODE_INHERIT  # its clock runs in its physics step
+	for i in roundi(ctrl.cursor_idle_time * 60) + 5: await physics_frame
+	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	check(fresh and ctrl._cursor_still >= ctrl.cursor_idle_time and not ctrl.cursor_active(), "a cursor left still %.0f s stops being followed" % ctrl.cursor_idle_time)
+	ctrl._input(moved)
+	check(ctrl._cursor_still < 0.1, "moving it picks it up again")
+	ctrl.get_window().mouse_exited.emit()
+	check(not ctrl.cursor_active(), "a cursor off the window isn't followed")
+	ctrl.get_window().mouse_entered.emit()
+	check(ctrl._mouse_inside, "and is again once it's back")
 	quit(int(failures > 0))
 
 

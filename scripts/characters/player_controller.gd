@@ -20,6 +20,10 @@ signal mouse_look_changed(enabled: bool)
 		if is_node_ready() and motor.visual:
 			motor.visual.set_head_look()
 		mouse_look_changed.emit(enabled)
+## He stops following a cursor left still this long (seconds), or one moved
+## off the game's window, and looks where he's going; moving it back picks
+## it up again.
+@export var cursor_idle_time := 4.0
 ## How far out (m) the right stick points his gaze.
 @export var stick_look_distance := 4.0
 ## He looks this high (m) above the ground under the cursor, so a cursor
@@ -55,15 +59,20 @@ signal mouse_look_changed(enabled: bool)
 
 var _spawn_point: Vector3
 var _stick_last := false
+var _cursor_still := 0.0
+var _mouse_inside := true
 
 
 func _ready() -> void:
 	motor.add_to_group("player")
 	_spawn_point = motor.global_position
 	motor.drowned.connect(_on_drowned)
+	get_window().mouse_entered.connect(func() -> void: _mouse_inside = true)
+	get_window().mouse_exited.connect(func() -> void: _mouse_inside = false)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_cursor_still += delta
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var cam := motor.get_viewport().get_camera_3d()
 	var cam_yaw := cam.global_rotation.y if cam else 0.0
@@ -73,8 +82,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if mouse_look and event is InputEventMouseMotion and not event.relative.is_zero_approx():
-		_stick_last = false
+	if event is InputEventMouseMotion and not event.relative.is_zero_approx():
+		_cursor_still = 0.0
+		_mouse_inside = true
+		if mouse_look:
+			_stick_last = false
 
 
 func _update_look(cam: Camera3D, cam_yaw: float) -> void:
@@ -99,10 +111,19 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		var aim := _cursor_target(eyes, motor.global_position + out * stick_look_distance + Vector3.UP * look_height, 1.0)
 		v.look_at_point(_tilt(eyes, aim, stick.y * stick.length()))
 		return
-	if _stick_last or not mouse_look or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
+	if _stick_last or not cursor_active() or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
 		v.set_head_look(0.0, lead)
 		return
 	_track_cursor(cam, motor.get_viewport().get_mouse_position(), lead)
+
+
+## Whether he's following the mouse: cursor look on, the cursor on the
+## window and moved within `cursor_idle_time`.
+func cursor_active() -> bool:
+	if not mouse_look or not _mouse_inside or _cursor_still >= cursor_idle_time:
+		return false
+	var at := motor.get_viewport().get_mouse_position()
+	return motor.get_viewport().get_visible_rect().has_point(at)
 
 
 func _track_cursor(cam: Camera3D, at: Vector2, lead := 0.0) -> void:

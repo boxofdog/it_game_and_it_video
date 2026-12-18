@@ -32,6 +32,24 @@ func _initialize() -> void:
 	Input.parse_input_event(press)
 	for i in 3: await process_frame
 	check(menu.is_open() and paused, "the action opens it and pauses the game")
+	# Every tab fits the panel's width: nothing inside needs more room than
+	# the panel has (UI space, scaled to any screen), so it can't push the
+	# panel off the right edge.
+	var panel := menu.find_child("Panel", true, false) as PanelContainer
+	var room := DebugMenu.PANEL_WIDTH - panel.get_theme_stylebox("panel").get_minimum_size().x
+	var widest := 0.0
+	var culprit := ""
+	for t in menu.tab_count():
+		menu.show_tab(t)
+		var page := (menu.find_child("Tabs", true, false) as TabContainer).get_current_tab_control()
+		for c: Control in page.find_children("*", "Control", true, false):
+			if c.get_combined_minimum_size().x > widest and not c is ScrollContainer:
+				widest = c.get_combined_minimum_size().x
+				culprit = "%s in tab %d" % [c.name, t]
+	var title_row := (panel.get_child(0) as Control).get_combined_minimum_size().x
+	check(widest <= room and title_row <= room and panel.offset_right - panel.offset_left <= DebugMenu.PANEL_WIDTH + 0.5,
+			"every tab fits the panel (widest %.0f px, %s; room %.0f)" % [maxf(widest, title_row), culprit, room])
+	menu.show_tab(0)
 
 	for s in DebugMenu.STATIONS:
 		menu.teleport(s[1])
