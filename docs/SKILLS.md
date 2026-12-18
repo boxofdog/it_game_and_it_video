@@ -14,6 +14,7 @@ These are general routines that would carry over to any game project.
 | [measure-it](../.claude/skills/measure-it/SKILL.md) | measure it | Turns an eyeballed quality into a test in player-visible units. |
 | [bisect-failure](../.claude/skills/bisect-failure/SKILL.md) | bisect | Finds whose change broke a test before touching anything. |
 | [durable-fix](../.claude/skills/durable-fix/SKILL.md) | durable fix | Fixes the cause so it survives reshaping or retexturing. |
+| [simplify](../.claude/skills/simplify/SKILL.md) | simplify · simplify *area* | Cleans up duplication, tangled logic and wasted work while preserving behavior. |
 | [owner-review](../.claude/skills/owner-review/SKILL.md) | proposal · park · hold · flavor | Keeps creative calls and writing with the owner. |
 | [ship](../.claude/skills/ship/SKILL.md) | ship | Pull, test, docs, version, commit with evidence, push, report. |
 | [status-report](../.claude/skills/status-report/SKILL.md) | status | Lists what shipped, what's unverified and what's waiting on the owner. |
