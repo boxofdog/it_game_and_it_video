@@ -5,9 +5,25 @@
 #   encode.sh compare <dir A> <dir B> <out.gif> [scale=3] [crop] [fps=30]
 # Scaling is nearest-neighbour by whole steps, so game pixels stay square.
 # A crop is in game pixels (capture_faces.gd prints one); "-" means none.
+# fps is the rate the frames were shot at. GIFs always play at real speed:
+# viewers slow any frame shorter than 2/100 s to 10/100 s, so above 50 fps
+# frames are dropped, and each frame's delay is rounded so the total time
+# stays true (3, 3, 4... hundredths for 30 fps).
 set -eu
 mode=$1; shift
 frames() { ls "$1"/frame_*.png; }
+animate() {  # fps, out, frames... -> a real-speed GIF
+	local fps=$1 out=$2; shift 2
+	local step=$(( (2 * fps + 99) / 100 )) args=() i=0 k=0 t0 t1
+	for f in "$@"; do
+		if [ $(( i % step )) -eq 0 ]; then
+			t0=$(( (200 * k * step / fps + 1) / 2 )); t1=$(( (200 * (k + 1) * step / fps + 1) / 2 ))
+			args+=(-delay $(( t1 - t0 )) "$f"); k=$(( k + 1 ))
+		fi
+		i=$(( i + 1 ))
+	done
+	convert -loop 0 "${args[@]}" -layers Optimize "$out"
+}
 prep() {  # frame, scale, crop -> stdout png
 	local crop=()
 	[ -n "${3:-}" ] && [ "$3" != "-" ] && crop=(-crop "$3" +repage)
@@ -18,7 +34,7 @@ gif)
 	dir=$1 out=$2 scale=${3:-3} crop=${4:--} fps=${5:-30}
 	tmp=$(mktemp -d)
 	for f in $(frames "$dir"); do prep "$f" "$scale" "$crop" > "$tmp/$(basename "$f")"; done
-	convert -delay $(( 100 / fps )) -loop 0 "$tmp"/frame_*.png -layers Optimize "$out"
+	animate "$fps" "$out" "$tmp"/frame_*.png
 	rm -rf "$tmp" ;;
 sheet)
 	dir=$1 out=$2 every=${3:-10} scale=${4:-2} crop=${5:--}
@@ -38,7 +54,7 @@ compare)
 		prep "$g" "$scale" "$crop" > "$tmp/b.png"
 		convert "$tmp/a.png" "$tmp/b.png" -bordercolor white -border 4 +append +repage "$tmp/$(basename "$f")"
 	done
-	convert -delay $(( 100 / fps )) -loop 0 "$tmp"/frame_*.png -layers Optimize "$out"
+	animate "$fps" "$out" "$tmp"/frame_*.png
 	rm -rf "$tmp" ;;
 *) echo "usage: encode.sh gif|sheet|compare ..." >&2; exit 2 ;;
 esac

@@ -209,6 +209,12 @@ var _spin_phase := 0.0
 ## `clap_bob` (a squash) with each clap. Eased in over `clap_in` seconds and
 ## out over `clap_out`; walking off stops it (proposal, awaiting owner review).
 @export var clap_hz := 2.6
+## Each clap: the fists press together for the first `clap_hold` of the beat,
+## spring apart over the next `clap_part`, hang open, then whip back together,
+## faster and faster, over the last `clap_snap`, hitting at full speed.
+@export var clap_hold := 0.08
+@export var clap_part := 0.25
+@export var clap_snap := 0.2
 @export var clap_after := 1.4
 @export var clap_in := 0.2
 @export var clap_out := 0.3
@@ -317,7 +323,7 @@ var channel_hold := 1.0
 var celebrate := 0.0
 var celebrate_left := 0.0
 var _clap := 0.0
-var _clap_phase := 0.0
+var _clap_beat := 0.3  # where in the beat (0..1; the fists meet at 0)
 var _strain := 1.0
 var _recoil := 0.0
 var _recoil_vel := 0.0
@@ -767,7 +773,7 @@ func _update_follow(delta: float) -> void:
 	_update_subjugating(delta)
 	var smack := clap_smack()
 	_follow.clap = smoothstep(0.0, 1.0, _clap)
-	_follow.clap_open = 1.0 - pow(smack, 2.5)  # apart most of the beat, snapping together
+	_follow.clap_open = 1.0 - smack
 	_follow.clap_nod = deg_to_rad(clap_nod) * smack
 	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0)) * _strain
 	var weight := 1.0
@@ -791,12 +797,15 @@ func _update_clap(speed: float, delta: float) -> void:
 	celebrate_left = 0.0 if speed > 0.5 else maxf(celebrate_left - delta, 0.0)
 	var want := 1.0 if celebrate > 0.0 or celebrate_left > 0.0 else 0.0
 	_clap = move_toward(_clap, want, delta / (clap_in if want > _clap else clap_out))
-	_clap_phase = _clap_phase + delta * TAU * clap_hz if _clap > 0.0 else 0.0
+	_clap_beat = fposmod(_clap_beat + delta * clap_hz, 1.0) if _clap > 0.0 else 0.3  # starting open
 
 
 ## How far into a clap his fists are: 0 wide apart .. 1 smacked together.
 func clap_smack() -> float:
-	return 0.5 - 0.5 * cos(_clap_phase) if _clap > 0.0 else 0.0
+	if _clap <= 0.0:
+		return 0.0
+	var closing := clampf((_clap_beat - (1.0 - clap_snap)) / clap_snap, 0.0, 1.0)
+	return 1.0 - smoothstep(clap_hold, clap_hold + clap_part, _clap_beat) * (1.0 - closing * closing)
 
 
 ## Subjugating: one arm shoving, then both rising with the villager, and the
