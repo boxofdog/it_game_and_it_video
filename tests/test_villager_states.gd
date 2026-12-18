@@ -394,6 +394,13 @@ func _initialize() -> void:
 	var end_lift := INF
 	var end_gaze := 0.0
 	var end_tremble := INF
+	var end_reach := INF
+	var end_throw := INF
+	var end_hair := INF
+	var rest_gaze := _gaze_up(isk)
+	var held_aim := []
+	var lead_aim := []
+	var mid_gaze := -1.0
 	var follow: FollowThrough = player.visual.get(&"_follow")
 	var cues: SubjugationChannel = brain._channel
 	for i in 60 * 12:
@@ -407,10 +414,13 @@ func _initialize() -> void:
 			if i == 12:  # mid-shove
 				shove_aim = [_arm_off(isk, "R", chest_at), _arm_off(isk, "L", chest_at)]
 				lunge = _chest_twist(isk)
-			if absf(secs - (cues.rise_at + 0.3)) < 0.5 / 60.0:
-				low_rise = (_arm_rise(isk, "R") + _arm_rise(isk, "L")) / 2.0
+			if absf(secs - (cues.rise_at - 0.05)) < 0.5 / 60.0:  # held there, about to rise
+				held_aim = [_arm_off(isk, "R", chest_at), _arm_off(isk, "L", chest_at)]
+				low_rise = _arm_rise(isk, "R")
+			if absf(secs - (cues.rise_at + SubjugationChannel.LEAD * 0.7)) < 0.5 / 60.0:  # lifting, one arm
+				lead_aim = [_arm_off(isk, "R", chest_at), _arm_off(isk, "L", chest_at)]
 			if absf(secs - (cues.snap_at - 0.2)) < 0.5 / 60.0:
-				high_rise = (_arm_rise(isk, "R") + _arm_rise(isk, "L")) / 2.0
+				high_rise = _arm_rise(isk, "R")
 				risen_aim = maxf(_arm_off(isk, "R", chest_at), _arm_off(isk, "L", chest_at))
 				gaze_before = _gaze_up(isk)
 				hair_up = _hair_up(void_head)
@@ -424,6 +434,11 @@ func _initialize() -> void:
 				end_lift = vsk.get_bone_global_pose(hips_b).origin.y - rest_hips
 				end_gaze = _gaze_up(isk)
 				end_tremble = follow.tremble
+				end_reach = follow.reach
+				end_throw = follow.head_throw
+				end_hair = void_head.on_end
+				if mid_gaze < 0.0 and secs > cues.snap_at + 1.0 and end_lift < cues.peak * 0.55:
+					mid_gaze = _gaze_up(isk)  # halfway down
 			var head_at := isk.global_transform * isk.get_bone_global_pose(isk.find_bone("head")).origin - player.global_position
 			if secs > cues.snap_at + 0.3 and last_imp_head != Vector3.ZERO:
 				shook += head_at.distance_to(last_imp_head)
@@ -464,7 +479,12 @@ func _initialize() -> void:
 	check(shove_aim.size() == 2 and shove_aim[0] < 20.0 and shove_aim[1] > 45.0,
 		"the Imp shoves with one arm (%.0f deg off it), the other swung clear (%.0f deg)" % (shove_aim if shove_aim.size() == 2 else [0.0, 0.0]))
 	check(lunge > 12.0, "twisting his shoulder into the shove (%.0f deg)" % lunge)
-	check(high_rise - low_rise > 25.0, "his arms start low and rise with it (%.0f to %.0f deg)" % [low_rise, high_rise])
+	check(cues.rise_at - brain.subjugate_push_time > 0.5, "then holding it there %.2f s before it rises" % (cues.rise_at - brain.subjugate_push_time))
+	check(held_aim.size() == 2 and held_aim[0] < 20.0 and held_aim[1] > 45.0,
+		"one arm still out at it through the hold (%.0f deg off, other %.0f)" % (held_aim if held_aim.size() == 2 else [0.0, 0.0]))
+	check(lead_aim.size() == 2 and lead_aim[0] < 20.0 and lead_aim[1] > 30.0,
+		"lifting with that arm alone at first (%.0f deg off, other %.0f)" % (lead_aim if lead_aim.size() == 2 else [0.0, 0.0]))
+	check(high_rise - low_rise > 25.0, "his arm rises with it from where it held it (%.0f to %.0f deg)" % [low_rise, high_rise])
 	check(risen_aim < 30.0, "both pointed at it once it's up (%.0f deg off at most)" % risen_aim)
 	await frames(20)
 	check(hair_up > 0.8 and void_head.on_end == 0.0, "his hair stands on end (tips %.2f up), and settles after" % hair_up)
@@ -472,8 +492,11 @@ func _initialize() -> void:
 	check(unpinned_tremble == 0.0 and pinned_tremble > 0.0,
 		"arms steady through the shove and lift, shaking once it's pinned up (%.1f deg)" % rad_to_deg(pinned_tremble))
 	check(end_tremble < 0.2 * pinned_tremble, "shaking less and less as it sinks (%.1f deg at the last)" % rad_to_deg(end_tremble))
-	check(end_lift < 0.1 and end_gaze > 0.3,
-		"conducting it all the way down (%.2f m up at the last), head still back (%.2f)" % [end_lift, end_gaze])
+	check(mid_gaze > rest_gaze + 0.1 and mid_gaze < gaze_after - 0.1,
+		"his head comes forward as it sinks (%.2f halfway down, from %.2f)" % [mid_gaze, gaze_after])
+	check(end_lift < 0.1 and end_reach < 0.02 and end_throw < deg_to_rad(2.0) and end_hair < 0.05 and absf(end_gaze - rest_gaze) < 0.08,
+		"conducting it all the way down (%.2f m up at the last), back to neutral by then (reach %.2f, head %.2f vs %.2f, hair %.2f)" % [end_lift, end_reach, end_gaze, rest_gaze, end_hair])
+	check(follow.rebound == 0.0, "no letting-go kick at the end")
 	check(shook > 0.15, "and he shakes (head travels %.2f m)" % shook)
 	check(frozen_through and not player.frozen and player.visual.channel_target == null,
 		"held still through it and freed once he lets go")

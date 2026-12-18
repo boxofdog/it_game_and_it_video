@@ -184,8 +184,9 @@ var _spin_phase := 0.0
 ## Subjugating a villager (SubjugationChannel sets the channel_* values): the
 ## one-armed shove twists his shoulder `push_twist` degrees into the arm and
 ## leans him `push_lean` toward it and `push_tilt` to that side, the other arm
-## swung back. Then both arms aim at it, raised from `lift_raise.x` degrees
-## (the villager on the ground) to `lift_raise.y` (at its height). When its
+## swung back. Then the arms aim at it (the shoving arm first, the other
+## joining), raised from `lift_raise.x` degrees above it (on the ground) to
+## `lift_raise.y` (at its height). When its
 ## head snaps back his is thrown back `recoil_throw` degrees on a spring
 ## (`recoil_hz`), trembling `recoil_tremble` degrees, his body shaking
 ## `recoil_shake` times harder. His arms hold steady through the shove and the
@@ -194,7 +195,7 @@ var _spin_phase := 0.0
 @export var push_twist := 30.0
 @export var push_lean := 14.0
 @export var push_tilt := 9.0
-@export var lift_raise := Vector2(-45.0, 12.0)
+@export var lift_raise := Vector2(0.0, 26.0)
 @export var recoil_throw := 34.0
 @export var recoil_hz := 6.0
 @export var recoil_damping := 0.35
@@ -287,6 +288,9 @@ var hair_on_end := 0.0
 ## Subjugating holds it at 0 (arms steady) until the villager is pinned up;
 ## eased over `strain_in` seconds.
 var channel_strain := 1.0
+## How much of the channel pose he holds (0..1): subjugating eases it out as
+## the villager sinks, so he's back to neutral when it lands.
+var channel_hold := 1.0
 var _strain := 1.0
 var _recoil := 0.0
 var _recoil_vel := 0.0
@@ -484,7 +488,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	var fade := channel_in if channelling else release_time if _releasing else channel_out
 	if channel_push > 0.0:
 		fade = 0.06  # the shove snaps out
-	channel = move_toward(channel, 1.0 if channelling else 0.0, delta / fade)
+	channel = move_toward(channel, channel_hold if channelling else 0.0, delta / fade)
 	if channel <= 0.0:
 		_releasing = false
 	if _balance:

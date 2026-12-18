@@ -1173,8 +1173,10 @@ for f in range(0, 91, 3):
 # ever harder, the whole body shaking, until the head spins round and round on
 # its ball joint (the skull: the one clip that turns it). Then it slumps over
 # in the air and sinks to the ground in the subjugated idle's own first pose,
-# so it hands straight on to it. Timings in frames (30 a second).
-BS = {"lock": 3, "rise": 15, "risen": 85, "snap": 91, "snapped": 94, "head": 99, "head_done": 102,
+# so it hands straight on to it. Timings in frames (30 a second). The game's
+# shove is over within "lock"; it then hangs there, held, for a set while
+# before the rise (the Imp holds it with one arm out, then lifts).
+BS = {"lock": 3, "rise": 24, "risen": 85, "snap": 91, "snapped": 94, "head": 99, "head_done": 102,
       "shake": 107, "spin": 210, "spun": 246, "slumped": 260, "landed": 306, "end": 312}
 BS_LIFT = 0.75     # metres up at the top
 BS_TURNS = 6       # full turns of the head

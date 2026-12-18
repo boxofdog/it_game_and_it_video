@@ -1,11 +1,13 @@
 class_name SubjugationChannel
 extends RefCounted
 ## The Imp's side of subjugating a villager. He conducts it with his powers for
-## the whole of the villager's be_subjugated clip. First he shoves it off with
-## one arm, leaning into it, arms steady. Then both arms come up from low as the
-## villager rises, still steady. Once it's pinned at the top he strains,
-## shaking, less and less as it sinks. His hair stands on end. When its head snaps back, so does his, and
-## it stays back while his arms follow the villager down, until it's over.
+## the whole of the villager's be_subjugated clip. He shoves it off with one
+## arm, leaning into it, and holds it there, arm out, until it rises. He lifts
+## it with that arm alone for `LEAD` seconds, then the other arm joins as he
+## straightens up, both steady. Once it's pinned at the top he strains,
+## shaking. His hair stands on end. When its head snaps back, so does his.
+## As it sinks everything follows it down (head forward, arms lowering,
+## shaking and hair settling), so he's back to neutral before it lands.
 ##
 ## The cues come from the clip itself (its hips and head tracks), so retiming
 ## the clip moves the Imp with it.
@@ -16,8 +18,12 @@ const SNAP_DEGREES := 30.0
 const OFF_GROUND := 0.02
 ## It counts as pinned at the top from this share of its peak height on.
 const PINNED := 0.99
-## The one-armed shove gives way to both arms over this long, ending as it rises.
-const PUSH_FADE := 0.25
+## He lifts with the shoving arm alone for this long after it leaves the
+## ground, then the other arm joins over `JOIN` seconds.
+const LEAD := 0.25
+const JOIN := 0.3
+## Sinking, he's back to neutral by the time it's this share of its peak up.
+const NEUTRAL_AT := 0.1
 
 var imp: CharacterMotor
 var villager: CharacterMotor
@@ -107,15 +113,19 @@ func drive(t: float, delta: float) -> bool:
 	var to := at - imp.global_position
 	if Vector2(to.x, to.z).length() > 0.05:
 		imp.facing_yaw = rotate_toward(imp.facing_yaw, atan2(-to.x, -to.z), deg_to_rad(720.0) * delta)
-	v.set(&"channel_push", 1.0 - smoothstep(rise_at - PUSH_FADE, rise_at, t))
+	# Everything follows it down once it has peaked: back to neutral as it lands.
+	var hold := smoothstep(NEUTRAL_AT, 1.0, up) if _peaked else 1.0
+	v.set(&"channel_hold", hold)
+	v.set(&"channel_push", 1.0 - smoothstep(rise_at + LEAD, rise_at + LEAD + JOIN, t))
 	v.set(&"channel_lift", up)
-	v.set(&"channel_recoil", 1.0 if t >= snap_at else 0.0)
-	v.set(&"hair_on_end", 1.0)
-	v.set(&"channel_strain", up if _peaked else 0.0)  # tapering off as it sinks
+	v.set(&"channel_recoil", hold if t >= snap_at else 0.0)
+	v.set(&"hair_on_end", hold)
+	v.set(&"channel_strain", hold if _peaked else 0.0)  # tapering off as it sinks
 	return true
 
 
-## Let go: arms rebound if `released` (it's over), and he's free to move.
+## Let go, and he's free to move. A hold that ends with it down has already
+## eased him back to neutral; one cut short (`released` mid-air) rebounds.
 func finish(released := false) -> void:
 	if done:
 		return
@@ -128,7 +138,8 @@ func finish(released := false) -> void:
 		v.set(&"channel_recoil", 0.0)
 		v.set(&"hair_on_end", 0.0)
 		v.set(&"channel_strain", 1.0)
-		if released:
-			v.motion_event(&"release")
+		v.set(&"channel_hold", 1.0)
+		if released and _peaked and lift() > NEUTRAL_AT:
+			v.motion_event(&"release")  # cut off mid-air: the arms fly up
 	if is_instance_valid(imp):
 		imp.frozen = _was_frozen
