@@ -217,6 +217,15 @@ func kick(toward: Vector3, strength: float) -> void:
 		_arm_vels[k] += Vector3.DOWN.cross(d) * strength * 1.5
 
 
+## Flick one arm (0 or 1) with world spin `spin` (radians a second, a
+## rotation vector): it swings off and flops back on its spring (a twitch).
+func flick(side: int, spin: Vector3) -> void:
+	if side >= 0 and side < _arm_vels.size():
+		_arm_vels[side] += spin
+	if side >= 0 and side < _noodle_vels.size() and not _noodle_vels[side].is_empty():
+		_noodle_vels[side][0] += spin * 0.6
+
+
 ## Forget all motion (after a teleport, say).
 func reset() -> void:
 	_primed = false

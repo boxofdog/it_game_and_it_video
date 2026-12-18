@@ -943,10 +943,14 @@ func head_skel_of(ft: FollowThrough) -> Skeleton3D:
 	return ft.get_skeleton()
 
 
+## The neck mount (attach_neck: at the head bone's origin, riding the skull's
+## ball joint where the rig has one, which turns with the head).
 func _neck_of(ft: FollowThrough) -> Node3D:
 	for c in ft.get_skeleton().get_children():
-		if c is BoneAttachment3D and c.bone_idx == ft._head:
-			return c
+		if c is BoneAttachment3D:
+			var point := c.get_node_or_null(NodePath(String(CharacterVisual.ATTACH_NECK)))
+			if point:
+				return point
 	return null
 
 

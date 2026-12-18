@@ -55,7 +55,10 @@ signal mouse_look_changed(enabled: bool)
 @export var lead_share := 1.0
 @export var lead_max := 70.0
 
+## The character the input drives: the Imp (this node's parent, the player)
+## unless drive() hands it to another (the debug menu's villager control).
 @onready var motor: CharacterMotor = get_parent()
+@onready var imp: CharacterMotor = get_parent()
 
 var _spawn_point: Vector3
 var _stick_last := false
@@ -69,6 +72,25 @@ func _ready() -> void:
 	motor.drowned.connect(_on_drowned)
 	get_window().mouse_entered.connect(func() -> void: _mouse_inside = true)
 	get_window().mouse_exited.connect(func() -> void: _mouse_inside = false)
+
+
+## Drive `who` (null for the Imp) with the player's input, and point the
+## camera at it. The one let go stands still. The Imp stays the player either
+## way (only he can be hurt, drown or throw a tantrum as the player).
+func drive(who: CharacterMotor) -> void:
+	who = who if who else imp
+	if who == motor:
+		return
+	motor.move_direction = Vector3.ZERO
+	motor.sprinting = false
+	if motor.visual:
+		motor.visual.set_head_look()
+	motor = who
+	var cam := get_viewport().get_camera_3d()
+	if cam and "target" in cam:
+		cam.target = who
+		if cam.has_method("snap_to_target"):
+			cam.snap_to_target()
 
 
 func _physics_process(delta: float) -> void:
@@ -199,7 +221,7 @@ func _point_under_mouse(cam: Camera3D, at: Vector2):
 
 
 func _on_drowned() -> void:
-	var v := motor.visual
+	var v := imp.visual
 	var sink := create_tween()
 	if v:
 		sink.tween_property(v, "position:y", -1.3, 1.2).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
@@ -208,12 +230,12 @@ func _on_drowned() -> void:
 		await screen.fade_out(DROWN_MESSAGE)
 	else:
 		await sink.finished
-	motor.teleport(_spawn_point)
-	if motor.visual:
-		motor.visual.position.y = 0.0
-	var cam := motor.get_viewport().get_camera_3d()
+	imp.teleport(_spawn_point)
+	if imp.visual:
+		imp.visual.position.y = 0.0
+	var cam := imp.get_viewport().get_camera_3d()
 	if cam and cam.has_method("snap_to_target"):
 		cam.snap_to_target()
 	if screen:
 		await screen.fade_in()
-	motor.frozen = false
+	imp.frozen = false

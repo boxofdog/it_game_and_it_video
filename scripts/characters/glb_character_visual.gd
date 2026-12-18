@@ -205,6 +205,10 @@ var subjugated := false:
 ## so the dangling arms swing further, lag more and settle slower: dead weight.
 @export var subjugated_arm_hz := 1.3
 @export var subjugated_arm_damping := 0.12
+## While subjugated the villager twitches (see Twitch): this much (0..1),
+## eased in and out over `twitch_fade` seconds.
+@export var subjugated_twitch := 1.0
+@export var twitch_fade := 0.6
 var _arm_spring := Vector2(-1, -1)  # the follow-through's own (hz, damping)
 ## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
 var scowl_hold := false
@@ -247,6 +251,7 @@ var _model: Node3D
 var _on_stairs := false
 var _follow: FollowThrough
 var guard: HeadGuard
+var twitch: Twitch
 var _jostles := 0.0
 ## How far into channelling his powers he is (0..1, eased; VoidHead reads it).
 var channel := 0.0
@@ -285,10 +290,16 @@ func _ready() -> void:
 	blinker.name = "Blinker"
 	add_child(blinker)
 	var skeletons := find_children("*", "Skeleton3D", true, false)
+	if not skeletons.is_empty():
+		twitch = Twitch.new()  # before FollowThrough, which then lags its jerks
+		twitch.name = "Twitch"
+		skeletons.front().add_child(twitch)
 	if follow_through and not skeletons.is_empty():
 		_follow = FollowThrough.new()
 		_follow.name = "FollowThrough"
 		skeletons.front().add_child(_follow)
+		if twitch:
+			twitch.follow = _follow
 	if not skeletons.is_empty():
 		_balance = Balance.new()
 		skeletons.front().add_child(_balance)
@@ -316,13 +327,21 @@ func _add_bone_attachments() -> void:
 				continue
 			var bone_attach := BoneAttachment3D.new()
 			bone_attach.bone_name = skeleton.get_bone_name(i)
-			skeleton.add_child(bone_attach)
 			var point := Marker3D.new()
+			var skull := skeleton.find_bone("skull")
+			if key == "head" and skull >= 0:
+				# A mounted head rides the ball joint (the skull), still sat
+				# at the neck.
+				bone_attach.bone_name = skeleton.get_bone_name(skull)
+				point.position.y = -_rise(skeleton, i, skull)
+			skeleton.add_child(bone_attach)
 			point.name = String(BONE_ATTACHMENTS[key])
 			bone_attach.add_child(point)
 			_attachments[BONE_ATTACHMENTS[key]] = point
 		# No hat empty: sit hats on the top of the head mesh, above the head bone.
-		var head := skeleton.find_bone("head")
+		var head := skeleton.find_bone("skull")  # hats ride the ball joint
+		if head < 0:
+			head = skeleton.find_bone("head")
 		if head >= 0 and get_attachment(ATTACH_HEAD) == null:
 			var top := -INF
 			for mesh: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -335,6 +354,11 @@ func _add_bone_attachments() -> void:
 			point.position.y = top - skeleton.get_bone_global_rest(head).origin.y
 			bone_attach.add_child(point)
 			_attachments[ATTACH_HEAD] = point
+
+
+## How far bone `top` starts up from bone `base` at rest.
+static func _rise(skeleton: Skeleton3D, base: int, top: int) -> float:
+	return (skeleton.get_bone_global_rest(top).origin - skeleton.get_bone_global_rest(base).origin).length()
 
 
 static func _normalize(bone: String) -> String:
@@ -478,6 +502,8 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			_arm_spring = Vector2(_follow.arm_hz, _follow.arm_damping)
 		_follow.arm_hz = subjugated_arm_hz if subjugated else _arm_spring.x
 		_follow.arm_damping = subjugated_arm_damping if subjugated else _arm_spring.y
+	if twitch:
+		twitch.amount = move_toward(twitch.amount, subjugated_twitch if subjugated else 0.0, delta / twitch_fade)
 	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)

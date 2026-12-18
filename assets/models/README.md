@@ -32,7 +32,8 @@ These conventions remain provisional through CHAR-06. See [character sources and
 - Use Blender’s `.L` and `.R` suffixes. Legs run from `thigh` to `shin` to `foot` at the ankle.
 - Arms run from `upper_arm` through `forearm` to `hand`. Distribute bends over `forearm_mid` and `forearm_end`. Preserve the round cross-section.
 - Extend each separate arm into a ball at the upper torso corner. Start the upper arm bone there and weight the tube only to arm bones so the shoulder can swivel.
-- Optional `eyes` under `head` sits at the head sphere’s center and drives only the eyes. Point `belly` and `bum` upward under `hips` for soft motion.
+- `skull` under `head` sits at the head sphere’s center and carries the whole ball: a ball joint. The game spins it (a subjugated villager’s twitches) and nothing else moves, so clips leave it be. `head` is the neck that clips nod. The script rips the ball from the body’s neck stub and caps its underside.
+- Optional `eyes` under `skull` sits at the same center and drives only the eyes. Point `belly` and `bum` upward under `hips` for soft motion.
 - Neck, hands, body and head mounts derive from the rig. Parent named empties such as `attach_face` or `attach_back` to a bone for custom mounts. Use `visual.mount(point, scene)`.
 
 ## Face keys

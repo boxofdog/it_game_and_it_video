@@ -2,7 +2,8 @@ class_name DebugMenu
 extends Control
 ## Developer menu (F1, or Back/Select on a controller). Opening it pauses the
 ## game; close it (F1, Back, Esc or B) to watch what you picked. Teleport to
-## the test range's stations, play any idle animation, shorten the idle
+## the test range's stations, drive the villager or take either character out
+## of the world, play any idle animation, shorten the idle
 ## rhythm, place a test entity, change the game speed, switch the world outline and curve, the
 ## camera drift and the Imp's cursor look, vsync and chunky pixels, and show
 ## an info readout (FPS and frame time, the picture's size and pixel size,
@@ -55,6 +56,7 @@ var _world_status: Label
 var _first_button: Button
 var _speed_buttons: Array[Button] = []
 var _mode_buttons: Array[Button] = []
+var _cast_buttons: Array[Button] = []
 var _normal_idle := Vector2(-1, -1)  # first_wait, gap as the scene set them
 
 
@@ -185,6 +187,69 @@ func _brains() -> Array[Node]:
 
 
 ## Every villager into a mode; picking Motionless again sends them home.
+## Hand the player's controls (and the camera) to the first villager, or
+## back to the Imp. A driven villager's brain sleeps until it's let go.
+func set_control_villager(on: bool) -> void:
+	var controller: Node = _player().get_node_or_null("Controller") if _player() else null
+	var brains := _brains()
+	if controller == null or brains.is_empty():
+		return
+	var brain := brains[0] as VillagerBrain
+	var villager := brain.get_parent() as CharacterMotor
+	if on and not villager.present:
+		set_villager_present(true)
+	if not on and not _player().present:
+		set_imp_present(true)
+	brain.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	controller.drive(villager if on else null)
+
+
+## Whether the player's controls drive a villager right now.
+func controlling_villager() -> bool:
+	var controller: Node = _player().get_node_or_null("Controller") if _player() else null
+	return controller != null and controller.motor != controller.imp
+
+
+## Take the Imp out of the world (or put him back). Without him the controls
+## go to the villager.
+func set_imp_present(on: bool) -> void:
+	var imp := _player()
+	if imp == null:
+		return
+	if not on and not controlling_villager():
+		set_control_villager(true)
+	imp.present = on
+	# The controls live on the Imp: keep them running while he's away.
+	var controller := imp.get_node_or_null("Controller")
+	if controller:
+		controller.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_PAUSABLE
+	_sync_cast()
+
+
+## Take the first villager out of the world (or put it back). Without it the
+## controls go back to the Imp.
+func set_villager_present(on: bool) -> void:
+	var brains := _brains()
+	if brains.is_empty():
+		return
+	var villager := (brains[0] as VillagerBrain).get_parent() as CharacterMotor
+	if not on and controlling_villager():
+		set_control_villager(false)
+	villager.present = on
+	brains[0].process_mode = Node.PROCESS_MODE_INHERIT if on and not controlling_villager() else Node.PROCESS_MODE_DISABLED
+	_sync_cast()
+
+
+func _sync_cast() -> void:
+	for b: Button in _cast_buttons:
+		match b.get_meta("cast"):
+			"villager": b.set_pressed_no_signal(controlling_villager())
+			"imp_here": b.set_pressed_no_signal(_player().present)
+			"villager_here":
+				var brains := _brains()
+				b.set_pressed_no_signal(not brains.is_empty() and brains[0].get_parent().present)
+
+
 func set_villager_mode(mode: VillagerBrain.Mode) -> void:
 	for b in _brains():
 		(b as VillagerBrain).set_mode(mode)
@@ -469,6 +534,13 @@ func _build() -> void:
 	var grid := _section(box, "Teleport", 3)
 	for st in STATIONS:
 		_button(grid, st[0], teleport.bind(st[1]))
+	grid = _section(box, "Cast", 1, "Drive the villager with the player's controls, or take either one out of the world.")
+	for c in [["Control the villager", "villager", false, set_control_villager], ["Imp in the world", "imp_here", true, set_imp_present], ["Villager in the world", "villager_here", true, set_villager_present]]:
+		var t := _toggle(grid, c[0], c[2], func(on: bool) -> void:
+			c[3].call(on)
+			_sync_cast())
+		t.set_meta("cast", c[1])
+		_cast_buttons.append(t)
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()
 	for sp in SPEEDS:

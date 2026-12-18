@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_villager_states.gd.
 ## The test villager's three debug modes (Testing, Static, Motionless), the
-## Imp shoving it, and ragdolls going limp and getting back up.
+## Imp shoving it, ragdolls going limp and getting back up, and a
+## subjugated villager twitching.
 
 var failures := 0
 var player: CharacterMotor
@@ -286,6 +287,32 @@ func _initialize() -> void:
 	await frames(60 * 14)
 	check(flat(villager.global_position, home) < 0.05, "motionless, once up it then goes back to its spot")
 	brain.set_mode(VillagerBrain.Mode.STATIC)
+
+	print("Subjugated twitching")
+	var tw: Twitch = villager.visual.twitch
+	tw.rng.seed = 7  # the same twitches every run
+	villager.visual.subjugated = true
+	var head_peak := 0.0
+	var torso_peak := 0.0
+	var arm_peak := 0.0
+	var t0 := tw.twitches
+	for i in 60 * 6:
+		await physics_frame
+		head_peak = maxf(head_peak, rad_to_deg(maxf(absf(tw.head_now.y), absf(tw.head_now.z))))
+		torso_peak = maxf(torso_peak, rad_to_deg(tw.torso_now.length()))
+		for off: Vector3 in villager.visual._follow.arm_offsets:
+			arm_peak = maxf(arm_peak, rad_to_deg(off.length()))
+	check(tw.twitches - t0 >= 4, "a subjugated villager twitches every so often (%d in 6 s)" % (tw.twitches - t0))
+	check(head_peak > 20.0 and head_peak < 75.0, "its head snaps round on the ball joint, unnaturally far (up to %.0f deg)" % head_peak)
+	check(torso_peak > 2.0, "its torso jerks (up to %.1f deg)" % torso_peak)
+	check(arm_peak > 5.0, "and its arms flick and flop (up to %.0f deg)" % arm_peak)
+	villager.visual.subjugated = false
+	await frames(120)
+	check(tw.amount == 0.0 and rad_to_deg(tw.head_now.length()) < 1.0, "freed, it settles (head %.1f deg off)" % rad_to_deg(tw.head_now.length()))
+	player.visual.subjugated = true
+	await frames(120)
+	check(player.visual.twitch.amount == 0.0 and player.visual.twitch.twitches == 0, "the Imp never twitches (he can't be subjugated)")
+	player.visual.subjugated = false
 
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)

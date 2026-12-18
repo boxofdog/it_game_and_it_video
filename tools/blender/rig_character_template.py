@@ -355,7 +355,7 @@ def weights(i, co):
     if i in eye_verts:
         return {"eyes": 1.0}  # separate pills on the ball: they can roam over it
     if i not in on_body:
-        return {"head": 1.0}  # the head ball
+        return {"skull": 1.0}  # the head ball (on its ball joint)
     w = {}
     def mix(into, f):
         for k in w:
@@ -432,9 +432,15 @@ for k, (name, z) in enumerate(SPINE):
     top = SPINE[k + 1][1] if k + 1 < len(SPINE) else HEAD_BOTTOM
     bone(name, (0, 0, z), (0, 0, top), SPINE[k - 1][0] if k else "hips", True)
 bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
+# The ball itself rides a "skull" bone at its centre, on top of "head" (which
+# is the neck: clips nod and crane it, and the body's top tucked inside the
+# ball follows it). Turning the skull spins the ball about its own centre, a
+# ball joint: its surface stays put, so it cocks and twists as far as the game
+# likes without opening a gap or pulling the chest (clips leave it be).
+bone("skull", (0, 0, EYES_C), (0, 0, HEIGHT), "head")
 # The eyes turn about the ball's centre, so they slide over its surface
 # wherever he looks (the game aims them; clips leave them be).
-bone("eyes", (0, 0, EYES_C), (0, 0, EYES_C + 0.1), "head")
+bone("eyes", (0, 0, EYES_C), (0, 0, EYES_C + 0.1), "skull")
 # Jiggle bones (soft belly and bum), pointing up; the game springs them about
 # and clips may squash them (scaling about the bone's head).
 bone("belly", (0, -0.04, BELLY_C), (0, -0.04, BELLY_C + 0.08), "lower_back")
@@ -469,6 +475,7 @@ for _ in range(6):
         acc = {k: 0.5 * v for k, v in wi.items()}
         for j in nbrs[i]:
             for k, v in w[j].items():
+                k = "head" if k == "skull" else k  # the body blends into the neck, never the spinning ball
                 acc[k] = acc.get(k, 0.0) + 0.5 * v / len(nbrs[i])
         nxt.append(acc)
     w = nxt
@@ -481,6 +488,49 @@ for i, wi in enumerate(w):
             body.vertex_groups[bname].add([i], value, 'REPLACE')
 body.parent = rig
 body.modifiers.new("Armature", 'ARMATURE').object = rig
+
+# --- the ball joint ---------------------------------------------------------------
+# The head ball shares its bottom ring with the body's little neck stub. For the
+# ball to spin on the skull, rip it off there (the stub keeps the ring, riding
+# the neck) and close the ball's underside with a cap on the sphere, so turning
+# it shows only more ball, never a hole or a stretched funnel. The whole ball,
+# cap and all, rides the skull. Done once the face keys are made (the rip
+# renumbers the ball's vertices); the cap's pole sits still in every key.
+def ball_joint(mesh):
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    deform = bm.verts.layers.deform.verify()
+    groups = {g.name: g.index for g in body.vertex_groups}
+    ball = [f for f in bm.faces if f.material_index in head_mat]
+    shared = {v for f in ball for v in f.verts if any(g.material_index not in head_mat + eye_mat for g in v.link_faces)}
+    if not shared:
+        bm.free()
+        return 0
+    bmesh.ops.split(bm, geom=ball, use_only_faces=False)
+    ball = [f for f in bm.faces if f.material_index in head_mat]
+    ball_verts = {v for f in ball for v in f.verts}
+    for v in ball_verts:
+        v[deform].clear()
+        v[deform][groups["skull"]] = 1.0
+    rim = [e for e in bm.edges if e.is_boundary and all(v in ball_verts for v in e.verts)]
+    centre = Vector((0, 0, EYES_C))
+    radius = sum((v.co - centre).length for v in ball_verts) / len(ball_verts)
+    made = bmesh.ops.holes_fill(bm, edges=rim, sides=0)["faces"]
+    poked = bmesh.ops.poke(bm, faces=made)
+    for f in poked["faces"]:
+        f.material_index = head_mat[0]
+        f.smooth = True
+    for v in poked["verts"]:  # the pole, on the sphere straight under the centre
+        v.co = centre + (v.co - centre).normalized() * radius
+        v[deform].clear()
+        v[deform][groups["skull"]] = 1.0
+        for key in bm.verts.layers.shape.values():
+            v[key] = v.co
+    bmesh.ops.recalc_face_normals(bm, faces=ball + poked["faces"])
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return len(rim)
 
 # --- blinking -----------------------------------------------------------------------
 # A shape key named "blink" (eyes shut) on any mesh is blinked by the game
@@ -635,6 +685,8 @@ for isl in islands:
         subjugated.data[i].co = ball + o + toward_cam * k
 subjugated.value = 0.0
 
+print("ball joint: the ball's rim of %d edges ripped from the neck and capped" % ball_joint(me))
+
 # --- priest's collar (owner request) -------------------------------------------------
 # He has no neck, so the collar is a small stiff ring tucked up under the head
 # ball like a clerical collar under the chin: a dark band with the white tab at
@@ -743,7 +795,7 @@ def empty(name, parent_bone, world_pos):
     e.matrix_world = Matrix.Translation(world_pos)
     return e
 head_r = (HEIGHT - HEAD_BOTTOM) / 2
-face = empty("attach_face", "head", Vector((0, -head_r, HEIGHT - head_r)))
+face = empty("attach_face", "skull", Vector((0, -head_r, HEIGHT - head_r)))
 back = empty("attach_back", "chest", Vector((0, 0.13, 0.42)))
 
 # --- animation -------------------------------------------------------------------

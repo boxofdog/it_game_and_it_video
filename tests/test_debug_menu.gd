@@ -1,7 +1,8 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_debug_menu.gd.
 ## The debug menu opens and pauses, teleports, plays idles, and its toggles
-## reach the camera; the idle readout follows the schedule.
+## reach the camera; the idle readout follows the schedule. The cast: driving
+## the villager, taking either character out of the world.
 
 var failures := 0
 
@@ -138,6 +139,37 @@ func _initialize() -> void:
 		held = minf(held, scowl_mesh.get_blend_shape_value(scowl_mesh.find_blend_shape_by_name(&"scowl")) if scowl_mesh else 0.0)
 	check(stomped and held > 0.9, "Grumpy: it sets off stomping, scowling all the way (lowest %.2f)" % held)
 	brain.set_mode(VillagerBrain.Mode.STATIC)
+
+	print("Cast")
+	menu.set_open(false)
+	var controller := player.get_node("Controller")
+	controller.process_mode = Node.PROCESS_MODE_INHERIT
+	cam = player.get_viewport().get_camera_3d()
+	menu.set_control_villager(true)
+	check(controller.motor == villager and cam.target == villager and brain.process_mode == Node.PROCESS_MODE_DISABLED, "Control the villager: the controls and camera go to it, its brain sleeps")
+	var imp_from := player.global_position
+	var v_from := villager.global_position
+	Input.action_press("move_forward")
+	for i in 90: await physics_frame
+	Input.action_release("move_forward")
+	check(villager.global_position.distance_to(v_from) > 0.5 and player.global_position.distance_to(imp_from) < 0.05,
+		"it walks where you steer (%.1f m) and the Imp stays put" % villager.global_position.distance_to(v_from))
+	menu.set_imp_present(false)
+	for i in 10: await physics_frame
+	var smoke_shown := false
+	for n in player.find_children("*", "GeometryInstance3D", true, false):
+		smoke_shown = smoke_shown or (n as Node3D).is_visible_in_tree()
+	check(not player.present and not smoke_shown and player.collision_layer == 0 and controller.motor == villager,
+		"take the Imp out: nothing of him shows (smoke included), nothing hits him, you keep the villager")
+	Input.action_press("move_back")
+	for i in 20: await physics_frame
+	Input.action_release("move_back")
+	check(villager.global_position.distance_to(v_from) < villager.global_position.distance_to(v_from + Vector3(1000, 0, 0)) and controller.process_mode != Node.PROCESS_MODE_INHERIT, "and the controls still work without him")
+	menu.set_villager_present(false)
+	check(not villager.present and player.present and controller.motor == player and cam.target == player, "take the villager out too: the Imp comes back with the controls")
+	menu.set_villager_present(true)
+	check(villager.present and villager.collision_layer != 0 and brain.process_mode != Node.PROCESS_MODE_DISABLED, "and back in, its brain awake")
+	controller.process_mode = Node.PROCESS_MODE_DISABLED
 
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)

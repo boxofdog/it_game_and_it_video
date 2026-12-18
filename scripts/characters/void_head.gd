@@ -1,5 +1,5 @@
 class_name VoidHead
-extends Node
+extends Node3D
 ## The player's head as a boundless void (owner's pick: event horizon + smoke).
 ## A child of the CharacterMotor: whenever its visual changes, the head and eye
 ## surfaces of its "Body" mesh get the void shaders and the head grows hair
@@ -222,6 +222,10 @@ func _apply(visual: CharacterVisual) -> void:
 	var body := visual.find_child("Body", true, false) as MeshInstance3D
 	var skel := body.get_parent() as Skeleton3D if body else null
 	var head_bone := skel.find_bone("head") if skel else -1
+	# The ball rides "skull" (at its centre: a ball joint) where the rig has one.
+	var ball_bone := skel.find_bone("skull") if skel else -1
+	if ball_bone < 0:
+		ball_bone = head_bone
 	if head_bone < 0 or body.mesh.get_surface_count() <= maxi(head_surface, eye_surface):
 		return  # not a body this knows how to dress
 	# Head and body are the void (the body too, owner's pick), each keeping the
@@ -248,10 +252,10 @@ func _apply(visual: CharacterVisual) -> void:
 
 	_attach = BoneAttachment3D.new()
 	_attach.name = "VoidHead"
-	_attach.bone_name = "head"
+	_attach.bone_name = skel.get_bone_name(ball_bone)
 	skel.add_child(_attach)
 	_centre = Node3D.new()
-	_centre.position = Vector3(0, head_centre, 0)
+	_centre.position = Vector3(0, head_centre - _bone_rise(skel, head_bone, ball_bone), 0)
 	_attach.add_child(_centre)
 	# BoneAttachment updates first. Read the finished pose, including
 	# balance and follow-through, before the skeleton restores its base pose.
@@ -637,3 +641,10 @@ func _purple(outline: Material) -> Material:
 	var o := outline.duplicate() as ShaderMaterial
 	o.set_shader_parameter("color", outline_color)
 	return o
+
+
+## How far up the head bone `ball` starts (0 when it's the head itself).
+static func _bone_rise(skel: Skeleton3D, head: int, ball: int) -> float:
+	if ball == head:
+		return 0.0
+	return (skel.get_bone_global_rest(ball).origin - skel.get_bone_global_rest(head).origin).length()

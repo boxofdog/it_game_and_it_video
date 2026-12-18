@@ -231,6 +231,34 @@ func get_attachment(point: StringName) -> Node3D:
 	return visual.get_attachment(point) if visual else null
 
 
+## Whether the character is in the world at all (the debug menu takes either
+## one out for testing): absent, it's hidden (the Imp's smoke hair is part of
+## his head, so it goes too), stands still and
+## nothing collides with it.
+var present := true:
+	set(on):
+		if on == present:
+			return
+		present = on
+		move_direction = Vector3.ZERO
+		velocity = Vector3.ZERO
+		if on:
+			collision_layer = _present_layers.x
+			collision_mask = _present_layers.y
+		else:
+			_present_layers = Vector2i(collision_layer, collision_mask)
+			collision_layer = 0
+			collision_mask = 0
+		process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+		visible = on
+		# Anything hung off a plain (non-3D) node wouldn't inherit that:
+		# hide those too, so nothing of it is left floating.
+		for node in find_children("*", "Node3D", true, false):
+			if not node.get_parent() is Node3D:
+				(node as Node3D).visible = on
+var _present_layers := Vector2i.ZERO
+
+
 func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO

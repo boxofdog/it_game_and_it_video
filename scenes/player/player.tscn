@@ -24,7 +24,7 @@ shape = SubResource("Shape_body")
 [node name="Controller" type="Node" parent="."]
 script = ExtResource("2_ctrl")
 
-[node name="VoidHead" type="Node" parent="."]
+[node name="VoidHead" type="Node3D" parent="."]
 script = ExtResource("4_void")
 
 [node name="IdleFidgets" type="Node" parent="."]
