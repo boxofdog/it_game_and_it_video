@@ -46,7 +46,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 | `cheery` | Even hollow arches, at least two screen pixels thick from the game camera |
 | `annoyed` | Flat upper edge and furrowed brow |
 | `spin_smear` | Eyes trail around the ball during the forced spin, driven by the skull’s vertical compression |
-| `subjugated` | Eyes drift far apart, toward the sides of the head, under lids sloping down from the inner corner to the outer; villagers only, while being subjugated and after |
+| `subjugated` | Eyes become perfect circles, stark white (`Char_SubEye`, glowing past the tonemapper) ringed in the Imp's purple (`Char_SubEyeRing`), far apart toward the sides of the head; the dark pills sink out of sight. Villagers only, while being subjugated and after |
 
 Check both templates with [body and clip parity](../../tests/test_template_bodies.gd) and [expression tests](../../tests/test_face_keys.gd).
 

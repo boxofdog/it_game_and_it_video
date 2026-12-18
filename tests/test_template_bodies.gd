@@ -25,11 +25,12 @@ func _initialize() -> void:
 	var ok := mismatches == 0 and not player.is_empty() and missing.is_empty() and imp_clips.has("stomp_walk")
 	for k in ["blink", "scowl", "cheery", "annoyed", "subjugated", "spin_smear"]:
 		ok = ok and keys.has(k) and imp_keys.has(k)
-	# Subjugated arms are dead weight: shoulder to hand plumb under the bowed
-	# back while standing, swaying only a little while trudging.
+	# Subjugated arms are slack (owner: totally loose, not held plumb): hanging
+	# down at its sides, lower than the rest pose's A, the game's loose springs
+	# swinging them.
 	var hang: Vector2 = await _arm_hang(load("res://assets/models/villager_template/villager_template.glb"))
-	print("Subjugated arms off plumb (shoulder to hand): standing at most %.1f deg, walking at most %.1f deg" % [hang.x, hang.y])
-	ok = ok and hang.x < 8.0 and hang.y < 20.0
+	print("Subjugated arms hang slack (shoulder to hand off straight down): standing at most %.1f deg, walking at most %.1f deg" % [hang.x, hang.y])
+	ok = ok and hang.x < 30.0 and hang.y < 30.0
 	# The head is a ball joint: the skull turns the ball about its own centre,
 	# so a wrenched head (50 deg round, 40 deg cocked) moves nothing else and
 	# the ball stays where it sat (its surface spins in place: no gap opens).

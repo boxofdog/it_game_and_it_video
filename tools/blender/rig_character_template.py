@@ -660,29 +660,42 @@ for isl in islands:
         moved = v + up * (min(u, ANNOYED_LID * half) - u)
         annoyed.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
 annoyed.value = 0.0
-# A shape key "subjugated" (owner request): mindless and derpy. The eyes
-# drift well apart, out toward the sides of the head, and the top of each is cut on a slant, high at the
-# inside corner sloping down to the outside (the opposite of the scowl's).
-# Laid out as the game camera sees the face (like cheery): each eye's points
-# move on screen, then back onto the head along the line of sight.
-SUB_LID_IN = 0.5     # the lid's height at the inside corner (fraction of the half-height above the middle)
-SUB_LID_OUT = -0.3   # ...and at the outside corner
+# A shape key "subjugated" (owner request): mindless and derpy. Each eye
+# becomes a perfect circle, stark pure white with a purple outline, drifted far
+# apart toward the sides of the head. The circles are their own disks (added
+# after the ball joint, below), hidden inside the head until this key grows
+# them out; the dark pill shrinks and sinks under the head out of sight.
+# Laid out as the game camera sees the face (like cheery): points are placed on
+# screen, then back onto the head along the line of sight, so they read round.
 SUB_APART = 1.5      # how far each eye drifts from the nose (fraction of the pill's half-width)
+SUB_EYE_R = 0.75     # the white circle's radius (fraction of the pill's half-height)
+SUB_RING = 0.4       # the purple outline's width (fraction of the white radius)
+SUB_SEGS = 24
+SUB_WHITE = (1.0, 1.0, 1.0, 1)
+SUB_WHITE_GLOW = 12.0  # past the game's tonemapper (AgX), so it reads stark pure white
+def srgb(c):
+    """A colour as the game gives it (sRGB) in Blender's linear terms."""
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c[:3]) + (1,)
+SUB_PURPLE = srgb((0.46, 0.2, 0.66))  # the Imp's purple (VoidHead's outline)
+def on_shell(o, shell):
+    """`o` (from the ball's centre) moved along the line of sight onto the
+    sphere of radius `shell`."""
+    b_ = o.dot(toward_cam)
+    k = -b_ + math.sqrt(max(0.0, b_ * b_ - (o.dot(o) - shell * shell)))
+    return ball + o + toward_cam * k
+sub_eyes = []  # (centre on screen from the ball's centre, white radius, shell) per eye
 subjugated = body.shape_key_add(name="subjugated", from_mix=False)
 for isl in islands:
     c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
     out_ = 1.0 if c.x > 0 else -1.0
-    flat = {i: ((me.vertices[i].co - c).dot(view_right) * out_, (me.vertices[i].co - c).dot(view_up)) for i in isl}
-    half = max(abs(f[1]) for f in flat.values())
-    wide = max(abs(f[0]) for f in flat.values())
+    half = max(abs((me.vertices[i].co - c).dot(view_up)) for i in isl)
+    wide = max(abs((me.vertices[i].co - c).dot(view_right)) for i in isl)
     shell = max((me.vertices[i].co - ball).length for i in isl)
+    o = c + view_right * (SUB_APART * wide * out_) - ball
+    sub_eyes.append((o, SUB_EYE_R * half, shell))
+    hide = ball + (on_shell(o, shell) - ball).normalized() * shell * 0.8  # under the head
     for i in isl:
-        x, u = flat[i]
-        lid = half * (SUB_LID_IN + (SUB_LID_OUT - SUB_LID_IN) * (x / wide + 1) / 2)
-        o = c + view_right * ((x + SUB_APART * wide) * out_) + view_up * min(u, lid) - ball
-        b_ = o.dot(toward_cam)
-        k = -b_ + math.sqrt(max(0.0, b_ * b_ - (o.dot(o) - shell * shell)))
-        subjugated.data[i].co = ball + o + toward_cam * k
+        subjugated.data[i].co = hide + (me.vertices[i].co - c) * 0.1
 subjugated.value = 0.0
 
 # Spin smear. Drag the back of each eye along a latitude on the ball,
@@ -700,6 +713,70 @@ for isl in islands:
 smear.value = 0.0
 
 print("ball joint: the ball's rim of %d edges ripped from the neck and capped" % ball_joint(me))
+
+def sub_eye_mat(name, color, glow=1.0):
+    """Flat colour, unlit: black base, all emission, `glow` strong."""
+    m = bpy.data.materials.new(name)
+    m.diffuse_color = color
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0, 0, 0, 1)
+    bsdf.inputs["Roughness"].default_value = 1.0
+    for name_ in ("Specular IOR Level", "Specular"):
+        if name_ in bsdf.inputs:
+            bsdf.inputs[name_].default_value = 0.0
+    em = "Emission Color" if "Emission Color" in bsdf.inputs else "Emission"
+    bsdf.inputs[em].default_value = color
+    if "Emission Strength" in bsdf.inputs:
+        bsdf.inputs["Emission Strength"].default_value = glow
+    return m
+def sub_eye_disks(mesh):
+    """The subjugated eyes' disks: an outline (purple) and in front of it the
+    white, each a fan of SUB_SEGS on two rings, hidden small inside the head
+    except in the "subjugated" key."""
+    mesh.materials.append(sub_eye_mat("Char_SubEyeRing", SUB_PURPLE))
+    mesh.materials.append(sub_eye_mat("Char_SubEye", SUB_WHITE, SUB_WHITE_GLOW))
+    ring_mat, white_mat = len(mesh.materials) - 2, len(mesh.materials) - 1
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    deform = bm.verts.layers.deform.verify()
+    skull_g = {g.name: g.index for g in body.vertex_groups}["skull"]
+    shapes = bm.verts.layers.shape
+    made = 0
+    for o, r, shell in sub_eyes:
+        for mat, radius, lift in ((ring_mat, r * (1 + SUB_RING), 0.004), (white_mat, r, 0.008)):
+            centre = on_shell(o, shell + lift)
+            hide = ball + (centre - ball).normalized() * shell * 0.7
+            pts = [Vector()] + [view_right * (radius * f * math.cos(a)) + view_up * (radius * f * math.sin(a))
+                                for f in (0.5, 1.0) for a in (k / SUB_SEGS * math.tau for k in range(SUB_SEGS))]
+            vs = []
+            for p_ in pts:
+                v = bm.verts.new(hide + p_ * 0.05)
+                v[deform][skull_g] = 1.0
+                for key in shapes.values():
+                    v[key] = v.co.copy()
+                v[shapes["subjugated"]] = on_shell(o + p_, shell + lift)
+                vs.append(v)
+            inner, outer = vs[1:1 + SUB_SEGS], vs[1 + SUB_SEGS:]
+            faces = []
+            for k in range(SUB_SEGS):
+                n = (k + 1) % SUB_SEGS
+                faces.append(bm.faces.new((vs[0], inner[k], inner[n])))
+                faces.append(bm.faces.new((inner[k], outer[k], outer[n], inner[n])))
+            for f in faces:
+                f.material_index = mat
+                f.smooth = True
+            # Face the camera (out of the head).
+            f0 = faces[0]
+            a_, b_, c_ = (v[shapes["subjugated"]] for v in f0.verts)
+            if (b_ - a_).cross(c_ - a_).dot(toward_cam) < 0:
+                bmesh.ops.reverse_faces(bm, faces=faces)
+            made += 1
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return made
+print("subjugated eyes: %d disks" % sub_eye_disks(me))
 
 # --- priest's collar (owner request) -------------------------------------------------
 # He has no neck, so the collar is a small stiff ring tucked up under the head
@@ -1107,22 +1184,9 @@ gait("stomp_walk", 32, duty=0.36, reach=0.7, hop=0.012, lift=0.18, kick=2.2, upp
 SUB_BOW = 12    # how far the back sags over (degrees from upright)
 SUB_TILT = 4    # of that, how far the pelvis tips forward
 SUB_CRANE = 10  # the head tipped back to look ahead
-def hang_arm(side, parent, swing=0.0, out=0.0):
-    """The upper arm's turn (as clips give it) that points the arm plumb at the
-    ground under `parent` (the chest's whole turn, Quaternion), then swung
-    `swing` degrees (+ back) and `out` degrees away from the body: worked out
-    from the arm's own rest direction, so it hangs straight down however far
-    the back bows or wherever the shoulders sit."""
-    bone_ = rig.data.bones[f"upper_arm.{side}"]
-    rest = (bone_.tail_local - bone_.head_local).normalized()
-    sx = 1 if side == "L" else -1
-    down = Quaternion(Vector((1, 0, 0)), math.radians(swing)) @ Quaternion(Vector((0, 1, 0)), math.radians(-sx * out)) @ Vector((0, 0, -1))
-    return rest.rotation_difference(parent.inverted() @ down)
-
 def sub_upper(p, w, breath=0.0, chest_extra=0.0):
     """`chest_extra`: any pelvis tip the spine doesn't cancel (the walk's gait
-    cancels it; standing, it adds), so the bow and the plumb arms come out the
-    same either way."""
+    cancels it; standing, it adds), so the sag comes out the same either way."""
     s = math.sin(p * math.tau)
     x = (p % 0.5) * 2              # through each step, 0 = that foot landing
     slump = math.exp(-x / 0.25)    # sagging onto it, then hauling back up
@@ -1132,16 +1196,12 @@ def sub_upper(p, w, breath=0.0, chest_extra=0.0):
         "chest": chest,
         "head": [(X, -SUB_CRANE + 5 * slump - 2 * breath), (Y, 2 * s), (Z, -3 * cyc(p))],
     }
-    parent = Quaternion(X, math.radians(chest_extra)) @ as_quat(chest)  # the chest's whole turn
-    for side, ph in (("L", 0.0), ("R", 0.5)):
-        # Dead weight: plumb under the shoulder, swaying loosely a good beat
-        # behind the steps (a pendulum knocked by each landing), the forearm
-        # trailing further and the hand flopping last.
-        lag = math.sin((p - ph - 0.22) * math.tau)
-        rots[f"upper_arm.{side}"] = hang_arm(side, parent, swing=10 * lag + 4 * slump, out=3)
-        trail = math.sin((p - ph - 0.34) * math.tau)
-        rots[f"forearm.{side}"] = [(X, -(5 + 6 * max(0.0, trail) + 3 * slump))]
-        rots[f"hand.{side}"] = [(X, -10 * math.sin((p - ph - 0.44) * math.tau))]
+    for side, sx in (("L", 1), ("R", -1)):
+        # Totally loose (owner): a slack hang from the shoulder, elbows soft;
+        # the game's loose arm springs do all the swinging and flopping.
+        rots[f"upper_arm.{side}"] = [(Y, sx * 22)]  # sagged in from the rest pose's A
+        rots[f"forearm.{side}"] = [(X, -9)]
+        rots[f"hand.{side}"] = [(X, -6)]
     return rots, {"chest": 1 - 0.02 * slump + 0.015 * breath, "belly": 1 - 0.04 * slump}
 
 gait("subjugated_walk", 36, duty=0.4, reach=0.45, hop=0.01, lift=0.06, kick=1.6, upper_fn=sub_upper,
@@ -1155,12 +1215,6 @@ def sub_idle_pose(p):
     breath = math.sin(p * math.tau * 2)  # two breaths a loop
     rots, stretch = sub_upper(0.25, 0.5, breath, chest_extra=SUB_TILT)
     rots["chest"] = [(X, SUB_BOW - SUB_TILT + 2 * breath)]
-    parent = Quaternion(X, math.radians(SUB_BOW + 2 * breath))
-    for side, sx in (("L", 1), ("R", -1)):
-        sway = 2.5 * math.sin(p * math.tau + sx)  # hanging, barely swaying
-        rots[f"upper_arm.{side}"] = hang_arm(side, parent, swing=sway, out=3)
-        rots[f"forearm.{side}"] = [(X, -(5 + 1.5 * math.sin(p * math.tau + sx - 0.6)))]
-        rots[f"hand.{side}"] = [(X, -4 * math.sin(p * math.tau + sx - 1.2))]
     pelvis = Quaternion(X, math.radians(SUB_TILT))
     return (rots, pelvis, Vector((0.0, 0.0, -0.025 - 0.004 * breath)),
             {"L": (0.0, 0.0, 0.0), "R": (0.0, 0.0, 0.0)}, stretch)
@@ -2281,14 +2335,15 @@ def plain(mat, color):
             mat.node_tree.links.remove(link)
         bsdf.inputs["Base Color"].default_value = color
 for mat in me.materials:
-    plain(mat, VILLAGER_EYES if mat.name.startswith("Char_Eyes") else VILLAGER_SKIN)
+    if not mat.name.startswith("Char_SubEye"):  # the subjugated eyes keep their colours
+        plain(mat, VILLAGER_EYES if mat.name.startswith("Char_Eyes") else VILLAGER_SKIN)
 bpy.ops.object.select_all(action='DESELECT')
 bpy.context.view_layer.objects.active = body
 body.select_set(True)
 bpy.ops.object.mode_set(mode='EDIT')
 bm = bmesh.from_edit_mesh(me)
 for f in bm.faces:
-    f.select = f.material_index in head_mat + eye_mat
+    f.select = f.material_index in head_mat + eye_mat or me.materials[f.material_index].name.startswith("Char_SubEye")
 bmesh.update_edit_mesh(me)
 bpy.ops.mesh.separate(type='SELECTED')
 bpy.ops.object.mode_set(mode='OBJECT')

@@ -225,8 +225,11 @@ var subjugated := false:
 		subjugated = on and not _is_player()
 ## While subjugated the arm springs loosen to this (and `subjugated_arm_damping`),
 ## so the dangling arms swing further, lag more and settle slower: dead weight.
-@export var subjugated_arm_hz := 1.3
-@export var subjugated_arm_damping := 0.12
+## The elbows and wrists go as slack (`subjugated_noodle_hz`, `_damping`).
+@export var subjugated_noodle_hz := 2.6
+@export var subjugated_noodle_damping := 0.1
+@export var subjugated_arm_hz := 0.85
+@export var subjugated_arm_damping := 0.07
 ## While subjugated the villager twitches (see Twitch): this much (0..1),
 ## eased in and out over `twitch_fade` seconds.
 @export var subjugated_twitch := 1.0
@@ -235,7 +238,7 @@ var subjugated := false:
 ## eased over `goo_fade` seconds) and its head hangs looser (`subjugated_head_hz`).
 @export var subjugated_goo := 1.0
 @export var goo_fade := 1.0
-@export var subjugated_head_hz := 1.6
+@export var subjugated_head_hz := 1.3
 var _arm_spring := Vector2(-1, -1)  # the follow-through's own (hz, damping)
 ## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
 var scowl_hold := false
@@ -693,8 +696,8 @@ func _update_follow(delta: float) -> void:
 	_follow.arm_hz = arm_hz
 	_follow.arm_damping = arm_damping
 	_follow.arm_push = arm_push
-	_follow.noodle_hz = noodle_hz
-	_follow.noodle_damping = noodle_damping
+	_follow.noodle_hz = subjugated_noodle_hz if subjugated else noodle_hz
+	_follow.noodle_damping = subjugated_noodle_damping if subjugated else noodle_damping
 	_follow.noodle_lag = noodle_lag
 	_follow.noodle_max = deg_to_rad(noodle_max_degrees)
 	# Momentum: the lift creeps up after the spin, and drops a little faster.

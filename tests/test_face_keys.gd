@@ -20,6 +20,79 @@ func check(ok: bool, what: String) -> void:
 ## height (its pitch; the face's own sway left out, so the numbers hold
 ## still): one PackedVector2Array per eye (left, right), three corners a
 ## triangle.
+## The screen bounds (pixels) of each of a material's two disks (left, right)
+## in the "subjugated" key, or [] if the mesh hasn't got them.
+func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: float) -> Array:
+	var mesh := mi.mesh as ArrayMesh
+	var k: int = mi.find_blend_shape_by_name(&"subjugated") if mesh else -1
+	if k < 0:
+		return []
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		if mat == null or mat.resource_name != mat_name:
+			continue
+		var shape: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[k][Mesh.ARRAY_VERTEX]
+		var size := mi.global_transform.basis.get_scale().x / px
+		var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
+		var screen_up := Vector3(0, cos(pitch), -sin(pitch))
+		var sides := [PackedVector2Array(), PackedVector2Array()]
+		for v in shape:
+			sides[1 if v.x > 0.0 else 0].append(Vector2(v.x, -v.dot(screen_up)) * size)
+		return [_bounds(sides[0]), _bounds(sides[1])]
+	return []
+
+
+func _bounds(pts: PackedVector2Array) -> Rect2:
+	var r := Rect2(pts[0], Vector2.ZERO)
+	for p in pts:
+		r = r.expand(p)
+	return r
+
+
+## Whether a material is a flat, unlit `color` (all emission, no lit base),
+## at least `energy` strong.
+func _flat(mi: MeshInstance3D, mat_name: String, color: Color, energy := 1.0) -> bool:
+	var mesh := mi.mesh as ArrayMesh
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s) as StandardMaterial3D
+		if mat and mat.resource_name == mat_name:
+			var e := mat.emission
+			return mat.emission_enabled and mat.albedo_color.v < 0.02 and mat.emission_energy_multiplier >= energy \
+				and absf(e.r - color.r) < 0.03 and absf(e.g - color.g) < 0.03 and absf(e.b - color.b) < 0.03
+	return false
+
+
+## Whether, in the "subjugated" key, the dark eye pills shrink well inside the head.
+func _pill_hidden(mi: MeshInstance3D) -> bool:
+	var mesh := mi.mesh as ArrayMesh
+	var k: int = mi.find_blend_shape_by_name(&"subjugated")
+	for s in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(s)
+		if mat == null or not mat.resource_name.begins_with("Char_Eyes"):
+			continue
+		var base: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var shape: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[k][Mesh.ARRAY_VERTEX]
+		var spread_before := 0.0
+		var spread_after := 0.0
+		for side in 2:  # each eye on its own (both share the surface)
+			var cb := Vector3.ZERO
+			var ca := Vector3.ZERO
+			var n := 0
+			for i in base.size():
+				if (base[i].x > 0.0) == (side == 1):
+					cb += base[i]
+					ca += shape[i]
+					n += 1
+			cb /= maxf(1, n)
+			ca /= maxf(1, n)
+			for i in base.size():
+				if (base[i].x > 0.0) == (side == 1):
+					spread_before = maxf(spread_before, base[i].distance_to(cb))
+					spread_after = maxf(spread_after, shape[i].distance_to(ca))
+		return spread_after < spread_before * 0.3
+	return false
+
+
 func eyes_on_screen(mi: MeshInstance3D, key: StringName, cam: Camera3D, px: float) -> Array:
 	var mesh := mi.mesh as ArrayMesh
 	var k: int = mi.find_blend_shape_by_name(key) if mesh else -1
@@ -146,24 +219,40 @@ func _initialize() -> void:
 					gap = minf(gap, absf(p.x - q.x))
 			check(gap >= 2.0, "and stay two pixels or more apart (%.2f px)" % gap)
 
-	print("Subjugated eyes (villagers only): drifted apart, lids sloping down outward")
+	print("Subjugated eyes (villagers only): perfect circles, pure white, purple outline, far apart")
 	player.visual.set(&"subjugated", true)
 	check(not player.visual.get(&"subjugated"), "the Imp can't be subjugated")
-	for who: CharacterMotor in [villager]:
-		var label := "the Imp" if who == player else "the villager"
-		for mi in who.visual.find_children("*", "MeshInstance3D", true, false):
-			var eyes := eyes_on_screen(mi, &"subjugated", cam, px)
-			var plain := eyes_on_screen(mi, &"annoyed", cam, px)  # moves nothing sideways
-			if eyes.is_empty() or plain.is_empty():
-				continue
-			var a := slant(eyes[0])
-			var b := slant(eyes[1])
-			var drift := minf(a.z - slant(plain[0]).z, b.z - slant(plain[1]).z)
-			print("    %s: lid drops %.2f / %.2f px, outside end %.2f / %.2f px tall, drifted %.2f px" % [label, a.x, b.x, a.y, b.y, drift])
-			check(minf(a.x, b.x) >= 2.0, "%s's lids slope down from inside to outside (%.2f px)" % [label, minf(a.x, b.x)])
-			check(minf(a.y, b.y) >= 2.0, "and the outside end stays two pixels or more tall (%.2f px)" % minf(a.y, b.y))
-			check(drift >= 3.0, "the eyes drift far apart, mindless (%.2f px each)" % drift)
-			check(absf(a.x - b.x) < 0.3 and absf(a.y - b.y) < 0.3, "both eyes match")
+	var found := false
+	for mi in villager.visual.find_children("*", "MeshInstance3D", true, false):
+		var white := disk_on_screen(mi, "Char_SubEye", cam, px)
+		var ring := disk_on_screen(mi, "Char_SubEyeRing", cam, px)
+		var plain := eyes_on_screen(mi, &"annoyed", cam, px)  # where the eyes normally sit
+		if white.is_empty() or ring.is_empty():
+			continue
+		found = true
+		var round_worst := 0.0
+		var outline := INF
+		var size := INF
+		var drift := INF
+		for side in 2:
+			var w: Rect2 = white[side]
+			var r: Rect2 = ring[side]
+			round_worst = maxf(round_worst, absf(w.size.x / w.size.y - 1.0))
+			size = minf(size, minf(w.size.x, w.size.y))
+			outline = minf(outline, minf(w.position.x - r.position.x, r.end.x - w.end.x))
+			outline = minf(outline, minf(w.position.y - r.position.y, r.end.y - w.end.y))
+			if not plain.is_empty():
+				var pill := _bounds(plain[side])
+				drift = minf(drift, absf(w.get_center().x) - absf(pill.get_center().x))
+		print("    the villager: white %.1f px across, %.0f%% off round, outline %.2f px, drifted %.2f px" % [size, round_worst * 100.0, outline, drift])
+		check(round_worst < 0.08, "each eye a circle (%.0f%% off round at worst)" % (round_worst * 100.0))
+		check(size >= 4.0, "big enough to read (%.1f px across)" % size)
+		check(outline >= 1.0, "ringed by a purple outline a pixel or more wide (%.2f px)" % outline)
+		check(drift >= 2.5, "drifted far apart, mindless (%.2f px each)" % drift)
+		check(_flat(mi, "Char_SubEye", Color.WHITE, 4.0) and _flat(mi, "Char_SubEyeRing", Color(0.46, 0.2, 0.66)),
+			"stark pure white (glowing past the tonemapper), outlined in the Imp's purple, unlit")
+		check(_pill_hidden(mi), "the dark eyes sink out of sight under them")
+	check(found, "the villager has the subjugated eyes")
 
 	print("No blinking during an emotion")
 	for who: CharacterMotor in [player, villager]:

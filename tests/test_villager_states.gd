@@ -357,8 +357,9 @@ func _initialize() -> void:
 		await physics_frame
 		for off: Vector3 in ft.goo_offsets:
 			still_sway = maxf(still_sway, rad_to_deg(off.length()))
-	check(still_sway > 3.0, "standing, it sways like goo (up to %.0f deg a joint)" % still_sway)
+	check(still_sway > 8.0, "standing, it sways like goo (up to %.0f deg a joint)" % still_sway)
 	brain.process_mode = Node.PROCESS_MODE_DISABLED
+	var goo_spot := villager.global_position
 	villager.move_direction = Vector3.RIGHT
 	await frames(90)
 	villager.move_direction = Vector3.ZERO
@@ -371,9 +372,11 @@ func _initialize() -> void:
 			flop = maxf(flop, rad_to_deg(off.length()))
 			sum += off.length()
 		bent = maxf(bent, rad_to_deg(sum))
+	villager.teleport(goo_spot)  # back where it was, for what follows
+	await frames(2)
 	brain.process_mode = Node.PROCESS_MODE_INHERIT
-	check(flop > 8.0, "walking and stopping, its back flops about (up to %.0f deg a joint)" % flop)
-	check(flop <= rad_to_deg(ft.goo_max) + 0.1 and bent < 45.0, "bending, never folding (%.0f deg at most a joint, %.0f deg in all)" % [flop, bent])
+	check(flop > 12.0, "walking and stopping, its back flops about (up to %.0f deg a joint)" % flop)
+	check(flop <= rad_to_deg(ft.goo_max) + 0.1 and bent < 60.0, "bending, never folding (%.0f deg at most a joint, %.0f deg in all)" % [flop, bent])
 	villager.visual.subjugated = false
 	await frames(120)
 	check(tw.amount == 0.0 and rad_to_deg(tw.head_now.length()) < 1.0, "freed, it settles (head %.1f deg off)" % rad_to_deg(tw.head_now.length()))

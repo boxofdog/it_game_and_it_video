@@ -109,14 +109,14 @@ const TUCK_SHARES := {"lowerback": 0.2, "midsection": 0.35, "chest": 0.45}
 ## `goo_wander_hz`. It only bends, never twists, and at most `goo_max` radians a
 ## joint, so the body never folds. Twitches (Twitch) land underneath it.
 var goo := 0.0
-var goo_hz := 1.3
-var goo_damping := 0.16
-var goo_push := 0.028
+var goo_hz := 1.05
+var goo_damping := 0.12
+var goo_push := 0.04
 var goo_bounce := 0.035
-var goo_lag := 0.45
-var goo_wander := deg_to_rad(6.0)
+var goo_lag := 0.6
+var goo_wander := deg_to_rad(8.0)
 var goo_wander_hz := 0.35
-var goo_max := deg_to_rad(15.0)
+var goo_max := deg_to_rad(19.0)
 var goo_offsets: Array[Vector3] = []
 var _goo_vels: Array[Vector3] = []
 var _goo_time := 0.0
