@@ -16,6 +16,11 @@ extends Node
 ##   after it was last moved it pops back to its starting spot, as it does
 ##   whenever MOTIONLESS is picked again.
 ##
+## Shooed (`scurry`, when a structure is placed over it from the overlook):
+## in TESTING or MOTIONLESS it jumps a little, startled, and scurries off at
+## a sprint to the nearest open spot clear of the building site (proposal,
+## awaiting owner review). STATIC stands its ground.
+##
 ## Interactions (INT-01, not built yet) will treat it like any villager in
 ## TESTING and MOTIONLESS.
 
@@ -39,6 +44,12 @@ enum Mode { TESTING, STATIC, MOTIONLESS }
 @export var notice_distance := 3.0
 @export var turn_after := 60.0
 @export var turn_rate := 2.5
+@export_group("Shooed")
+## The startled jump (upward speed, m/s), how long it hangs before it runs,
+## and how long it'll scurry before giving up on reaching its spot.
+@export var hop_speed := 2.3
+@export var hop_time := 0.22
+@export var scurry_limit := 3.0
 @export_group("Motionless")
 ## Seconds after it was last moved before it pops back to its spot.
 @export var return_after := 10.0
@@ -57,6 +68,11 @@ var _stuck := 0.0
 var _last_pos := Vector3.ZERO
 var _last_spot := Vector3.ZERO
 var _turning := false
+## Shooed: seconds left of the startled hop, then of scurrying, and where to.
+var scurrying := false
+var _hop_left := 0.0
+var _scurry_left := 0.0
+var _scurry_goal := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -122,6 +138,9 @@ func _physics_process(delta: float) -> void:
 		_motor.frozen = false
 	if _motor == null or _motor.ragdoll == null or _motor.ragdoll.limp or _motor.frozen:
 		return
+	if scurrying:
+		_scurry(delta)
+		return
 	match mode:
 		Mode.STATIC:
 			_motor.move_direction = Vector3.ZERO
@@ -134,6 +153,72 @@ func _physics_process(delta: float) -> void:
 		Mode.TESTING:
 			_wander(delta)
 			_notice(delta, not _walking)
+
+
+## Shooed off `area` (tiles: a building site): jump, startled, and scurry
+## to the nearest open spot clear of it, away from its middle. False if it
+## can't (STATIC, limp, busy, or nowhere to go).
+func scurry(area: Rect2i) -> bool:
+	if mode == Mode.STATIC or _motor == null or _motor.frozen or (_motor.ragdoll and (_motor.ragdoll.limp or _motor.ragdoll.rising)):
+		return false
+	if scurrying:
+		return true
+	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	if grid == null:
+		return false
+	var here := grid.world_to_cell(_motor.global_position)
+	var middle := Vector2(area.position) + Vector2(area.size) * 0.5 - Vector2(0.5, 0.5)
+	var clear := area.grow(1)
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	var search := area.grow(5)
+	for x in range(search.position.x, search.end.x):
+		for z in range(search.position.y, search.end.y):
+			var c := Vector2i(x, z)
+			if clear.has_point(c) or not grid.in_bounds(c) or not grid.is_walkable(c) \
+					or grid.get_level(c) != grid.get_level(here) or grid.get_water_depth_at(grid.cell_to_world(c)) > 0.0 \
+					or grid.get_kind(c) in [WorldGrid.Kind.STAIRS, WorldGrid.Kind.RAMP]:
+				continue
+			# Near, and away from the middle of the site rather than across it.
+			var score := Vector2(c - here).length() - 0.6 * Vector2(c).distance_to(middle)
+			if score < best_score:
+				best_score = score
+				best = c
+	if best.x < 0:
+		return false
+	_scurry_goal = grid.cell_to_world(best)
+	scurrying = true
+	_hop_left = hop_time
+	_scurry_left = scurry_limit
+	_walking = false
+	_turning = false
+	_motor.move_direction = Vector3.ZERO
+	_motor.velocity.y = hop_speed
+	if _motor.visual:
+		_motor.visual.set_head_look()
+		_motor.visual.motion_event(&"startle")
+	return true
+
+
+func _scurry(delta: float) -> void:
+	if _hop_left > 0.0:
+		_hop_left -= delta
+		_motor.move_direction = Vector3.ZERO
+		return
+	var to := _scurry_goal - _motor.global_position
+	to.y = 0.0
+	_scurry_left -= delta
+	if to.length() < 0.25 or _scurry_left <= 0.0:
+		scurrying = false
+		_motor.sprinting = false
+		_motor.move_direction = Vector3.ZERO
+		_pause = randf_range(1.5, 3.0)
+		_last_spot = Vector3.INF  # MOTIONLESS: counts as just moved
+		return
+	if not _motor.sprinting and _motor.visual:
+		_motor.visual.motion_event(&"start_sprint")
+	_motor.sprinting = true
+	_motor.move_direction = to.normalized()
 
 
 ## Play `clip` once where it stands (debug menu), held still till it ends.
@@ -233,6 +318,11 @@ func _count_back(delta: float) -> void:
 		return_in = return_after
 	return_in -= delta
 	if return_in <= 0.0:
+		var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+		if grid and not grid.is_walkable(grid.world_to_cell(home)):
+			home = _motor.global_position  # something's been built on its spot: this is home now
+			return_in = -1.0
+			return
 		go_home()
 
 

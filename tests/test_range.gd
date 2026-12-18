@@ -51,6 +51,8 @@ func _initialize() -> void:
 
 	print("Collisions")
 	var villager: CharacterMotor = main.find_child("TestVillager", true, false)
+	villager.get_node("Brain").set_mode(VillagerBrain.Mode.STATIC)  # it wanders by default
+	await physics_frame
 	var v_at := villager.global_position
 	await _walk(Vector3(9, 0.05, 6.5), Vector3(0, 0, 1))
 	check(player.global_position.z < 9.25 - 0.25, "the wall stops him (%.2f short of it)" % (9.25 - player.global_position.z))

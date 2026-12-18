@@ -19,11 +19,15 @@ extends Node3D
 ## up to look down over the map (IsoCamera.set_overlook; pan with the
 ## movement controls, tilt while held, springing back), the Imp is hidden
 ## and there's no reach limit. Kinds sunk into the ground (WorldObjects.
-## INSETS) show their ghost through the ground over them.
+## INSETS) show their ghost through the ground over them. Clicking on a spot
+## where only villagers are in the way shoos them: they jump, startled, and
+## scurry off (VillagerBrain.scurry); click again once they're clear.
 
 signal placement_started(kind: String)
 signal placed(id: String, body: Node3D)
 signal cancelled
+## Villagers were shooed off the spot (from the overlook).
+signal shooed(villagers: Array)
 
 const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
 const INSET_GHOST_SHADER := preload("res://shaders/placement_ghost_inset.gdshader")
@@ -65,6 +69,9 @@ var cursor_hidden := false
 var overlook := false
 var _camera: IsoCamera
 var _was_visible := true
+## Villagers that are all that stand in the way of the spot (it would fit
+## without them).
+var in_the_way: Array[CharacterMotor] = []
 ## Parts of him drawn on their own (top_level: his smoke hair), hidden too.
 var _hidden_parts: Array[Node3D] = []
 var _footprint := AABB()
@@ -157,6 +164,9 @@ func begin(kind: String) -> bool:
 ## Place it where it is, for good. Returns its object ID, or "" if it can't
 ## go there (and keeps placing).
 func confirm() -> String:
+	if is_placing() and not valid and overlook and not in_the_way.is_empty():
+		_shoo()
+		return ""
 	if not is_placing() or not valid:
 		return ""
 	var objects := _grid().objects
@@ -285,6 +295,7 @@ func _process(delta: float) -> void:
 		var cam := _player.get_viewport().get_camera_3d()
 		if cam:
 			aim_at_screen(cam, _player.get_viewport().get_mouse_position())
+	valid = _fits(_grid())  # things move: shooed villagers clear off, others wander in
 	ghost.global_position = ghost.global_position.lerp(target, 1.0 - exp(-glide * delta))
 	_ghost_mat.set_shader_parameter("invalid", 0.0 if valid else 1.0)
 	if not overlook:
@@ -361,6 +372,7 @@ func aim_at_world(point: Vector3, normal := Vector3.UP) -> void:
 ## Whether it can go at `cell`: somewhere the world takes it, in his reach,
 ## and clear of everyone.
 func _fits(grid: WorldGrid) -> bool:
+	in_the_way.clear()
 	if not grid.objects.can_place(grid, placing, cell, turns):
 		return false
 	var flat := Vector2(target.x - _player.global_position.x, target.z - _player.global_position.z)
@@ -374,12 +386,30 @@ func _fits(grid: WorldGrid) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = Transform3D(Basis(), target + Vector3(_footprint.get_center().x, size.y * 0.5 + 0.02, _footprint.get_center().z))
+	var blocked := false
 	for hit in get_world_3d().direct_space_state.intersect_shape(query, 8):
 		if overlook and (hit.collider == _player or (hit.collider is PhysicalBone3D and _player.is_ancestor_of(hit.collider))):
 			continue
-		if hit.collider is CharacterBody3D or hit.collider is PhysicalBone3D:
+		if hit.collider is CharacterMotor and hit.collider != _player:
+			if not in_the_way.has(hit.collider):
+				in_the_way.append(hit.collider)
+			blocked = true
+		elif hit.collider is CharacterBody3D or hit.collider is PhysicalBone3D:
+			in_the_way.clear()
 			return false
-	return true
+	return not blocked
+
+
+## Everyone standing on the building site jumps and scurries off.
+func _shoo() -> void:
+	var area := _grid().objects.footprint(placing, cell, turns)
+	var went: Array = []
+	for villager in in_the_way:
+		for child in villager.get_children():
+			if child is VillagerBrain and (child as VillagerBrain).scurry(area):
+				went.append(villager)
+	if not went.is_empty():
+		shooed.emit(went)
 
 
 ## A structure set down over the (hidden) Imp: he steps out to the nearest

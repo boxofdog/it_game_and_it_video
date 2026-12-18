@@ -21,3 +21,4 @@ shape = SubResource("Shape_body")
 
 [node name="Brain" type="Node" parent="."]
 script = ExtResource("3_brain")
+mode = 0

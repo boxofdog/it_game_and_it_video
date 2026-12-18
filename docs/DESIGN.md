@@ -58,6 +58,7 @@ The village follows local real time. Terrain changes and placed objects persist.
 - Movement controls pan the map. Holding R/F, the right stick or a middle-mouse drag tilts the view, which springs back on release.
 - There is no reach limit. A sunken structure's ghost shows through the ground as a hole.
 - On confirmation the hole is cut into the terrain and the water wells up. If it lands where the Imp stood, he steps aside.
+- If only villagers are in the way, clicking shoos them. They jump a little, startled, and scurry clear. The next click places it. A Static villager won't budge.
 
 ## Villager continuity and housing
 

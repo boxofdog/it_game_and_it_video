@@ -191,6 +191,82 @@ func _initialize() -> void:
 	var again := grid.objects.body(id) as TestPond
 	check(again != null and _hole_ok(grid, spec)[0] == 0 and _hole_ok(grid, spec)[1] > 0, "and the pond comes back, hole and all")
 
+	print("Shooing a villager off the site")
+	var villager_motor := main.find_child("TestVillager", true, false) as CharacterMotor
+	var brain := villager_motor.get_node("Brain") as VillagerBrain
+	var fresh := (load("res://scenes/characters/test_villager.tscn") as PackedScene).instantiate()
+	check(fresh.get_node("Brain").mode == VillagerBrain.Mode.TESTING, "the test villager wanders about by default (Testing)")
+	fresh.free()
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)  # held still, so the test knows where it is
+	# Its own spawn tile is reserved, so stand it on open ground nearby, as
+	# if it had wandered there.
+	var start := grid.world_to_cell(villager_motor.global_position)
+	var open := Vector2i(-1, -1)
+	for r in range(2, 10):
+		for x in range(-r, r + 1):
+			for z in range(-r, r + 1):
+				var c := start + Vector2i(x, z)
+				if open.x < 0 and grid.objects.can_place(grid, "test_pond", c - Vector2i(1, 0), 0) \
+						and grid.objects.can_place(grid, "test_pond", c - Vector2i(1, 3), 0) \
+						and grid.objects.can_place(grid, "test_pond", c + Vector2i(3, 0), 0):
+					open = c
+	brain.home = grid.cell_to_world(open)
+	brain.go_home()
+	for i in 20: await physics_frame
+	var vcell := grid.world_to_cell(villager_motor.global_position)
+	var site := vcell - Vector2i(1, 0)
+	check(grid.objects.can_place(grid, "test_pond", site, 0), "(the villager stands on otherwise open ground: %s)" % vcell)
+	check(placer.begin("test_pond"), "begins placing")
+	placer.aim_at_world(grid.cell_to_world(site))
+	await process_frame
+	check(not placer.valid and placer.in_the_way.has(villager_motor), "it won't go on the villager, who's all that's in the way")
+	var floor_y := villager_motor.global_position.y
+	var shooed_ok := [false]  # (a lambda can't assign an outer local)
+	placer.shooed.connect(func(v: Array) -> void: shooed_ok[0] = v.has(villager_motor), CONNECT_ONE_SHOT)
+	check(placer.confirm() == "" and placer.is_placing(), "clicking doesn't place it yet")
+	check(shooed_ok[0] and brain.scurrying, "it shoos the villager")
+	var highest := 0.0
+	var sprinted := false
+	var stretched := 0.0
+	var vis := villager_motor.visual as GlbCharacterVisual
+	var frames := 0
+	while (brain.scurrying or not placer.valid) and frames < 300:
+		await physics_frame
+		frames += 1
+		highest = maxf(highest, villager_motor.global_position.y - floor_y)
+		sprinted = sprinted or villager_motor.sprinting
+		stretched = maxf(stretched, vis._stretch)
+	check(highest > 0.12 and highest < 0.4, "it jumps a little, startled (%.2f m)" % highest)
+	check(stretched > 0.03, "jolting up with a stretch (%.0f%%)" % (stretched * 100.0))
+	check(sprinted, "and scurries off at a sprint")
+	var out := grid.world_to_cell(villager_motor.global_position)
+	var area_s := grid.objects.footprint("test_pond", site, 0)
+	check(not area_s.grow(1).has_point(out), "clear of the site (%s → %s) in %.1f s" % [vcell, out, frames / 60.0])
+	check(placer.valid and placer.in_the_way.is_empty(), "the ghost turns back to purple once it's gone")
+	var built := placer.confirm()
+	check(built != "", "and the next click places it")
+	brain.return_in = 0.01
+	for i in 3: await physics_frame
+	check(not area_s.has_point(grid.world_to_cell(villager_motor.global_position)), "it doesn't pop back home into the pond (home is where it is now)")
+
+	grid.objects.remove(built)
+	print("A Static villager stands its ground")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+	brain.home = villager_motor.global_position
+	brain.go_home()
+	for i in 10: await physics_frame
+	var scell := grid.world_to_cell(villager_motor.global_position)
+	var site2 := scell - Vector2i(1, 0)
+	if grid.objects.can_place(grid, "test_pond", site2, 0):
+		placer.begin("test_pond")
+		placer.aim_at_world(grid.cell_to_world(site2))
+		await process_frame
+		check(placer.confirm() == "" and not brain.scurrying, "Static: it won't budge, so nothing's placed")
+		placer.cancel()
+	else:
+		check(false, "(no open ground round the Static villager: %s)" % scell)
+	brain.set_mode(VillagerBrain.Mode.TESTING)
+
 	print("Debug menu")
 	menu.set_open(true)
 	menu.place("test_pond")

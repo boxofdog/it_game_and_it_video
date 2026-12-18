@@ -172,6 +172,8 @@ var _spin_phase := 0.0
 @export var release_time := 0.3
 @export var release_kick := 520.0
 @export var release_lean := 70.0
+## Startled (shooed off a building site): how hard the arms flap up.
+@export var startle_flap := 420.0
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -768,6 +770,14 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 				_follow.recoil(deg_to_rad(release_kick) * amount)
 			_stretch_vel += 0.45
 			_lean_vel -= release_lean * amount
+		&"startle":
+			# Shooed off a building site: a jolt up with a blink, arms
+			# flapping up and rocking back, before scurrying off.
+			blink()
+			_stretch_vel += 1.5 * amount
+			_lean_vel -= 140.0 * amount
+			if _follow:
+				_follow.recoil(deg_to_rad(startle_flap) * amount)
 		&"scramble":
 			_stretch_vel += pivot_push
 			_scramble = scramble_time

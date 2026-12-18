@@ -39,7 +39,7 @@ Read **Requires** as direct prerequisites. Independent work can overlap. Dash me
 | ✓ | `VILL-01` | — | Read local time and date, adjust time through the debug menu and measure absence from UTC logout or the last checkpoint. |
 | ○ | `SOC-02` | VILL-01, BASE-06, TECH-01 | Follow a daily schedule, navigate around obstacles and recover when a route changes. |
 | ○ | `PLACE-01` | WORLD-07, TECH-01 | Confirm or cancel a tile preview with blocked feedback and the Imp’s channel pose. Cube tested. Rotation, controller aim and owner review remain. |
-| ○ | `PLACE-02` | PLACE-01, BASE-03 | Place structures from a pannable, tiltable map overlook with the Imp hidden. Sunken structures cut persistent terrain holes. Test pond tested. Rotation, controller cursor and owner review remain. |
+| ○ | `PLACE-02` | PLACE-01, BASE-03 | Place structures from a pannable, tiltable map overlook with the Imp hidden. Sunken structures cut persistent terrain holes. Clicking shoos villagers off the site. Test pond tested. Rotation, controller cursor and owner review remain. |
 | ○ | `ITEM-01` | — | Register item IDs, names and variants. Add, inspect, transfer and save inventory without duplicating items. |
 | ○ | `VILL-02` | ITEM-01, SLICE-02, SOC-01 | Give and receive gifts with preference reactions. Showing an item leaves ownership unchanged. |
 | ○ | `VILL-03` | CHAR-02, ITEM-01 | Equip, swap and restore compatible placeholder clothing through attachments. |

@@ -95,8 +95,12 @@ func _initialize() -> void:
 	brain = villager.get_node("Brain")
 	var home := brain.home
 
+	check(brain.mode == VillagerBrain.Mode.TESTING, "the test villager starts out wandering about (Testing)")
+
 	print("Static")
-	check(brain.mode == VillagerBrain.Mode.STATIC and not villager.pushable, "it starts static, as before")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+	await frames(2)
+	check(brain.mode == VillagerBrain.Mode.STATIC and not villager.pushable, "static: locked to its spot")
 	await push_villager(1.5)
 	check(flat(villager.global_position, home) < 0.05, "walking into it doesn't move it (%.2f m)" % flat(villager.global_position, home))
 
