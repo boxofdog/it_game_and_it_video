@@ -229,6 +229,17 @@ func grumpy_villagers() -> void:
 		(b as VillagerBrain).stroll_now()
 
 
+## Villagers bow over and trudge (subjugated_walk, subjugated_idle) until
+## switched off; a Testing villager strolls off to show it.
+func set_villager_subjugated(on: bool) -> void:
+	for b in _brains():
+		var v := (b.get_parent() as CharacterMotor).visual
+		if v:
+			v.set(&"subjugated", on)
+		if on:
+			(b as VillagerBrain).stroll_now()
+
+
 ## Villagers hold a scowl (on any head with a "scowl" key).
 func set_villager_scowl(on: bool) -> void:
 	for b in _brains():
@@ -519,7 +530,9 @@ func _build() -> void:
 	grid = _section(box, "Animations", 3, "Closes the menu.")
 	for c in VILLAGER_ANIMS:
 		_button(grid, c[0], play_villagers.bind(c[1]))
-	_button(_section(box, "", 1), "Grumpy: stomp about for 10 s", grumpy_villagers)
+	grid = _section(box, "Moods", 1, "Subjugated stays on until switched off; a Testing villager sets off on a stroll to show it.")
+	_button(grid, "Grumpy: stomp about for 10 s", grumpy_villagers)
+	_toggle(grid, "Subjugated: bowed, trudging", false, set_villager_subjugated)
 	grid = _section(box, "Face", 2)
 	_toggle(grid, "Scowl", false, set_villager_scowl)
 	_toggle(grid, "Cheery eyes", false, set_villager_cheery)

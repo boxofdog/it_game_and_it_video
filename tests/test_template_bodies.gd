@@ -3,7 +3,8 @@ extends SceneTree
 ## The player mesh omits covered faces. Every remaining body point must match
 ## the plain villager, including its skin weights so both deform together. And
 ## the villager shares the whole animation set: every clip and face key
-## (blink, scowl, cheery, annoyed) the Imp has (assets/models/README.md).
+## (blink, scowl, cheery, annoyed, subjugated) the Imp has (assets/models/README.md).
+## Subjugated arms hang straight down.
 
 func _initialize() -> void:
 	var player := _body(load("res://assets/models/character_template/character_template.glb"))
@@ -22,9 +23,40 @@ func _initialize() -> void:
 	var imp_keys := _face_keys(load("res://assets/models/character_template/character_template.glb"))
 	print("Villager face keys: ", keys, "; the Imp's: ", imp_keys)
 	var ok := mismatches == 0 and not player.is_empty() and missing.is_empty() and imp_clips.has("stomp_walk")
-	for k in ["blink", "scowl", "cheery", "annoyed"]:
+	for k in ["blink", "scowl", "cheery", "annoyed", "subjugated"]:
 		ok = ok and keys.has(k) and imp_keys.has(k)
+	# Subjugated arms are dead weight: shoulder to hand plumb under the bowed
+	# back while standing, swaying only a little while trudging.
+	var hang: Vector2 = await _arm_hang(load("res://assets/models/villager_template/villager_template.glb"))
+	print("Subjugated arms off plumb (shoulder to hand): standing at most %.1f deg, walking at most %.1f deg" % [hang.x, hang.y])
+	ok = ok and hang.x < 8.0 and hang.y < 20.0
 	quit(0 if ok else 1)
+
+
+## The most either arm (shoulder to hand) leans off straight down, in
+## subjugated_idle (x) and subjugated_walk (y), sampled through each clip.
+func _arm_hang(scene: PackedScene) -> Vector2:
+	var model := scene.instantiate()
+	root.add_child(model)
+	var ap := model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	var sk := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var worst := Vector2.ZERO
+	for k in 2:
+		var clip := "subjugated_idle" if k == 0 else "subjugated_walk"
+		for full in ap.get_animation_list():
+			if String(full).ends_with(clip):
+				ap.play(full)
+				var length := ap.current_animation_length
+				for i in 24:
+					ap.seek(length * i / 24.0, true)
+					ap.advance(0.0)
+					for side in ["L", "R"]:
+						await process_frame
+						var shoulder := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("upper_arm." + side)).origin
+						var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand." + side)).origin
+						worst[k] = maxf(worst[k], rad_to_deg((hand - shoulder).angle_to(Vector3.DOWN)))
+	model.queue_free()
+	return worst
 
 
 func _clips(scene: PackedScene) -> Array:

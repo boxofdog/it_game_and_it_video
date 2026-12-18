@@ -9,7 +9,8 @@ extends Node
 ## for a while (a sneeze). `scowl` drives a "scowl" blend shape too, where a
 ## mesh has one (angry eyes: the lids slant down toward the nose), and
 ## `cheery` a "cheery" one (smiling eyes: folded up into happy crescents) and
-## `annoyed` an "annoyed" one (a flat lid: brow furrowed). Nobody blinks
+## `annoyed` an "annoyed" one (a flat lid: brow furrowed) and `subjugated` a
+## "subjugated" one (eyes drifting apart under lids sloping down outward). Nobody blinks
 ## while an emotion shows (owner request): a blink would break the look, so
 ## blinks wait until the face is plain again (one already under way finishes;
 ## close_eyes() still shuts them, it's not a blink).
@@ -18,6 +19,7 @@ const SHAPE := &"blink"
 const SCOWL_SHAPE := &"scowl"
 const CHEERY_SHAPE := &"cheery"
 const ANNOYED_SHAPE := &"annoyed"
+const SUBJUGATED_SHAPE := &"subjugated"
 
 ## Seconds between blinks (picked at random in this range), and the chance a
 ## blink comes as a quick double.
@@ -36,12 +38,14 @@ var scowl := 0.0
 var cheery := 0.0
 ## How annoyed the eyes look (0 .. 1), on meshes with an "annoyed" shape.
 var annoyed := 0.0
+## How beaten down the eyes look (0 .. 1), on meshes with a "subjugated" shape.
+var subjugated := 0.0
 ## How shut the eyes are now (0 open .. 1 shut).
 var amount := 0.0
 ## Blinks so far (for tests).
 var count := 0
 
-var _meshes: Array = []  # [MeshInstance3D, blink shape index, scowl, cheery and annoyed shape indices or -1]
+var _meshes: Array = []  # [MeshInstance3D, blink shape index, scowl, cheery, annoyed and subjugated shape indices or -1]
 var _wait := 0.0
 var _t := -1.0  # time into the current blink, or < 0 between blinks
 var _hold := 0.0  # extra time to stay shut (close_eyes)
@@ -66,12 +70,12 @@ func refresh() -> void:
 			continue
 		var idx := mesh.find_blend_shape_by_name(SHAPE)
 		if idx >= 0:
-			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE), mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE)])
+			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE), mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE), mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE)])
 
 
-## True while an emotion shows on the face (scowl, cheery or annoyed): no blinking then.
+## True while an emotion shows on the face (scowl, cheery, annoyed or subjugated): no blinking then.
 func emoting() -> bool:
-	return scowl > 0.0 or cheery > 0.0 or annoyed > 0.0
+	return scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0
 
 
 ## True if the character has anything to blink.
@@ -136,3 +140,5 @@ func _apply() -> void:
 				mesh.set_blend_shape_value(entry[3], cheery)
 			if entry[4] >= 0:
 				mesh.set_blend_shape_value(entry[4], annoyed)
+			if entry[5] >= 0:
+				mesh.set_blend_shape_value(entry[5], subjugated)

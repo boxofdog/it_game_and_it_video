@@ -43,6 +43,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 | `scowl` | Lids slant down toward the nose |
 | `cheery` | Even hollow arches, at least two screen pixels thick from the game camera |
 | `annoyed` | Flat upper edge and furrowed brow |
+| `subjugated` | Eyes drift apart under lids sloping down from the inner corner to the outer; villagers only |
 
 Check both templates with [body and clip parity](../../tests/test_template_bodies.gd) and [expression tests](../../tests/test_face_keys.gd).
 

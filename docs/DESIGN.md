@@ -45,6 +45,7 @@ The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smok
 
 - A live villager wanders near home, pauses, notices the Imp and turns toward him. The Imp can nudge them aside.
 - After a tumble, roll face down, gather the pegs, push up and catch the overshoot with a step. Review timing and poses in play.
+- A subjugated villager (villagers only, never the Imp) bows over, cranes the head up and forward, lets the arms hang loose and trudges a softer stomp on the same paths. The idle hunch is a proposal.
 - Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional.
 
 Keep the owner’s prone recovery and grumpy stomp. Review pose and pace using the [ragdoll and animation sources](TECHNICAL.md#characters).

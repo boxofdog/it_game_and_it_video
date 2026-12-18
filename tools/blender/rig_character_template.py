@@ -610,6 +610,30 @@ for isl in islands:
         moved = v + up * (min(u, ANNOYED_LID * half) - u)
         annoyed.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
 annoyed.value = 0.0
+# A shape key "subjugated" (owner request): worn down and beaten. The eyes
+# drift a little apart, and the top of each is cut on a slant, high at the
+# inside corner sloping down to the outside (the opposite of the scowl's).
+# Laid out as the game camera sees the face (like cheery): each eye's points
+# move on screen, then back onto the head along the line of sight.
+SUB_LID_IN = 0.5     # the lid's height at the inside corner (fraction of the half-height above the middle)
+SUB_LID_OUT = -0.3   # ...and at the outside corner
+SUB_APART = 0.4      # how far each eye drifts from the nose (fraction of the pill's half-width)
+subjugated = body.shape_key_add(name="subjugated", from_mix=False)
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    out_ = 1.0 if c.x > 0 else -1.0
+    flat = {i: ((me.vertices[i].co - c).dot(view_right) * out_, (me.vertices[i].co - c).dot(view_up)) for i in isl}
+    half = max(abs(f[1]) for f in flat.values())
+    wide = max(abs(f[0]) for f in flat.values())
+    shell = max((me.vertices[i].co - ball).length for i in isl)
+    for i in isl:
+        x, u = flat[i]
+        lid = half * (SUB_LID_IN + (SUB_LID_OUT - SUB_LID_IN) * (x / wide + 1) / 2)
+        o = c + view_right * ((x + SUB_APART * wide) * out_) + view_up * min(u, lid) - ball
+        b_ = o.dot(toward_cam)
+        k = -b_ + math.sqrt(max(0.0, b_ * b_ - (o.dot(o) - shell * shell)))
+        subjugated.data[i].co = ball + o + toward_cam * k
+subjugated.value = 0.0
 
 # --- priest's collar (owner request) -------------------------------------------------
 # He has no neck, so the collar is a small stiff ring tucked up under the head
@@ -1004,6 +1028,75 @@ def stomp_upper(p, w):
 
 gait("stomp_walk", 32, duty=0.36, reach=0.7, hop=0.012, lift=0.18, kick=2.2, upper_fn=stomp_upper,
      twist=5, hike=7, sway=0.03, tilt=4, toe=24, catch=0.0, low_at=0.03, ground=True)
+
+# Subjugated walk (owner's brief): bowed right over, the head craned up and
+# forward to see where it's going, arms dangling straight down from the
+# shoulders and swinging loosely a beat behind, and labored steps: like the
+# grumpy stomp's heavy, slow tread but without its slam. Each foot drags low
+# and lifts late, the body sinks onto it after it lands and the back slumps a
+# little further with each step before hauling back up. The motor and pathing
+# are unchanged; only the look is (the game plays it at the walking speed).
+SUB_BOW = 55    # how far the back bends over (degrees from upright)
+SUB_TILT = 18   # of that, how far the pelvis tips forward
+SUB_CRANE = 62  # the head tipped back to look ahead
+def hang_arm(side, parent, swing=0.0, out=0.0):
+    """The upper arm's turn (as clips give it) that points the arm plumb at the
+    ground under `parent` (the chest's whole turn, Quaternion), then swung
+    `swing` degrees (+ back) and `out` degrees away from the body: worked out
+    from the arm's own rest direction, so it hangs straight down however far
+    the back bows or wherever the shoulders sit."""
+    bone_ = rig.data.bones[f"upper_arm.{side}"]
+    rest = (bone_.tail_local - bone_.head_local).normalized()
+    sx = 1 if side == "L" else -1
+    down = Quaternion(Vector((1, 0, 0)), math.radians(swing)) @ Quaternion(Vector((0, 1, 0)), math.radians(-sx * out)) @ Vector((0, 0, -1))
+    return rest.rotation_difference(parent.inverted() @ down)
+
+def sub_upper(p, w, breath=0.0, chest_extra=0.0):
+    """`chest_extra`: any pelvis tip the spine doesn't cancel (the walk's gait
+    cancels it; standing, it adds), so the bow and the plumb arms come out the
+    same either way."""
+    s = math.sin(p * math.tau)
+    x = (p % 0.5) * 2              # through each step, 0 = that foot landing
+    slump = math.exp(-x / 0.25)    # sagging onto it, then hauling back up
+    bow = SUB_BOW + 4 * slump + 2 * breath
+    chest = [(X, bow - chest_extra), (Y, 3 * s), (Z, 3 * cyc(p))]
+    rots = {
+        "chest": chest,
+        "head": [(X, -SUB_CRANE + 5 * slump - 2 * breath), (Y, 2 * s), (Z, -3 * cyc(p))],
+    }
+    parent = Quaternion(X, math.radians(chest_extra)) @ as_quat(chest)  # the chest's whole turn
+    for side, ph in (("L", 0.0), ("R", 0.5)):
+        # Dead weight: plumb under the shoulder, swaying loosely a good beat
+        # behind the steps (a pendulum knocked by each landing), the forearm
+        # trailing further and the hand flopping last.
+        lag = math.sin((p - ph - 0.22) * math.tau)
+        rots[f"upper_arm.{side}"] = hang_arm(side, parent, swing=10 * lag + 4 * slump, out=3)
+        trail = math.sin((p - ph - 0.34) * math.tau)
+        rots[f"forearm.{side}"] = [(X, -(5 + 6 * max(0.0, trail) + 3 * slump))]
+        rots[f"hand.{side}"] = [(X, -10 * math.sin((p - ph - 0.44) * math.tau))]
+    return rots, {"chest": 1 - 0.02 * slump + 0.015 * breath, "belly": 1 - 0.04 * slump}
+
+gait("subjugated_walk", 36, duty=0.4, reach=0.45, hop=0.01, lift=0.06, kick=1.6, upper_fn=sub_upper,
+     twist=4, hike=6, sway=0.025, tilt=SUB_TILT, toe=10, catch=0.1, low_at=0.06, ground=True)
+
+# Subjugated idle (proposal): the same bow standing still, so a subjugated
+# villager (villagers only: the Imp is never subjugated) doesn't straighten up whenever it stops: slow, heavy breaths
+# heaving the back, the head bobbing with them, arms hanging and barely swaying.
+new_action("subjugated_idle", 90)
+for f in range(0, 91, 3):
+    p = f / 90
+    breath = math.sin(p * math.tau * 2)  # two breaths a loop
+    rots, stretch = sub_upper(0.25, 0.5, breath, chest_extra=SUB_TILT)
+    rots["chest"] = [(X, SUB_BOW - SUB_TILT + 2 * breath)]
+    parent = Quaternion(X, math.radians(SUB_BOW + 2 * breath))
+    for side, sx in (("L", 1), ("R", -1)):
+        sway = 2.5 * math.sin(p * math.tau + sx)  # hanging, barely swaying
+        rots[f"upper_arm.{side}"] = hang_arm(side, parent, swing=sway, out=3)
+        rots[f"forearm.{side}"] = [(X, -(5 + 1.5 * math.sin(p * math.tau + sx - 0.6)))]
+        rots[f"hand.{side}"] = [(X, -4 * math.sin(p * math.tau + sx - 1.2))]
+    pelvis = Quaternion(X, math.radians(SUB_TILT))
+    key_pose(f, (rots, pelvis, Vector((0.0, 0.0, -0.025 - 0.004 * breath)),
+                 {"L": (0.0, 0.0, 0.0), "R": (0.0, 0.0, 0.0)}, stretch))
 
 # Creep: the gentlest stick tilt. Short, careful little steps, arms tucked up
 # in front and hardly swinging, leaning in and peering ahead (proposal).

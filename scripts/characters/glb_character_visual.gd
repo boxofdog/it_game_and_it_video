@@ -43,11 +43,13 @@ const BONE_ATTACHMENTS := {
 const LOCOMOTION := [&"idle", &"creep", &"walk", &"run"]
 ## Gaits in order of pace; switching between them keeps the step phase.
 const GAITS := [&"creep", &"walk", &"run"]
+## Walks a mood swaps in for the gaits (same pace, different look).
+const MOODY_GAITS := [&"stomp_walk", &"subjugated_walk"]
 ## Transitions locomotion can't interrupt but steering again can.
 const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
-const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"skid", &"clamber", &"sit_slide", &"sit"]
+const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -190,6 +192,20 @@ var natural_speed: Dictionary = {}
 ## Seconds left of a grump after a tantrum (Ragdoll sets it): he scowls, and
 ## stomps (the stomp_walk clip) in place of creeping, walking or running.
 var grumpy := 0.0
+## Subjugated: bowed over, trudging (the subjugated_walk clip in place of
+## creeping, walking or running, at the same speed, so pathing is unchanged)
+## and standing bowed (subjugated_idle), eyes drifting apart under sloping
+## lids (the "subjugated" key), arms hanging loose and floppy (`subjugated_arm_hz`).
+## Wins over a grump. Villagers only: the Imp is never subjugated (on the
+## player it stays off).
+var subjugated := false:
+	set(on):
+		subjugated = on and not _is_player()
+## While subjugated the arm springs loosen to this (and `subjugated_arm_damping`),
+## so the dangling arms swing further, lag more and settle slower: dead weight.
+@export var subjugated_arm_hz := 1.3
+@export var subjugated_arm_damping := 0.12
+var _arm_spring := Vector2(-1, -1)  # the follow-through's own (hz, damping)
 ## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
 var scowl_hold := false
 ## Smiling eyes (the "cheery" key), easing in and out; a scowl wins over it.
@@ -342,7 +358,7 @@ func _measure_strides() -> void:
 	if foot < 0:
 		return
 	var to_world := skeleton.global_transform.basis
-	for clip in GAITS + [&"stomp_walk"]:
+	for clip in GAITS + MOODY_GAITS:
 		if not has_clip(clip):
 			continue
 		var length := animation_player.get_animation(clips[clip]).length
@@ -368,6 +384,16 @@ func _measure_strides() -> void:
 			natural_speed[clip] = speeds[speeds.size() / 2]
 	animation_player.stop()
 	animation_player.seek(0.0, true)
+
+
+## Whether this is the player's body (anywhere under the player).
+func _is_player() -> bool:
+	var at := get_parent()
+	while at:
+		if at.is_in_group(&"player"):
+			return true
+		at = at.get_parent()
+	return false
 
 
 func has_clip(clip: StringName) -> bool:
@@ -444,6 +470,14 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
 		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
 		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
+		# Subjugated: the beaten-down eyes, unless something angrier shows.
+		var beaten := 1.0 if subjugated and blinker.scowl == 0.0 else 0.0
+		blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
+	if _follow:
+		if _arm_spring.x < 0.0:
+			_arm_spring = Vector2(_follow.arm_hz, _follow.arm_damping)
+		_follow.arm_hz = subjugated_arm_hz if subjugated else _arm_spring.x
+		_follow.arm_damping = subjugated_arm_damping if subjugated else _arm_spring.y
 	_update_follow(delta)
 	_update_bank(speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
@@ -468,12 +502,16 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		want = &"creep"  # only when a slow pace is asked for, not passing through one
 	elif speed > 0.3 and has_clip(&"walk"):
 		want = &"walk"
-	if grumpy > 0.0 and want in GAITS and has_clip(&"stomp_walk"):
+	if subjugated and want in GAITS and has_clip(&"subjugated_walk"):
+		want = &"subjugated_walk"
+	elif subjugated and want == &"idle" and has_clip(&"subjugated_idle"):
+		want = &"subjugated_idle"
+	elif grumpy > 0.0 and want in GAITS and has_clip(&"stomp_walk"):
 		want = &"stomp_walk"
 	if want != current and has_clip(want):
 		# Keep the step phase when switching gaits.
 		var phase := 0.0
-		var both := (current in GAITS or current == &"stomp_walk") and (want in GAITS or want == &"stomp_walk")
+		var both := (current in GAITS or current in MOODY_GAITS) and (want in GAITS or want in MOODY_GAITS)
 		if both:
 			phase = animation_player.current_animation_position / maxf(animation_player.current_animation_length, 0.001)
 		animation_player.play(clips[want], gait_blend if both else blend_time)
@@ -485,6 +523,7 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			animation_player.speed_scale = _gait_rate(current, speed, creep_at, jog_at) * _climb_cadence()
 		&"clamber": animation_player.speed_scale = clampf(speed / clamber_speed, 0.5, 1.3)
 		&"stomp_walk": animation_player.speed_scale = clampf(speed / natural_speed.get(&"stomp_walk", 1.0), 0.3, 1.6)
+		&"subjugated_walk": animation_player.speed_scale = clampf(speed / natural_speed.get(&"subjugated_walk", 1.0), 0.3, 2.0)
 		&"run":
 			var rate := _gait_rate(&"run", speed, creep_at, jog_at)
 			animation_player.speed_scale = maxf(rate * _climb_cadence(), lerpf(1.0, scramble_rate, _scramble / scramble_time))

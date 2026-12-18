@@ -87,6 +87,22 @@ func band(tris: PackedVector2Array) -> Vector3:
 	return Vector3(thin, ends - mid, x1 - x0)
 
 
+## A sloping lid, measured on one eye: Vector3(how far its top drops from the
+## inside corner to the outside (px, + = lower outside), its height at the
+## outside end (px), the gap to the nose side (px from the face's middle)).
+func slant(tris: PackedVector2Array) -> Vector3:
+	var x0 := INF
+	var x1 := -INF
+	for p in tris:
+		x0 = minf(x0, p.x)
+		x1 = maxf(x1, p.x)
+	var inner := x0 if absf(x0) < absf(x1) else x1  # the end nearer the nose (x = 0)
+	var outer := x1 if inner == x0 else x0
+	var at_in := column(tris, lerpf(inner, outer, 0.2))
+	var at_out := column(tris, lerpf(inner, outer, 0.8))
+	return Vector3(at_out.x - at_in.x, at_out.y - at_out.x, absf(inner))
+
+
 func _initialize() -> void:
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
@@ -124,6 +140,25 @@ func _initialize() -> void:
 					gap = minf(gap, absf(p.x - q.x))
 			check(gap >= 2.0, "and stay two pixels or more apart (%.2f px)" % gap)
 
+	print("Subjugated eyes (villagers only): drifted apart, lids sloping down outward")
+	player.visual.set(&"subjugated", true)
+	check(not player.visual.get(&"subjugated"), "the Imp can't be subjugated")
+	for who: CharacterMotor in [villager]:
+		var label := "the Imp" if who == player else "the villager"
+		for mi in who.visual.find_children("*", "MeshInstance3D", true, false):
+			var eyes := eyes_on_screen(mi, &"subjugated", cam, px)
+			var plain := eyes_on_screen(mi, &"annoyed", cam, px)  # moves nothing sideways
+			if eyes.is_empty() or plain.is_empty():
+				continue
+			var a := slant(eyes[0])
+			var b := slant(eyes[1])
+			var drift := minf(a.z - slant(plain[0]).z, b.z - slant(plain[1]).z)
+			print("    %s: lid drops %.2f / %.2f px, outside end %.2f / %.2f px tall, drifted %.2f px" % [label, a.x, b.x, a.y, b.y, drift])
+			check(minf(a.x, b.x) >= 2.0, "%s's lids slope down from inside to outside (%.2f px)" % [label, minf(a.x, b.x)])
+			check(minf(a.y, b.y) >= 2.0, "and the outside end stays two pixels or more tall (%.2f px)" % minf(a.y, b.y))
+			check(drift >= 0.8, "the eyes drift apart (%.2f px each)" % drift)
+			check(absf(a.x - b.x) < 0.3 and absf(a.y - b.y) < 0.3, "both eyes match")
+
 	print("No blinking during an emotion")
 	for who: CharacterMotor in [player, villager]:
 		var label := "the Imp" if who == player else "the villager"
@@ -136,6 +171,7 @@ func _initialize() -> void:
 		}
 		if who == villager:
 			setters["scowl"] = func(on: bool) -> void: menu.set_villager_scowl(on)
+			setters["subjugated"] = func(on: bool) -> void: menu.set_villager_subjugated(on)
 		for emotion: String in setters:
 			setters[emotion].call(true)
 			for i in 30: await physics_frame  # eased in (a blink under way finishes)
