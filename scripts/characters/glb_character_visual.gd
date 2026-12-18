@@ -188,7 +188,9 @@ var _spin_phase := 0.0
 ## (the villager on the ground) to `lift_raise.y` (at its height). When its
 ## head snaps back his is thrown back `recoil_throw` degrees on a spring
 ## (`recoil_hz`), trembling `recoil_tremble` degrees, his body shaking
-## `recoil_shake` times harder (proposal, awaiting owner review).
+## `recoil_shake` times harder. His arms hold steady through the shove and the
+## lift; the shaking (`channel_strain`) eases in over `strain_in` seconds once
+## the villager is pinned up (proposal, awaiting owner review).
 @export var push_twist := 30.0
 @export var push_lean := 14.0
 @export var push_tilt := 9.0
@@ -198,6 +200,7 @@ var _spin_phase := 0.0
 @export var recoil_damping := 0.35
 @export var recoil_tremble := 3.5
 @export var recoil_shake := 2.0
+@export var strain_in := 0.35
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -280,9 +283,15 @@ var channel_push := 0.0
 var channel_lift := -1.0
 var channel_recoil := 0.0
 var hair_on_end := 0.0
+## How hard he strains (0..1): the arm tremble, head tremble and body shake.
+## Subjugating holds it at 0 (arms steady) until the villager is pinned up;
+## eased over `strain_in` seconds.
+var channel_strain := 1.0
+var _strain := 1.0
 var _recoil := 0.0
 var _recoil_vel := 0.0
 var _held_raise := NAN
+var _held_straight := NAN
 var _releasing := false
 var _shake_time := 0.0
 
@@ -659,7 +668,7 @@ func _channel_shake(delta: float) -> Vector3:
 		return Vector3.ZERO
 	_shake_time += delta
 	var t := _shake_time * TAU
-	var amount := channel_shake * smoothstep(0.5, 1.0, channel) * (1.0 + recoil_shake * clampf(_recoil, 0.0, 1.0))
+	var amount := channel_shake * smoothstep(0.5, 1.0, channel) * (1.0 + recoil_shake * clampf(_recoil, 0.0, 1.0)) * _strain
 	return Vector3(sin(t * 17.0) + 0.5 * sin(t * 29.0 + 1.3), 0.0, sin(t * 13.0 + 0.7) + 0.5 * sin(t * 23.0)) * amount / 1.5
 
 
@@ -687,8 +696,10 @@ func _update_follow(delta: float) -> void:
 	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
 	_follow.reach = smoothstep(0.0, 1.0, channel)
 	_follow.reach_target = _channel_point
-	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0))
+	# Steadied at once, strain eased in.
+	_strain = channel_strain if channel_strain < _strain else move_toward(_strain, channel_strain, delta / strain_in)
 	_update_subjugating(delta)
+	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0)) * _strain
 	var weight := 1.0
 	if current == &"get_up":
 		weight = 0.0  # baked into the clip already
@@ -725,7 +736,11 @@ func _update_subjugating(delta: float) -> void:
 	else:
 		_follow.reach_raise = _held_raise
 	_follow.head_throw = deg_to_rad(recoil_throw) * _recoil
-	_follow.head_tremble = deg_to_rad(recoil_tremble) * clampf(_recoil, 0.0, 1.0)
+	_follow.head_tremble = deg_to_rad(recoil_tremble) * clampf(_recoil, 0.0, 1.0) * _strain
+	# Steady arms are held dead straight; straining, the forearms give a little.
+	if is_nan(_held_straight):
+		_held_straight = _follow.reach_straight
+	_follow.reach_straight = lerpf(1.0, _held_straight, _strain)
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while

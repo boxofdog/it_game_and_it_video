@@ -1,9 +1,11 @@
 class_name SubjugationChannel
 extends RefCounted
-## The Imp's side of subjugating a villager. He holds it with his powers through
-## the villager's be_subjugated clip. First he shoves it off with one arm, leaning
-## into it. Then both arms come up from low as the villager rises. His hair stands
-## on end. When its head snaps back, so does his, and he shakes until he lets go.
+## The Imp's side of subjugating a villager. He conducts it with his powers for
+## the whole of the villager's be_subjugated clip. First he shoves it off with
+## one arm, leaning into it, arms steady. Then both arms come up from low as the
+## villager rises, still steady. Once it's pinned at the top he strains,
+## shaking, less and less as it sinks. His hair stands on end. When its head snaps back, so does his, and
+## it stays back while his arms follow the villager down, until it's over.
 ##
 ## The cues come from the clip itself (its hips and head tracks), so retiming
 ## the clip moves the Imp with it.
@@ -12,8 +14,8 @@ extends RefCounted
 const SNAP_DEGREES := 30.0
 ## The hips count as off the ground at this height (metres).
 const OFF_GROUND := 0.02
-## He lets go once the villager has sunk below this share of its peak height.
-const LET_GO := 0.95
+## It counts as pinned at the top from this share of its peak height on.
+const PINNED := 0.99
 ## The one-armed shove gives way to both arms over this long, ending as it rises.
 const PUSH_FADE := 0.25
 
@@ -96,10 +98,7 @@ func drive(t: float, delta: float) -> bool:
 		finish()
 		return false
 	var up := lift()
-	_peaked = _peaked or up > 0.99
-	if _peaked and up < LET_GO:
-		finish(true)
-		return false
+	_peaked = _peaked or up > PINNED  # pinned: he strains from here to the end
 	# Aim at the villager's chest, facing it.
 	var at := villager.global_position + Vector3.UP * 0.6
 	if _chest >= 0:
@@ -112,10 +111,11 @@ func drive(t: float, delta: float) -> bool:
 	v.set(&"channel_lift", up)
 	v.set(&"channel_recoil", 1.0 if t >= snap_at else 0.0)
 	v.set(&"hair_on_end", 1.0)
+	v.set(&"channel_strain", up if _peaked else 0.0)  # tapering off as it sinks
 	return true
 
 
-## Let go: arms rebound if `released` (the hold done), and he's free to move.
+## Let go: arms rebound if `released` (it's over), and he's free to move.
 func finish(released := false) -> void:
 	if done:
 		return
@@ -127,6 +127,7 @@ func finish(released := false) -> void:
 		v.set(&"channel_lift", -1.0)
 		v.set(&"channel_recoil", 0.0)
 		v.set(&"hair_on_end", 0.0)
+		v.set(&"channel_strain", 1.0)
 		if released:
 			v.motion_event(&"release")
 	if is_instance_valid(imp):

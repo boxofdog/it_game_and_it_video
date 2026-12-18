@@ -164,7 +164,7 @@ func _physics_process(delta: float) -> void:
 		_performing = false
 		if _subjugator_active():
 			_subjugator = null
-			_end_channel()
+			_end_channel(true)  # it's over: he lets go
 			_motor.visual.set(&"subjugated", true)  # lands in the subjugated idle's own pose
 		_motor.frozen = false
 	if _channel and _motor and _motor.ragdoll and _motor.ragdoll.limp:
@@ -299,9 +299,9 @@ func subjugate(by: Node3D) -> bool:
 	return true
 
 
-func _end_channel() -> void:
+func _end_channel(released := false) -> void:
 	if _channel:
-		_channel.finish()
+		_channel.finish(released)
 		_channel = null
 
 

@@ -389,6 +389,12 @@ func _initialize() -> void:
 	var frozen_through := true
 	var shook := 0.0
 	var last_imp_head := Vector3.ZERO
+	var unpinned_tremble := 0.0
+	var pinned_tremble := 0.0
+	var end_lift := INF
+	var end_gaze := 0.0
+	var end_tremble := INF
+	var follow: FollowThrough = player.visual.get(&"_follow")
 	var cues: SubjugationChannel = brain._channel
 	for i in 60 * 12:
 		await physics_frame
@@ -410,6 +416,14 @@ func _initialize() -> void:
 				hair_up = _hair_up(void_head)
 			if absf(secs - (cues.snap_at + 0.5)) < 0.5 / 60.0:
 				gaze_after = _gaze_up(isk)
+			if secs < cues.snap_at - 0.6:  # pushing and lifting
+				unpinned_tremble = maxf(unpinned_tremble, follow.tremble)
+			elif secs > cues.snap_at:
+				pinned_tremble = maxf(pinned_tremble, follow.tremble)
+			if brain._channel != null:  # still held this frame
+				end_lift = vsk.get_bone_global_pose(hips_b).origin.y - rest_hips
+				end_gaze = _gaze_up(isk)
+				end_tremble = follow.tremble
 			var head_at := isk.global_transform * isk.get_bone_global_pose(isk.find_bone("head")).origin - player.global_position
 			if secs > cues.snap_at + 0.3 and last_imp_head != Vector3.ZERO:
 				shook += head_at.distance_to(last_imp_head)
@@ -452,8 +466,14 @@ func _initialize() -> void:
 	check(lunge > 12.0, "twisting his shoulder into the shove (%.0f deg)" % lunge)
 	check(high_rise - low_rise > 25.0, "his arms start low and rise with it (%.0f to %.0f deg)" % [low_rise, high_rise])
 	check(risen_aim < 30.0, "both pointed at it once it's up (%.0f deg off at most)" % risen_aim)
+	await frames(20)
 	check(hair_up > 0.8 and void_head.on_end == 0.0, "his hair stands on end (tips %.2f up), and settles after" % hair_up)
 	check(gaze_after - gaze_before > 0.25, "his head's thrown back when its head snaps back (%.2f to %.2f)" % [gaze_before, gaze_after])
+	check(unpinned_tremble == 0.0 and pinned_tremble > 0.0,
+		"arms steady through the shove and lift, shaking once it's pinned up (%.1f deg)" % rad_to_deg(pinned_tremble))
+	check(end_tremble < 0.2 * pinned_tremble, "shaking less and less as it sinks (%.1f deg at the last)" % rad_to_deg(end_tremble))
+	check(end_lift < 0.1 and end_gaze > 0.3,
+		"conducting it all the way down (%.2f m up at the last), head still back (%.2f)" % [end_lift, end_gaze])
 	check(shook > 0.15, "and he shakes (head travels %.2f m)" % shook)
 	check(frozen_through and not player.frozen and player.visual.channel_target == null,
 		"held still through it and freed once he lets go")
