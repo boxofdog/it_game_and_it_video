@@ -26,5 +26,6 @@ description: Record gameplay demonstrations, animation previews, before-and-afte
 
 - [tools/capture/capture_base.gd](../../../tools/capture/capture_base.gd): setup, `shoot`, `settle`, `face_camera`, `still_villager`, `crop_around`
 - [tools/capture/capture_faces.gd](../../../tools/capture/capture_faces.gd): worked example and template
+- [tools/capture/capture_pivot.gd](../../../tools/capture/capture_pivot.gd): sprint turnaround (skid, pivot, scramble) per case, with per-frame peg drift, skin depth, head lead and bone pops for animation-audit
 - [tools/capture/encode.sh](../../../tools/capture/encode.sh): GIF, contact sheet, side-by-side
 - Older single-purpose captures: `tools/capture_*.gd`
