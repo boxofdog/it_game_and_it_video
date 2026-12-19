@@ -136,7 +136,23 @@ func teleport(cell: Vector2i) -> void:
 	var grid := _grid()
 	var p := _player()
 	if grid and p:
+		_leave_interior(p)
 		p.teleport(grid.cell_to_world(cell) + Vector3.UP * 0.05)
+
+
+## Through the first house door in the level (see InteriorTransit).
+func go_inside() -> void:
+	var p := _player()
+	var door := get_tree().get_first_node_in_group(HouseDoor.GROUP) as HouseDoor
+	if p and door:
+		set_open(false)
+		InteriorTransit.find_or_make(door).enter(door, p)
+
+
+func _leave_interior(p: CharacterMotor) -> void:
+	var transit := get_tree().get_first_node_in_group(InteriorTransit.GROUP) as InteriorTransit
+	if transit:
+		transit.abandon(p)
 
 
 func play_idle(clip: StringName) -> void:
@@ -566,6 +582,7 @@ func _build() -> void:
 	var grid := _section(box, "Teleport", 3)
 	for st in STATIONS:
 		_button(grid, st[0], teleport.bind(st[1]))
+	_button(grid, "Inside the house", go_inside)
 	grid = _section(box, "Cast", 1, "Drive the villager with the player's controls, or take either one out of the world.")
 	for c in [["Control the villager", "villager", false, set_control_villager], ["Imp in the world", "imp_here", true, set_imp_present], ["Villager in the world", "villager_here", true, set_villager_present]]:
 		var t := _toggle(grid, c[0], c[2], func(on: bool) -> void:

@@ -95,6 +95,15 @@ func _initialize() -> void:
 		menu.teleport(s[1])
 		check(grid.world_to_cell(player.global_position) == s[1] and grid.is_walkable(s[1]), "teleports to %s, on walkable ground" % s[0])
 	menu.teleport(DebugMenu.STATIONS[0][1])
+	await menu.go_inside()
+	for i in 60: await physics_frame
+	var transit := get_first_node_in_group(InteriorTransit.GROUP) as InteriorTransit
+	check(transit != null and transit.inside != null and not menu.is_open(), "Inside the house goes in through the door")
+	menu.teleport(DebugMenu.STATIONS[0][1])
+	var view_cam := player.get_viewport().get_camera_3d()
+	check(transit.inside == null and view_cam.environment == null and grid.world_to_cell(player.global_position) == DebugMenu.STATIONS[0][1], "a teleport from inside lands outdoors, back under the world's sky")
+	menu.set_open(true)
+	for i in 3: await process_frame
 
 	menu.set_world_curve(false)
 	var cam := player.get_viewport().get_camera_3d() as IsoCamera

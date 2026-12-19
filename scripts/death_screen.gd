@@ -1,5 +1,6 @@
 extends ColorRect
-## Full-screen fade to black with a message, used when the player dies.
+## Full-screen fade to black: with a message when the player dies, plain
+## through a door (see InteriorTransit).
 ## Lives in the UI layer of main.tscn so the text stays crisp.
 
 @export var fade_time: float = 1.0
@@ -30,4 +31,19 @@ func fade_out(message: String) -> void:
 func fade_in() -> void:
 	var t := create_tween()
 	t.tween_property(self, "color:a", 0.0, fade_time * 0.8)
+	await t.finished
+
+
+## A plain dip to black with no message, e.g. stepping through a door. Await it.
+func cover(seconds: float) -> void:
+	label.modulate.a = 0.0
+	var t := create_tween()
+	t.tween_property(self, "color:a", 1.0, seconds)
+	await t.finished
+
+
+## Back from `cover`. Await it.
+func uncover(seconds: float) -> void:
+	var t := create_tween()
+	t.tween_property(self, "color:a", 0.0, seconds)
 	await t.finished

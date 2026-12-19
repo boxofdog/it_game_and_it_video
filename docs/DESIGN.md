@@ -50,15 +50,15 @@ The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smok
 - Subjugating (proposal) starts with the Imp planting his feet and twisting into a one-arm shove. He holds, lifts and brings the other arm up. His hair stands up. His gaze follows the lift. He recoils and shakes at the neck snap, pitches forward during the spin and relaxes as it sinks. As it comes down he grins and claps, arms out front, bobbing with each clap, a moment past the landing.
 - Cleansing (proposal) frees a subjugated villager: its head snaps back as if shot and it drops into a ragdoll, arms flopping out. On its back it looks up and blinks twice; behind the second blink its own eyes return. Then it gets up as from any tumble. Debug menu only for now; see [Cleanse](DEV_IDEAS.md#demonic-powers).
 - A subjugated villager twitches: the head snaps to odd cocks and twists on its ball joint, the torso jerks and an arm flicks, and now and then one eye winces half-shut from the bottom (proposal: rates and reach).
-- Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional.
-
-Keep the owner’s prone recovery and grumpy stomp. Review pose and pace using the [ragdoll and animation sources](TECHNICAL.md#characters).
+- Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional. Keep the owner’s prone recovery and grumpy stomp. Review pose and pace using the [ragdoll and animation sources](TECHNICAL.md#characters).
 
 ## World continuity
 
 The village follows local real time. Terrain changes and placed objects persist. Measure absence independently of debug clock adjustments. [Offline consequences remain open](DEV_IDEAS.md#open-design-questions).
 
 **Placement proposal.** The Imp channels a translucent purple preview with trembling hands, narrowed eyes and flaring smoke. He shuffles in place to face it. Blocked tiles turn red. On confirmation the object lands with a thunk and a wobble as he recoils and exhales.
+
+**Interior proposal.** Walking into a door dips to black and opens on a cutaway room: walls facing the camera vanish. Indoors the globe is flat and lit by the room. The doormat leads back out. A [seamless way in](DEV_IDEAS.md#open-design-questions) is open.
 
 **Structure placement proposal.** Houses, bridges and opening structures such as the patron's pond are placed from a map overlook.
 
