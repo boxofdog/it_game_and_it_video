@@ -30,7 +30,6 @@ signal cancelled
 signal shooed(villagers: Array)
 
 const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
-const INSET_GHOST_SHADER := preload("res://shaders/placement_ghost_inset.gdshader")
 
 ## How far from the Imp (m, along the ground) he can put something.
 @export var reach := 8.0
@@ -75,6 +74,8 @@ var in_the_way: Array[CharacterMotor] = []
 ## Parts of him drawn on their own (top_level: his smoke hair), hidden too.
 var _hidden_parts: Array[Node3D] = []
 var _footprint := AABB()
+var _fit_query: PhysicsShapeQueryParameters3D
+var _fit_offset := Vector3.ZERO
 var _ghost_mat: ShaderMaterial
 var _player: CharacterMotor
 var _was_frozen := false
@@ -121,7 +122,8 @@ func clear_placed() -> void:
 ## Start placing a `kind` of world object. Refused while already placing, for
 ## kinds without a scene, or while the Imp is busy (frozen, limp, getting up).
 func begin(kind: String) -> bool:
-	if is_placing() or not WorldObjects.SCENES.has(kind) or _grid() == null:
+	var grid := _grid()
+	if is_placing() or not WorldObjects.SCENES.has(kind) or grid == null:
 		return false
 	_player = get_tree().get_first_node_in_group("player") as CharacterMotor
 	if _player == null or _player.frozen or (_player.ragdoll and (_player.ragdoll.limp or _player.ragdoll.rising)):
@@ -149,7 +151,6 @@ func begin(kind: String) -> bool:
 				_hidden_parts.append(part)
 		_camera = _player.get_viewport().get_camera_3d() as IsoCamera
 		if _camera:
-			var grid := _grid()
 			var a := grid.cell_to_world(Vector2i.ZERO)
 			var b := grid.cell_to_world(Vector2i(grid.width - 1, grid.depth - 1))
 			_camera.set_overlook(true, _player.global_position, Rect2(Vector2(a.x, a.z), Vector2(b.x - a.x, b.z - a.z)))
@@ -169,8 +170,9 @@ func confirm() -> String:
 		return ""
 	if not is_placing() or not valid:
 		return ""
-	var objects := _grid().objects
-	var id := objects.place(_grid(), placing, cell, turns)
+	var grid := _grid()
+	var objects := grid.objects
+	var id := objects.place(grid, placing, cell, turns)
 	if id == "":
 		return ""
 	var body := objects.body(id)
@@ -212,6 +214,7 @@ func _finish() -> void:
 		_hidden_parts.clear()
 	overlook = false
 	_camera = null
+	_fit_query = null
 	if is_instance_valid(_player):
 		_player.frozen = _was_frozen
 		if _player.visual:
@@ -237,7 +240,7 @@ func _build_ghost(scene: PackedScene) -> void:
 	ghost.name = "Ghost"
 	var inset := WorldObjects.INSETS.has(placing)
 	_ghost_mat = ShaderMaterial.new()
-	_ghost_mat.shader = INSET_GHOST_SHADER if inset else GHOST_SHADER
+	_ghost_mat.shader = GHOST_SHADER
 	_ghost_mat.set_shader_parameter("tint", ghost_tint)
 	_footprint = AABB()
 	var first := true
@@ -257,6 +260,13 @@ func _build_ghost(scene: PackedScene) -> void:
 		_footprint = box if first else _footprint.merge(box)
 		first = false
 	source.free()
+	var size := _footprint.size
+	size.y = maxf(size.y, 1.0)
+	var shape := BoxShape3D.new()
+	shape.size = (size - Vector3(0.08, 0.08, 0.08)).max(Vector3(0.05, 0.05, 0.05))
+	_fit_query = PhysicsShapeQueryParameters3D.new()
+	_fit_query.shape = shape
+	_fit_offset = Vector3(_footprint.get_center().x, size.y * 0.5 + 0.02, _footprint.get_center().z)
 	# Edges round the whole footprint (the ghost has no rotation or scale, so
 	# each mesh's own space is the ghost's, offset by its position).
 	var mesh_at: Vector3 = (ghost.get_child(0) as Node3D).position if ghost.get_child_count() > 0 else Vector3.ZERO
@@ -291,11 +301,14 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_player) or (_player.ragdoll and _player.ragdoll.limp):
 		cancel()
 		return
+	var aimed := false
 	if follow_mouse and DisplayServer.get_name() != "headless":
-		var cam := _player.get_viewport().get_camera_3d()
+		var vp := _player.get_viewport()
+		var cam := vp.get_camera_3d()
 		if cam:
-			aim_at_screen(cam, _player.get_viewport().get_mouse_position())
-	valid = _fits(_grid())  # things move: shooed villagers clear off, others wander in
+			aimed = _aim_at_screen(cam, vp.get_mouse_position())
+	if not aimed:
+		valid = _fits(_grid())  # things move: shooed villagers clear off, others wander in
 	ghost.global_position = ghost.global_position.lerp(target, 1.0 - exp(-glide * delta))
 	_ghost_mat.set_shader_parameter("invalid", 0.0 if valid else 1.0)
 	if not overlook:
@@ -345,15 +358,21 @@ func _channel(delta: float) -> void:
 
 ## Aim at whatever is under screen point `at` of camera `cam`.
 func aim_at_screen(cam: Camera3D, at: Vector2) -> void:
+	_aim_at_screen(cam, at)
+
+
+func _aim_at_screen(cam: Camera3D, at: Vector2) -> bool:
 	var from := cam.project_ray_origin(at)
 	var dir := cam.project_ray_normal(at)
 	var hit := _ray(from, from + dir * 200.0)
 	if hit:
 		aim_at_world(hit.position, hit.normal)
-		return
+		return true
 	var ground = Plane(Vector3.UP, _player.global_position.y).intersects_ray(from, dir)
 	if ground != null:
 		aim_at_world(ground)
+		return true
+	return false
 
 
 ## Aim at a world point (on a surface with `normal`): the tile it's on, or,
@@ -364,8 +383,7 @@ func aim_at_world(point: Vector3, normal := Vector3.UP) -> void:
 	if side.length() > 0.7:
 		point += side.normalized() * 0.5 * WorldGrid.TILE_SIZE
 	cell = grid.world_to_cell(point)
-	var rect := grid.objects.footprint(placing, cell, turns)
-	target = (grid.cell_to_world(cell) + grid.cell_to_world(rect.end - Vector2i.ONE)) * 0.5
+	target = grid.objects.footprint_center_world(grid, placing, cell, turns)
 	valid = _fits(grid)
 
 
@@ -379,15 +397,9 @@ func _fits(grid: WorldGrid) -> bool:
 	if flat.length() > reach and not overlook:
 		return false
 	# Clear of everyone (from the overlook, the hidden Imp steps aside instead).
-	var size := _footprint.size
-	size.y = maxf(size.y, 1.0)
-	var shape := BoxShape3D.new()
-	shape.size = (size - Vector3(0.08, 0.08, 0.08)).max(Vector3(0.05, 0.05, 0.05))
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.transform = Transform3D(Basis(), target + Vector3(_footprint.get_center().x, size.y * 0.5 + 0.02, _footprint.get_center().z))
+	_fit_query.transform = Transform3D(Basis(), target + _fit_offset)
 	var blocked := false
-	for hit in get_world_3d().direct_space_state.intersect_shape(query, 8):
+	for hit in get_world_3d().direct_space_state.intersect_shape(_fit_query, 8):
 		if overlook and (hit.collider == _player or (hit.collider is PhysicalBone3D and _player.is_ancestor_of(hit.collider))):
 			continue
 		if hit.collider is CharacterMotor and hit.collider != _player:
@@ -417,15 +429,17 @@ func _shoo() -> void:
 func _step_aside(area: Rect2i) -> void:
 	var grid := _grid()
 	var at := grid.world_to_cell(_player.global_position)
-	if not area.grow(1).has_point(at):
+	var clear := area.grow(1)
+	if not clear.has_point(at):
 		return
+	var at_level := grid.get_level(at)
 	var best := Vector2i(-1, -1)
 	var best_d := INF
 	var around := area.grow(3)
 	for x in range(around.position.x, around.end.x):
 		for z in range(around.position.y, around.end.y):
 			var c := Vector2i(x, z)
-			if area.grow(1).has_point(c) or not grid.in_bounds(c) or not grid.is_walkable(c) or grid.get_level(c) != grid.get_level(at):
+			if clear.has_point(c) or not grid.in_bounds(c) or not grid.is_walkable(c) or grid.get_level(c) != at_level:
 				continue
 			var d := Vector2(c - at).length()
 			if d < best_d:

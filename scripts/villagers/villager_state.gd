@@ -263,7 +263,7 @@ func remember(who: String, event_id: String) -> void:
 ## ("feeling": "insulted", "kept": true, "significance": 3). null clears one.
 func set_memory_note(who: String, event_id: String, key: String, value: Variant) -> void:
 	var m := _memory(who, event_id)
-	if m.is_empty() or not _json_safe(value) and value != null:
+	if m.is_empty() or not _json_safe(value):
 		push_error("VillagerState: no memory of %s for %s, or bad note" % [event_id, who])
 		return
 	if value == null:
@@ -440,9 +440,14 @@ func validate() -> Array:
 
 # --- Internals ------------------------------------------------------------------
 
+static var _kind_re: RegEx
+
+
 func _event_problems(where: String, e: Dictionary, self_id := "") -> Array:
 	var out := []
-	if not e.kind is String or RegEx.create_from_string(KIND_PATTERN).search(e.kind) == null:
+	if _kind_re == null:
+		_kind_re = RegEx.create_from_string(KIND_PATTERN)
+	if not e.kind is String or _kind_re.search(e.kind) == null:
 		out.append("%s: kind \"%s\" must be a lower-case name" % [where, e.kind])
 	if not e.participants is Dictionary or e.participants.is_empty():
 		out.append("%s: needs participants" % where)

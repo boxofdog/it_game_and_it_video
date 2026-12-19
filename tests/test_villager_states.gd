@@ -264,8 +264,6 @@ func _initialize() -> void:
 	check(head.bubble_puffs > 20 and plume_before_bubbles == 0, "smoke bubbling out of his face before he blows (%d puffs)" % head.bubble_puffs)
 	check(head.plume_puffs > 40, "and blowing a plume of void smoke out of his head (%d puffs)" % head.plume_puffs)
 	check(not player.frozen and player.ragdoll.tumbles_counted() == 0, "then he can go again, the count starting afresh")
-	var pre := player.get_node("Controller")
-	pre.process_mode = Node.PROCESS_MODE_DISABLED
 
 	print("Grump")
 	check(player.ragdoll.grumpy_left > 8.0, "after the tantrum he's in a grump (%.1f s left)" % player.ragdoll.grumpy_left)
@@ -369,6 +367,8 @@ func _initialize() -> void:
 	check(sag < 25.0, "no longer bowed right over (the chest %.0f deg from upright)" % sag)
 	var ft: FollowThrough = villager.visual._follow
 	check(is_equal_approx(ft.goo, 1.0), "its spine has gone floppy (goo %.2f)" % ft.goo)
+	check(is_equal_approx(ft.arm_hz, villager.visual.subjugated_arm_hz) and is_equal_approx(ft.arm_damping, villager.visual.subjugated_arm_damping),
+		"its arm springs have loosened (%.2f Hz, %.2f damping)" % [ft.arm_hz, ft.arm_damping])
 	var still_sway := 0.0
 	for i in 120:
 		await physics_frame
@@ -396,7 +396,8 @@ func _initialize() -> void:
 	check(flop <= rad_to_deg(ft.goo_max) + 0.1 and bent < 60.0, "bending, never folding (%.0f deg at most a joint, %.0f deg in all)" % [flop, bent])
 	villager.visual.subjugated = false
 	await frames(120)
-	check(tw.amount == 0.0 and rad_to_deg(tw.head_now.length()) < 1.0, "freed, it settles (head %.1f deg off)" % rad_to_deg(tw.head_now.length()))
+	check(tw.amount == 0.0 and rad_to_deg(tw.head_now.length()) < 1.0 and is_equal_approx(ft.arm_hz, villager.visual.arm_hz),
+		"freed, it settles (head %.1f deg off, arms %.2f Hz)" % [rad_to_deg(tw.head_now.length()), ft.arm_hz])
 	player.visual.subjugated = true
 	await frames(120)
 	check(player.visual.twitch.amount == 0.0 and player.visual.twitch.twitches == 0, "the Imp never twitches (he can't be subjugated)")
@@ -460,7 +461,6 @@ func _initialize() -> void:
 	# His celebration: grinning and clapping as it comes down.
 	var clap_lift := -1.0
 	var grin := 0.0
-	var fists := Vector2(INF, 0.0)  # nearest and farthest apart while clapping
 	var smacks := 0
 	var was_apart := false
 	var hand_l := isk.find_bone("hand.L")
@@ -495,9 +495,6 @@ func _initialize() -> void:
 			if player.visual.celebrate > 0.0 and clap_lift < 0.0:
 				clap_lift = (vsk.get_bone_global_pose(hips_b).origin.y - rest_hips) / cues.peak
 			grin = maxf(grin, player.visual.blinker.cheery)
-			if follow.clap > 0.95:
-				var apart := (isk.global_transform * isk.get_bone_global_pose(hand_l).origin).distance_to(isk.global_transform * isk.get_bone_global_pose(hand_r).origin)
-				fists = Vector2(minf(fists.x, apart), maxf(fists.y, apart))
 			if brain._channel != null:  # still held this frame
 				end_lift = vsk.get_bone_global_pose(hips_b).origin.y - rest_hips
 				end_gaze = _gaze_up(isk)

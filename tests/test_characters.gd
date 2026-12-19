@@ -155,13 +155,12 @@ func _initialize() -> void:
 	for i in 10: await physics_frame
 
 	print("Hairpin: too tight to bank, he spins round on one peg with a hop")
-	var hctrl: Node = player.get_node("Controller")
-	hctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	var ctrl: Node = player.get_node("Controller")
+	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	var hp_events: Array[StringName] = []
 	var on_hp := func(e: StringName) -> void: hp_events.append(e)
 	player.motion.connect(on_hp)
-	var hskel: Skeleton3D = own.find_children("*", "Skeleton3D", true, false).front()
-	var hips_bone := hskel.find_bone("hips")
+	var hips_bone := skel.find_bone("hips")
 	# [label, turn (deg), sprint, expect a hairpin]
 	for c in [["130 deg at a sprint", 130.0, true, true], ["70 deg at a sprint (a banked curve)", 70.0, true, false],
 			["130 deg at a walk", 130.0, false, false]]:
@@ -185,9 +184,9 @@ func _initialize() -> void:
 			await physics_frame
 			if player.hairpinning:
 				clip = own.current
-				var foot := hskel.find_bone("foot.L" if clip == &"hairpin_l" else "foot.R")
-				peg.append(hskel.global_transform * hskel.get_bone_global_pose(foot).origin)
-				var hy: float = (hskel.global_transform * hskel.get_bone_global_pose(hips_bone).origin).y
+				var foot := skel.find_bone("foot.L" if clip == &"hairpin_l" else "foot.R")
+				peg.append(skel.global_transform * skel.get_bone_global_pose(foot).origin)
+				var hy: float = (skel.global_transform * skel.get_bone_global_pose(hips_bone).origin).y
 				if is_nan(base_y): base_y = hy
 				lift = maxf(lift, hy - base_y)
 			elif clip != &"" and faced == INF:
@@ -209,7 +208,7 @@ func _initialize() -> void:
 	player.motion.disconnect(on_hp)
 	player.move_direction = Vector3.ZERO
 	player.sprinting = false
-	hctrl.process_mode = Node.PROCESS_MODE_INHERIT
+	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
 	player.teleport(spawn)
 	for i in 30: await physics_frame
 
@@ -249,7 +248,6 @@ func _initialize() -> void:
 	for i in 20: await physics_frame
 
 	print("Surge: easing off, then driving back up to speed, tucks him forward")
-	var ctrl: Node = player.get_node("Controller")
 	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	var surges: Array[float] = []
 	var on_motion := func(e: StringName) -> void:
@@ -307,7 +305,7 @@ func _initialize() -> void:
 	print("Head gimbal and spine: he can look about, his back curls")
 	var spine_names: Array = []
 	for b in ft._spine:
-		spine_names.append(String(head_skel_of(ft).get_bone_name(b)))
+		spine_names.append(String(ft.get_skeleton().get_bone_name(b)))
 	check(spine_names.size() == 3, "his back has three parts: %s" % [spine_names])
 	var fidgets: Node = player.find_child("IdleFidgets", true, false)
 	fidgets.process_mode = Node.PROCESS_MODE_DISABLED
@@ -489,8 +487,7 @@ func _initialize() -> void:
 
 	print("Idle fidgets")
 	var fid: IdleFidgets = player.get_node("IdleFidgets")
-	var fctrl: Node = player.get_node("Controller")
-	fctrl.process_mode = Node.PROCESS_MODE_DISABLED
+	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	player.move_direction = Vector3.ZERO
 	fid.first_wait = 0.5
 	fid.gap = 0.5
@@ -563,7 +560,7 @@ func _initialize() -> void:
 	fid.gap = 20.0
 	fid.fidgets_before_wave = 5
 	fid._reset()
-	fctrl.process_mode = Node.PROCESS_MODE_INHERIT
+	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
 	for i in 30: await physics_frame
 
 	print("Banking into curves")
@@ -595,8 +592,7 @@ func _initialize() -> void:
 
 	print("Slopes and stairs")
 	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
-	var controller: Node = player.get_node("Controller")
-	controller.process_mode = Node.PROCESS_MODE_DISABLED
+	ctrl.process_mode = Node.PROCESS_MODE_DISABLED
 	for course in [["stairs", Vector2i(23, 16)], ["ramp", Vector2i(31, 16)]]:
 		var start := grid.cell_to_world(course[1]) + Vector3(0.5, 0.05, 0.0)
 		check(grid.get_kind(course[1] + Vector2i(0, -1)) == (WorldGrid.Kind.STAIRS if course[0] == "stairs" else WorldGrid.Kind.RAMP), "%s are painted in the test range map" % course[0])
@@ -700,7 +696,7 @@ func _initialize() -> void:
 		walk_tripped = walk_tripped or player.sliding
 	check(not walk_tripped, "walking down never trips")
 	player.move_direction = Vector3.ZERO
-	controller.process_mode = Node.PROCESS_MODE_INHERIT
+	ctrl.process_mode = Node.PROCESS_MODE_INHERIT
 	player.teleport(spawn)
 	for i in 10: await physics_frame
 
@@ -938,11 +934,6 @@ func _foot_slide(player: CharacterMotor, v: GlbCharacterVisual, actions: Array, 
 	return {"clip": clip, "speed": speed, "max_slide": max_slide, "segments": segments, "steps_per_s": segments}
 
 
-## Walk forward, then sprint right; return sampled positions.
-func head_skel_of(ft: FollowThrough) -> Skeleton3D:
-	return ft.get_skeleton()
-
-
 ## The neck mount (attach_neck: at the head bone's origin, riding the skull's
 ## ball joint where the rig has one, which turns with the head).
 func _neck_of(ft: FollowThrough) -> Node3D:
@@ -973,6 +964,7 @@ func _gaze(ft: FollowThrough) -> Vector3:
 	return Vector3(rad_to_deg(asin(-front.y)), rad_to_deg(atan2(front.x, front.z)), rad_to_deg(atan2(up.x, up.y)))
 
 
+## Walk forward, then sprint right; return sampled positions.
 func _walk(player: CharacterMotor) -> Array:
 	var samples := []
 	Input.action_press("move_forward")

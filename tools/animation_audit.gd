@@ -155,23 +155,25 @@ func _sample(sk: Skeleton3D, v: GlbCharacterVisual) -> void:
 ## spreads that over. `cut` marks a gap the blend can't hide.
 func handoff(v: GlbCharacterVisual, h: Array) -> Dictionary:
 	var to := _pose_at(v, h[2], h[3])
-	var to_local := _local.duplicate()
+	var to_global: Array = to.global
+	var to_local: Array = to.local
 
 	var worst := {}
 	var rates: Array[float] = []
 	var froms: Array = [h[1]] if h[1] >= 0.0 else range(12).map(func(i: int) -> float: return i / 12.0)
+	var sk := v.guard.get_skeleton()
 	for at: float in froms:
 		var from := _pose_at(v, h[0], at)
-		var from_local := _local.duplicate()
-		var sk := v.guard.get_skeleton()
+		var from_global: Array = from.global
+		var from_local: Array = from.local
 		var deg := 0.0
 		var metres := 0.0
 		var turned := ""
 		var moved := ""
-		for k in from.size():
+		for k in from_global.size():
 			# Each joint's own turn (what the blend interpolates), not compounded down the arm.
-			var d := rad_to_deg(from_local[k].get_rotation_quaternion().angle_to(to_local[k].get_rotation_quaternion()))
-			var m := (sk.global_basis * (from[k].origin - to[k].origin)).length()
+			var d := rad_to_deg((from_local[k] as Basis).get_rotation_quaternion().angle_to((to_local[k] as Basis).get_rotation_quaternion()))
+			var m := (sk.global_basis * ((from_global[k] as Transform3D).origin - (to_global[k] as Transform3D).origin)).length()
 			if d > deg:
 				deg = d
 				turned = sk.get_bone_name(k)
@@ -191,18 +193,15 @@ func handoff(v: GlbCharacterVisual, h: Array) -> Dictionary:
 	return worst
 
 
-var _local: Array[Basis] = []
-
-
-func _pose_at(v: GlbCharacterVisual, clip: StringName, at: float) -> Array[Transform3D]:
+func _pose_at(v: GlbCharacterVisual, clip: StringName, at: float) -> Dictionary:
 	var ap := v.animation_player
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	ap.play(v.clips[clip], 0.0)
 	ap.seek(at * ap.current_animation_length, true)
 	var sk := v.guard.get_skeleton()
 	var poses: Array[Transform3D] = []
-	_local.clear()
+	var local: Array[Basis] = []
 	for k in sk.get_bone_count():
 		poses.append(sk.get_bone_global_pose(k))
-		_local.append(sk.get_bone_pose(k).basis)
-	return poses
+		local.append(sk.get_bone_pose(k).basis)
+	return {"global": poses, "local": local}

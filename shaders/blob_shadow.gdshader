@@ -29,15 +29,8 @@ void vertex() {
 }
 
 void fragment() {
-	float depth = texture(depth_texture, SCREEN_UV).r;
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	vec3 ndc = vec3(SCREEN_UV, depth) * 2.0 - 1.0;
-#else
-	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
-#endif
-	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
-	view.xyz /= view.w;
-	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
+	vec3 view = view_pos_from_depth(SCREEN_UV, texture(depth_texture, SCREEN_UV).r, INV_PROJECTION_MATRIX);
+	vec3 world = (INV_VIEW_MATRIX * vec4(view, 1.0)).xyz;
 	float theta;
 	vec3 right;
 	vec3 rel = world - curve_point(centre, theta, right);

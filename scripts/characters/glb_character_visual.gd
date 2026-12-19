@@ -40,13 +40,16 @@ const BONE_ATTACHMENTS := {
 	"handr": ATTACH_HAND_R,
 	"chest": ATTACH_BODY,
 }
-const LOCOMOTION := [&"idle", &"creep", &"walk", &"run"]
 ## Gaits in order of pace; switching between them keeps the step phase.
 const GAITS := [&"creep", &"walk", &"run"]
+const GAIT_FLOOR_RATE := {&"creep": 0.45, &"walk": 0.2, &"run": 0.4}
+const CYCLE_CLIPS := [&"idle", &"walk", &"run", &"clamber", &"sit"]
 ## Walks a mood swaps in for the gaits (same pace, different look).
 const MOODY_GAITS := [&"stomp_walk", &"subjugated_walk"]
 ## Transitions locomotion can't interrupt but steering again can.
 const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
+## One-shot transitions that hand control back to locomotion when finished.
+const AUTO_END_TRANSITIONS := [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
 const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit"]
@@ -256,7 +259,6 @@ var subjugated := false:
 @export var subjugated_goo := 1.0
 @export var goo_fade := 1.0
 @export var subjugated_head_hz := 1.3
-var _arm_spring := Vector2(-1, -1)  # the follow-through's own (hz, damping)
 ## Holds a full scowl whatever else (the debug menu's villager Scowl toggle).
 var scowl_hold := false
 ## Smiling eyes (the "cheery" key), easing in and out; a scowl wins over it.
@@ -358,32 +360,36 @@ func _ready() -> void:
 		animation_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		_index_clips()
 		animation_player.animation_finished.connect(_on_animation_finished)
-	_add_bone_attachments()
+	var skeletons := find_children("*", "Skeleton3D", true, false)
+	_skeleton = skeletons.front() if not skeletons.is_empty() else null
+	_skeleton_searched = true
+	_skull_bone = _skeleton.find_bone("skull") if _skeleton else -1
+	_add_bone_attachments(skeletons)
 	if animation_player:
-		_measure_strides()
+		_measure_strides(_skeleton)
 	blinker = Blinker.new()
 	blinker.name = "Blinker"
 	add_child(blinker)
-	var skeletons := find_children("*", "Skeleton3D", true, false)
-	if not skeletons.is_empty():
+	if _skeleton:
 		twitch = Twitch.new()  # before FollowThrough, which then lags its jerks
 		twitch.name = "Twitch"
-		skeletons.front().add_child(twitch)
-	if follow_through and not skeletons.is_empty():
-		_follow = FollowThrough.new()
-		_follow.name = "FollowThrough"
-		skeletons.front().add_child(_follow)
-		if twitch:
+		_skeleton.add_child(twitch)
+		if follow_through:
+			_follow = FollowThrough.new()
+			_follow.name = "FollowThrough"
+			_skeleton.add_child(_follow)
 			twitch.follow = _follow
-	if not skeletons.is_empty():
 		_balance = Balance.new()
-		skeletons.front().add_child(_balance)
+		_skeleton.add_child(_balance)
 		_contacts = StairContacts.new()
-		skeletons.front().add_child(_contacts)
-	if head_guard and not skeletons.is_empty():
-		guard = HeadGuard.new()  # added last, so it runs after FollowThrough
-		guard.name = "HeadGuard"
-		skeletons.front().add_child(guard)
+		_skeleton.add_child(_contacts)
+		if head_guard:
+			guard = HeadGuard.new()  # added last, so it runs after FollowThrough
+			guard.name = "HeadGuard"
+			_skeleton.add_child(guard)
+
+
+var _skull_bone := -1
 
 
 func _index_clips() -> void:
@@ -413,16 +419,16 @@ static func _spin_center(anim: Animation) -> float:
 	return INF
 
 
-func _add_bone_attachments() -> void:
-	for skeleton: Skeleton3D in find_children("*", "Skeleton3D", true, false):
+func _add_bone_attachments(skeletons: Array) -> void:
+	for skeleton: Skeleton3D in skeletons:
+		var skull := skeleton.find_bone("skull")
 		for i in skeleton.get_bone_count():
-			var key := _normalize(skeleton.get_bone_name(i))
+			var key := FollowThrough._key(skeleton.get_bone_name(i))
 			if not BONE_ATTACHMENTS.has(key) or get_attachment(BONE_ATTACHMENTS[key]):
 				continue
 			var bone_attach := BoneAttachment3D.new()
 			bone_attach.bone_name = skeleton.get_bone_name(i)
 			var point := Marker3D.new()
-			var skull := skeleton.find_bone("skull")
 			if key == "head" and skull >= 0:
 				# A mounted head rides the ball joint (the skull), still sat
 				# at the neck.
@@ -433,9 +439,7 @@ func _add_bone_attachments() -> void:
 			bone_attach.add_child(point)
 			_attachments[BONE_ATTACHMENTS[key]] = point
 		# No hat empty: sit hats on the top of the head mesh, above the head bone.
-		var head := skeleton.find_bone("skull")  # hats ride the ball joint
-		if head < 0:
-			head = skeleton.find_bone("head")
+		var head := skull if skull >= 0 else skeleton.find_bone("head")  # hats ride the ball joint
 		if head >= 0 and get_attachment(ATTACH_HEAD) == null:
 			var top := -INF
 			for mesh: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -455,23 +459,14 @@ static func _rise(skeleton: Skeleton3D, base: int, top: int) -> float:
 	return (skeleton.get_bone_global_rest(top).origin - skeleton.get_bone_global_rest(base).origin).length()
 
 
-static func _normalize(bone: String) -> String:
-	var out := ""
-	for c in bone.to_lower():
-		if c >= "a" and c <= "z":
-			out += c
-	return out
-
-
 ## For each walk/run clip, sample the left foot through one cycle. The foot is
 ## planted while it is at its lowest; the distance it travels then, over the
 ## time it stays planted, is the ground speed that clip matches at 1x.
-func _measure_strides() -> void:
-	var skeleton: Skeleton3D = find_children("*", "Skeleton3D", true, false).front() if not find_children("*", "Skeleton3D", true, false).is_empty() else null
+func _measure_strides(skeleton: Skeleton3D) -> void:
 	var foot := -1
 	if skeleton:
 		for i in skeleton.get_bone_count():
-			if _normalize(skeleton.get_bone_name(i)) in ["footl", "leftfoot"]:
+			if FollowThrough._key(skeleton.get_bone_name(i)) in ["footl", "leftfoot"]:
 				foot = i
 	if foot < 0:
 		return
@@ -566,11 +561,8 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		blinker.squint = 0.0
 		# The baked ball compression drives the eye trails at any playback speed.
 		blinker.spin_smear = 0.0
-		if current == &"be_subjugated" and _action_playing and twitch:
-			var sk := twitch.get_skeleton()
-			var skull := sk.find_bone("skull")
-			if skull >= 0:
-				blinker.spin_smear = smoothstep(0.0, 0.2, 1.0 - sk.get_bone_pose_scale(skull).y)
+		if current == &"be_subjugated" and _action_playing and _skeleton and _skull_bone >= 0:
+			blinker.spin_smear = smoothstep(0.0, 0.2, 1.0 - _skeleton.get_bone_pose_scale(_skull_bone).y)
 		blinker.scowl = 0.0
 		if transition == &"shake_off" and animation_player:
 			var elapsed := animation_player.current_animation_position
@@ -615,11 +607,6 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			blinker.splay = 0.0
 			var beaten := 1.0 if subjugated and blinker.scowl == 0.0 else 0.0
 			blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
-	if _follow:
-		if _arm_spring.x < 0.0:
-			_arm_spring = Vector2(_follow.arm_hz, _follow.arm_damping)
-		_follow.arm_hz = subjugated_arm_hz if subjugated else _arm_spring.x
-		_follow.arm_damping = subjugated_arm_damping if subjugated else _arm_spring.y
 	if twitch:
 		twitch.amount = move_toward(twitch.amount, subjugated_twitch if subjugated else 0.0, delta / twitch_fade)
 	_update_follow(delta)
@@ -681,28 +668,29 @@ func _creep_at(walk_speed: float) -> float:
 	return minf((creep + walk) * 0.5, walk_speed * 0.7)
 
 
+func _gait_cadence(g: StringName, speed: float) -> float:
+	if not has_clip(g):
+		return 0.0
+	var fallback := creep_anim_speed if g == &"creep" else (walk_anim_speed if g == &"walk" else run_anim_speed)
+	var r := maxf(speed / natural_speed.get(g, fallback), GAIT_FLOOR_RATE[g])
+	return r / maxf(animation_player.get_animation(clips[g]).length, 0.001)
+
+
 ## Playback rate for a gait at this speed: its feet keep pace with the ground,
 ## except near a change of gait, where the step rate (cycles a second) blends
 ## toward the neighbouring gait's so it carries straight across the switch.
 func _gait_rate(clip: StringName, speed: float, creep_at: float, jog_at: float) -> float:
-	var floor_rate := {&"creep": 0.45, &"walk": 0.2, &"run": 0.4}
-	var fallback := {&"creep": creep_anim_speed, &"walk": walk_anim_speed, &"run": run_anim_speed}
-	var cadence := func(g: StringName) -> float:
-		if not has_clip(g):
-			return 0.0
-		var r := maxf(speed / natural_speed.get(g, fallback[g]), floor_rate[g])
-		return r / maxf(animation_player.get_animation(clips[g]).length, 0.001)
-	var own: float = cadence.call(clip)
+	var own := _gait_cadence(clip, speed)
 	var lower := &""
 	var upper := &""
 	var at := 0.0
-	if absf(speed - creep_at) < gait_band and clip in [&"creep", &"walk"]:
+	if absf(speed - creep_at) < gait_band and (clip == &"creep" or clip == &"walk"):
 		lower = &"creep"; upper = &"walk"; at = creep_at
-	elif absf(speed - jog_at) < gait_band and clip in [&"walk", &"run"]:
+	elif absf(speed - jog_at) < gait_band and (clip == &"walk" or clip == &"run"):
 		lower = &"walk"; upper = &"run"; at = jog_at
 	if lower != &"" and has_clip(lower) and has_clip(upper):
 		var w := smoothstep(at - gait_band, at + gait_band, speed)
-		own = lerpf(cadence.call(lower), cadence.call(upper), w)
+		own = lerpf(_gait_cadence(lower, speed), _gait_cadence(upper, speed), w)
 	return own * animation_player.get_animation(clips[clip]).length
 
 
@@ -752,8 +740,8 @@ func _update_follow(delta: float) -> void:
 	_follow.goo = move_toward(_follow.goo, subjugated_goo if subjugated else 0.0, delta / goo_fade)
 	_follow.head_damping = head_damping
 	_follow.head_push = head_push
-	_follow.arm_hz = arm_hz
-	_follow.arm_damping = arm_damping
+	_follow.arm_hz = subjugated_arm_hz if subjugated else arm_hz
+	_follow.arm_damping = subjugated_arm_damping if subjugated else arm_damping
 	_follow.arm_push = arm_push
 	_follow.noodle_hz = subjugated_noodle_hz if subjugated else noodle_hz
 	_follow.noodle_damping = subjugated_noodle_damping if subjugated else noodle_damping
@@ -763,10 +751,12 @@ func _update_follow(delta: float) -> void:
 	_spin_lift = move_toward(_spin_lift, spin, delta / (spin_arms_rise if spin > _spin_lift else 0.8))
 	_spin_phase = fposmod(_spin_phase + delta * TAU / spin_arms_period, TAU) if _spin_lift > 0.0 else 0.0
 	_follow.arms_out = deg_to_rad(spin_arms_degrees) * _spin_lift
-	_follow.arm_droop.resize(2)
+	if _follow.arm_droop.size() != 2:
+		_follow.arm_droop.resize(2)
+	var droop_scale := deg_to_rad(spin_arms_drift) * smoothstep(0.3, 0.8, _spin_lift)
 	for k in 2:
 		var dip := 0.5 - 0.5 * cos(_spin_phase + k * 0.9)  # down and back up
-		_follow.arm_droop[k] = deg_to_rad(spin_arms_drift) * dip * smoothstep(0.3, 0.8, _spin_lift)
+		_follow.arm_droop[k] = droop_scale * dip
 	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
 	_follow.reach = smoothstep(0.0, 1.0, channel)
 	_follow.reach_target = _channel_point
@@ -780,12 +770,10 @@ func _update_follow(delta: float) -> void:
 	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0)) * _strain
 	var weight := 1.0
 	if current == &"get_up":
-		weight = 0.0  # baked into the clip already
-	elif current in [&"idle", &"walk", &"run", &"clamber", &"sit"]:
-		weight = cycle_follow
-	# Ease the stride’s follow-through back in after the baked whip.
-	if current == &"get_up":
+		weight = 0.0  # baked into the clip already; ease the stride's follow-through back in after
 		_follow_easing = true
+	elif current in CYCLE_CLIPS:
+		weight = cycle_follow
 	if _follow_easing and weight > _follow.clip_weight:
 		_follow.clip_weight = move_toward(_follow.clip_weight, weight, 2.5 * delta)
 	else:
@@ -909,8 +897,7 @@ func set_head_look(pitch_deg := 0.0, yaw_deg := 0.0, roll_deg := 0.0) -> void:
 
 func look_at_point(world: Vector3) -> void:
 	_look_point = world
-	var eyes := get_attachment(ATTACH_NECK)
-	var from := eyes.global_position + Vector3.UP * 0.3 if eyes else global_position + Vector3.UP
+	var from := get_eye_position()
 	var d := global_basis.orthonormalized().inverse() * (world - from)  # he faces -Z, his left is -X
 	var flat := Vector2(d.x, d.z).length()
 	var yaw := rad_to_deg(atan2(-d.x, -d.z))
@@ -958,8 +945,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 				_end_transition()
 		&"hard_stop":
 			# After a proper sprint (the motor decides) he skids and settles.
-			if not _play_transition(&"stop", 0.12) and transition != &"":
-				_end_transition()
+			_replace_transition(&"stop", 0.12)
 		&"stop":
 			# Anything gentler settles: the back foot steps up beside the
 			# planted one and he rocks to a halt (whichever foot leads now).
@@ -976,9 +962,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 		&"hairpin_left", &"hairpin_right":
 			# Round a tight turn on one peg with a little hop; the motor then
 			# sends "scramble" as he pushes off.
-			if not _play_transition(&"hairpin_l" if event == &"hairpin_left" else &"hairpin_r", 0.06) \
-					and transition != &"":
-				_end_transition()
+			_replace_transition(&"hairpin_l" if event == &"hairpin_left" else &"hairpin_r", 0.06)
 		&"ledge_pivot":
 			if _balance:
 				_balance.teeter = minf(_balance.teeter, 0.4)
@@ -987,19 +971,15 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_end_transition()
 		&"pivot_left", &"pivot_right":
 			# Round on one peg; without the clip, straight into the scramble.
-			if not _play_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.08) \
-					and transition != &"":
-				_end_transition()
+			_replace_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.08)
 		&"trip":
 			# Over onto his bottom: a bump of squash, then sliding along sat down.
 			_stretch_vel -= 1.2
-			if not _play_transition(&"sit_slide", 0.12) and transition != &"":
-				_end_transition()
+			_replace_transition(&"sit_slide", 0.12)
 		&"get_up":
 			# Popping up mid-slide: a quick spring up into the stride.
 			_stretch_vel += 0.8
-			if not _play_transition(&"get_up", 0.08) and transition != &"":
-				_end_transition()
+			_replace_transition(&"get_up", 0.08)
 		&"jostle":
 			# Thrown the way he was going (his facing hasn't come round yet).
 			if _follow:
@@ -1007,8 +987,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			_jostles += 1.0
 		&"shake_off":
 			_jostles = 0.0
-			if not _play_transition(&"shake_off", 0.1) and transition != &"":
-				_end_transition()
+			_replace_transition(&"shake_off", 0.1)
 		&"release":
 			# Letting go of what he held, the effort spent: his arms rebound
 			# up and flop back down, and he springs up and rocks back, exhaling.
@@ -1037,6 +1016,11 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 				_end_transition()
 
 
+func _replace_transition(clip: StringName, blend: float) -> void:
+	if not _play_transition(clip, blend) and transition != &"":
+		_end_transition()
+
+
 func _play_transition(clip: StringName, blend: float) -> bool:
 	if animation_player == null or _action_playing or not has_clip(clip):
 		return false
@@ -1061,7 +1045,7 @@ func _on_animation_finished(_clip: StringName) -> void:
 		animation_player.seek(0.0, true)
 		_stretch_vel -= 0.25
 		return
-	if transition in [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r", &"turn_step"]:
+	if transition in AUTO_END_TRANSITIONS:
 		_end_transition()
 
 

@@ -54,9 +54,11 @@ def check():
                 if not dest.exists():
                     errors.append(f"{where} missing {url}")
                 elif anchor and dest.suffix == ".md":
-                    if f'<a id="{anchor}"></a>' in dest.read_text(encoding="utf8"):
+                    rel = dest.resolve().relative_to(ROOT).as_posix()
+                    target = docs.get(rel) if rel in docs else dest.read_text(encoding="utf8")
+                    if f'<a id="{anchor}"></a>' in target:
                         continue
-                    headings = re.findall(r"^#+ (.+)$", dest.read_text(encoding="utf8"), re.M)
+                    headings = re.findall(r"^#+ (.+)$", target, re.M)
                     if anchor not in {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}:
                         errors.append(f"{where} missing heading {url}")
 

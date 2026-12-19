@@ -349,21 +349,31 @@ class StairRun:
 		return bottom.y + rise * clampf(step + fraction, 0.0, count)
 
 
+func _local_to_cell(local_pos: Vector3) -> Vector2i:
+	var origin := _origin()
+	return Vector2i(floori((local_pos.x - origin.x) / TILE_SIZE), floori((local_pos.z - origin.y) / TILE_SIZE))
+
+
 func stair_support(point: Vector3) -> StairRun:
-	var run := stair_run_at(point)
+	var inv := global_transform.affine_inverse()
+	var local := inv * point
+	var run := _stair_run_at_cell(_local_to_cell(local))
 	if run:
 		return run
 	# A reaching hand or foot can be on the stairs before the body.
 	for offset in DIR_OFFSETS:
 		var direction := Vector3(offset.x, 0, offset.y)
-		var nearby := stair_run_at(point + direction * 0.5)
+		var nearby := _stair_run_at_cell(_local_to_cell(local + inv.basis * (direction * 0.5)))
 		if nearby and nearby.uphill == direction:
 			return nearby
 	return null
 
 
 func stair_run_at(point: Vector3) -> StairRun:
-	var cell := world_to_cell(point)
+	return _stair_run_at_cell(world_to_cell(point))
+
+
+func _stair_run_at_cell(cell: Vector2i) -> StairRun:
 	if not in_bounds(cell) or get_kind(cell) != Kind.STAIRS:
 		return null
 	var i := _i(cell)
@@ -424,7 +434,8 @@ func _open_ground(cell: Vector2i) -> bool:
 
 ## How deep the lake water is above a point, in metres (0 if not in the lake).
 func get_water_depth_at(world_pos: Vector3) -> float:
-	if get_kind(world_to_cell(world_pos)) != Kind.LAKE or not in_bounds(world_to_cell(world_pos)):
+	var cell := world_to_cell(world_pos)
+	if not in_bounds(cell) or get_kind(cell) != Kind.LAKE:
 		return 0.0
 	var surface := (global_transform * Vector3(0, lake_surface, 0)).y
 	return maxf(0.0, surface - world_pos.y)
@@ -495,13 +506,8 @@ func _shelve_painted_lake() -> void:
 	mask.resize(width * depth)
 	for i in mask.size():
 		mask[i] = 1 if _kind[i] == Kind.LAKE else 0
-	if mask.count(1) == 0:
-		return
-	var dist := WorldGenerator._distance_from_shore(mask, width, depth)
-	for i in mask.size():
-		if mask[i] == 1:
-			_level[i] = 0
-			_lake_depth[i] = minf(lake_max_depth, dist[i] * lake_shelf_slope)
+	if mask.count(1) > 0:
+		WorldGenerator.shelve_lake(self, mask)
 
 
 ## A ramp (or stairs) tile works out which way it goes by looking for a run of
@@ -855,6 +861,10 @@ func _build_trees() -> void:
 	for child in _tree_body.get_children():
 		child.free()
 	var origin := _origin()
+	var rng := RandomNumberGenerator.new()
+	var lone_shape := CylinderShape3D.new()
+	lone_shape.radius = 0.35
+	lone_shape.height = 3.0
 	for z in range(-outer_margin, depth + outer_margin):
 		for x in range(-outer_margin, width + outer_margin):
 			var cell := Vector2i(x, z)
@@ -863,7 +873,6 @@ func _build_trees() -> void:
 			if not forest and not lone:
 				continue
 			# A per-tile random stream, so trees stay put when other tiles change
-			var rng := RandomNumberGenerator.new()
 			rng.seed = hash(Vector3i(x, z, world_seed))
 			if forest and rng.randf() > forest_density:
 				continue
@@ -879,10 +888,7 @@ func _build_trees() -> void:
 			if lone:
 				# Lone trees in the clearing need their own collision
 				var col := CollisionShape3D.new()
-				var cyl := CylinderShape3D.new()
-				cyl.radius = 0.35
-				cyl.height = 3.0
-				col.shape = cyl
+				col.shape = lone_shape
 				col.position = pos + Vector3(0, 1.5, 0)
 				_tree_body.add_child(col)
 
@@ -922,29 +928,31 @@ func _top_color(cell: Vector2i, kind: Kind) -> Color:
 	return col
 
 
+static func _vertex_color_material(roughness: float, occlusion_fade := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = roughness
+	if occlusion_fade:
+		# Fade out (dithered) when standing between the camera and the player
+		m.set_meta("occlusion_fade", true)
+	return m
+
+
 func _get_terrain_material() -> Material:
 	if _terrain_material == null:
-		_terrain_material = StandardMaterial3D.new()
-		_terrain_material.vertex_color_use_as_albedo = true
-		_terrain_material.roughness = 1.0
+		_terrain_material = _vertex_color_material(1.0)
 	return _terrain_material
 
 
 func _get_water_material() -> Material:
 	if _water_material == null:
-		_water_material = StandardMaterial3D.new()
-		_water_material.vertex_color_use_as_albedo = true
-		_water_material.roughness = 0.12
+		_water_material = _vertex_color_material(0.12)
 	return _water_material
 
 
 func _get_tree_material() -> Material:
 	if _tree_material == null:
-		_tree_material = StandardMaterial3D.new()
-		_tree_material.vertex_color_use_as_albedo = true
-		_tree_material.roughness = 1.0
-		# Fade out (dithered) when standing between the camera and the player
-		_tree_material.set_meta("occlusion_fade", true)
+		_tree_material = _vertex_color_material(1.0, true)
 	return _tree_material
 
 

@@ -54,10 +54,17 @@ func apply_to(node: Node) -> void:
 	var hull := wants_hull(geo)
 	if hull:
 		geo.set_instance_shader_parameter("floor_offset", floor_offset_for(geo))
-	geo.material_override = curved(geo.material_override, hull)
+	if geo.material_override:
+		var c := curved(geo.material_override, hull)
+		if c != geo.material_override:
+			geo.material_override = c
 
 	if geo is CSGShape3D and "material" in geo:
-		geo.set("material", curved(geo.get("material"), hull))
+		var mat = geo.get("material")
+		if mat:
+			var c := curved(mat, hull)
+			if c != mat:
+				geo.set("material", c)
 	elif geo is MeshInstance3D:
 		var mi := geo as MeshInstance3D
 		if mi.mesh:
@@ -65,7 +72,10 @@ func apply_to(node: Node) -> void:
 				var mat := mi.get_surface_override_material(i)
 				if mat == null:
 					mat = mi.mesh.surface_get_material(i)
-				mi.set_surface_override_material(i, curved(mat, hull))
+				if mat:
+					var c := curved(mat, hull)
+					if c != mat:
+						mi.set_surface_override_material(i, c)
 
 
 ## Whether a node keeps the per-material hull outline (see above).

@@ -194,6 +194,23 @@ func _physics_process(delta: float) -> void:
 			_notice(delta, not _walking)
 
 
+const NON_FLAT_KINDS := [WorldGrid.Kind.STAIRS, WorldGrid.Kind.RAMP]
+var _grid: WorldGrid
+var _imp: CharacterMotor
+
+
+func _world_grid() -> WorldGrid:
+	if _grid == null or not is_instance_valid(_grid):
+		_grid = get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	return _grid
+
+
+func _player() -> CharacterMotor:
+	if _imp == null or not is_instance_valid(_imp):
+		_imp = get_tree().get_first_node_in_group("player") as CharacterMotor
+	return _imp
+
+
 ## Shooed off `area` (tiles: a building site): jump, startled, and scurry
 ## to the nearest open spot clear of it, away from its middle. False if it
 ## can't (STATIC, limp, busy, or nowhere to go).
@@ -202,10 +219,11 @@ func scurry(area: Rect2i) -> bool:
 		return false
 	if scurrying:
 		return true
-	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	var grid := _world_grid()
 	if grid == null:
 		return false
 	var here := grid.world_to_cell(_motor.global_position)
+	var here_level := grid.get_level(here)
 	var middle := Vector2(area.position) + Vector2(area.size) * 0.5 - Vector2(0.5, 0.5)
 	var clear := area.grow(1)
 	var best := Vector2i(-1, -1)
@@ -215,8 +233,8 @@ func scurry(area: Rect2i) -> bool:
 		for z in range(search.position.y, search.end.y):
 			var c := Vector2i(x, z)
 			if clear.has_point(c) or not grid.in_bounds(c) or not grid.is_walkable(c) \
-					or grid.get_level(c) != grid.get_level(here) or grid.get_water_depth_at(grid.cell_to_world(c)) > 0.0 \
-					or grid.get_kind(c) in [WorldGrid.Kind.STAIRS, WorldGrid.Kind.RAMP]:
+					or grid.get_level(c) != here_level or grid.get_water_depth_at(grid.cell_to_world(c)) > 0.0 \
+					or grid.get_kind(c) in NON_FLAT_KINDS:
 				continue
 			# Near, and away from the middle of the site rather than across it.
 			var score := Vector2(c - here).length() - 0.6 * Vector2(c).distance_to(middle)
@@ -245,7 +263,7 @@ func _scurry(delta: float) -> void:
 		var cam := build_view()
 		if cam and _motor.visual:
 			# Startled: whips round to stare up at whoever clicked.
-			_motor.facing_yaw = rotate_toward(_motor.facing_yaw, _toward_camera(cam), startle_turn_rate * delta)
+			_motor.facing_yaw = rotate_toward(_motor.facing_yaw, CharacterVisual.camera_facing_yaw(cam), startle_turn_rate * delta)
 			_look_up(cam)
 		return
 	var to := _scurry_goal - _motor.global_position
@@ -340,6 +358,10 @@ func _subjugator_active() -> bool:
 	return _subjugator != null and is_instance_valid(_subjugator)
 
 
+static func _push_ease(t: float, duration: float) -> float:
+	return 1.0 - pow(1.0 - clampf(t / duration, 0.0, 1.0), 3.0)
+
+
 func _face_subjugator(delta: float) -> void:
 	if not _subjugator_active():
 		return
@@ -348,8 +370,7 @@ func _face_subjugator(delta: float) -> void:
 	var ap: AnimationPlayer = _motor.visual.animation_player
 	_subjugated_for = ap.current_animation_position
 	if was < subjugate_push_time and _push != Vector3.ZERO:
-		var ease_at := func(t: float) -> float: return 1.0 - pow(1.0 - clampf(t / subjugate_push_time, 0.0, 1.0), 3.0)
-		_motor.move_and_collide(_push * (ease_at.call(_subjugated_for) - ease_at.call(was)))
+		_motor.move_and_collide(_push * (_push_ease(_subjugated_for, subjugate_push_time) - _push_ease(was, subjugate_push_time)))
 	if _channel and not _channel.drive(_subjugated_for, delta):
 		_channel = null
 	if _subjugated_for < subjugate_turn.x or _subjugated_for > subjugate_turn.y:
@@ -398,7 +419,8 @@ func _wander(delta: float) -> void:
 
 ## A walkable, dry spot within wander_radius of home (or home itself).
 func _pick_goal() -> Vector3:
-	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	var grid := _world_grid()
+	var home_level := grid.get_level(grid.world_to_cell(home)) if grid else 0
 	for attempt in 12:
 		var a := randf() * TAU
 		var r := sqrt(randf()) * wander_radius
@@ -407,15 +429,16 @@ func _pick_goal() -> Vector3:
 			return p
 		var cell := grid.world_to_cell(p)
 		if grid.is_walkable(cell) and grid.get_water_depth_at(p) <= 0.0 \
-				and grid.get_level(cell) == grid.get_level(grid.world_to_cell(home)) \
-				and grid.get_kind(cell) not in [WorldGrid.Kind.STAIRS, WorldGrid.Kind.RAMP]:
+				and grid.get_level(cell) == home_level \
+				and grid.get_kind(cell) not in NON_FLAT_KINDS:
 			return p
 	return home
 
 
 ## The camera, while build mode (the map overlook) is up, else null.
 func build_view() -> IsoCamera:
-	var cam := get_viewport().get_camera_3d() as IsoCamera if get_viewport() else null
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() as IsoCamera if vp else null
 	return cam if cam and cam.overlook and cam.overlook_weight > 0.25 else null
 
 
@@ -425,41 +448,36 @@ func _look_up(cam: IsoCamera) -> void:
 	_motor.visual.look_at_point(head + cam.global_basis.z * look_up_distance)
 
 
-## The facing that turns it toward the camera.
-func _toward_camera(cam: IsoCamera) -> float:
-	var back := cam.global_basis.z
-	return atan2(-back.x, -back.z)
+func _turn_toward(want: float, start_deg: float, stop_deg: float, delta: float) -> void:
+	var off := absf(angle_difference(_motor.facing_yaw, want))
+	if off > deg_to_rad(start_deg) or _turning:
+		_turning = off > deg_to_rad(stop_deg)
+		_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, turn_rate * delta)
 
 
 ## Look at the Imp when he's near; turn to face him when stood still. In
 ## build mode, look up at the camera instead (the Imp is hidden).
 func _notice(delta: float, may_turn: bool) -> void:
-	var imp := get_tree().get_first_node_in_group("player") as CharacterMotor
+	var imp := _player()
 	if imp == null or _motor.visual == null:
 		return
 	var cam := build_view()
 	if cam:
 		_look_up(cam)
 		if may_turn:
-			var want := _toward_camera(cam)
-			var off := absf(angle_difference(_motor.facing_yaw, want))
-			if off > deg_to_rad(30.0) or _turning:
-				_turning = off > deg_to_rad(6.0)
-				_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, turn_rate * delta)
+			_turn_toward(CharacterVisual.camera_facing_yaw(cam), 30.0, 6.0, delta)
 		else:
 			_turning = false
 		return
 	var to := imp.global_position - _motor.global_position
 	to.y = 0.0
-	if to.length() > notice_distance:
+	var dist := to.length()
+	if dist > notice_distance:
 		_motor.visual.set_head_look()
 		return
 	_motor.visual.look_at_point(imp.global_position + Vector3.UP * 0.7)
-	if may_turn and to.length() > 0.1:
-		var want := atan2(-to.x, -to.z)
-		if absf(angle_difference(_motor.facing_yaw, want)) > deg_to_rad(turn_after) or _turning:
-			_turning = absf(angle_difference(_motor.facing_yaw, want)) > deg_to_rad(8.0)
-			_motor.facing_yaw = rotate_toward(_motor.facing_yaw, want, turn_rate * delta)
+	if may_turn and dist > 0.1:
+		_turn_toward(atan2(-to.x, -to.z), turn_after, 8.0, delta)
 	else:
 		_turning = false
 
@@ -476,7 +494,7 @@ func _count_back(delta: float) -> void:
 		return_in = return_after
 	return_in -= delta
 	if return_in <= 0.0:
-		var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+		var grid := _world_grid()
 		if grid and not grid.is_walkable(grid.world_to_cell(home)):
 			home = _motor.global_position  # something's been built on its spot: this is home now
 			return_in = -1.0

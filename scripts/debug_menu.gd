@@ -53,7 +53,7 @@ var _clock_label: Label
 var _world_status: Label
 @onready var _game := get_node("/root/GameState")
 @onready var _clock: WorldClock = _game.clock
-var _first_button: Button
+var _choice_style: StyleBoxFlat
 var _speed_buttons: Array[Button] = []
 var _mode_buttons: Array[Button] = []
 var _cast_buttons: Array[Button] = []
@@ -107,6 +107,15 @@ func _player() -> CharacterMotor:
 	return get_tree().get_first_node_in_group("player") as CharacterMotor
 
 
+func _grid() -> WorldGrid:
+	return get_tree().get_first_node_in_group("world_grid") as WorldGrid
+
+
+func _controller() -> Node:
+	var p := _player()
+	return p.get_node_or_null("Controller") if p else null
+
+
 func _fidgets() -> IdleFidgets:
 	var p := _player()
 	return p.get_node_or_null("IdleFidgets") as IdleFidgets if p else null
@@ -118,7 +127,7 @@ func _camera() -> IsoCamera:
 
 
 func teleport(cell: Vector2i) -> void:
-	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	var grid := _grid()
 	var p := _player()
 	if grid and p:
 		p.teleport(grid.cell_to_world(cell) + Vector3.UP * 0.05)
@@ -171,7 +180,7 @@ func set_world_curve(on: bool) -> void:
 ## Whether the Imp's eyes and head follow the mouse cursor (the right stick
 ## still steers his gaze). Off, he looks where he's going: for clean captures.
 func set_cursor_look(on: bool) -> void:
-	var ctrl := _player().get_node_or_null("Controller") if _player() else null
+	var ctrl := _controller()
 	if ctrl:
 		ctrl.mouse_look = on
 
@@ -190,7 +199,7 @@ func _brains() -> Array[Node]:
 ## Hand the player's controls (and the camera) to the first villager, or
 ## back to the Imp. A driven villager's brain sleeps until it's let go.
 func set_control_villager(on: bool) -> void:
-	var controller: Node = _player().get_node_or_null("Controller") if _player() else null
+	var controller := _controller()
 	var brains := _brains()
 	if controller == null or brains.is_empty():
 		return
@@ -206,7 +215,7 @@ func set_control_villager(on: bool) -> void:
 
 ## Whether the player's controls drive a villager right now.
 func controlling_villager() -> bool:
-	var controller: Node = _player().get_node_or_null("Controller") if _player() else null
+	var controller := _controller()
 	return controller != null and controller.motor != controller.imp
 
 
@@ -313,53 +322,51 @@ func cleanse_villagers() -> void:
 		(b as VillagerBrain).cleanse()
 
 
-## Villagers bow over and trudge (subjugated_walk, subjugated_idle) until
-## switched off; a Testing villager strolls off to show it.
-func set_villager_subjugated(on: bool) -> void:
+func _set_villager_visual(prop: StringName, on: bool) -> void:
 	for b in _brains():
 		var v := (b.get_parent() as CharacterMotor).visual
 		if v:
-			v.set(&"subjugated", on)
-		if on:
+			v.set(prop, on)
+
+
+func _set_imp_visual(prop: StringName, on: bool) -> void:
+	var p := _player()
+	if p and p.visual:
+		p.visual.set(prop, on)
+
+
+## Villagers bow over and trudge (subjugated_walk, subjugated_idle) until
+## switched off; a Testing villager strolls off to show it.
+func set_villager_subjugated(on: bool) -> void:
+	_set_villager_visual(&"subjugated", on)
+	if on:
+		for b in _brains():
 			(b as VillagerBrain).stroll_now()
 
 
 ## Villagers hold a scowl (on any head with a "scowl" key).
 func set_villager_scowl(on: bool) -> void:
-	for b in _brains():
-		var v := (b.get_parent() as CharacterMotor).visual
-		if v:
-			v.set(&"scowl_hold", on)
+	_set_villager_visual(&"scowl_hold", on)
 
 
 ## Villagers' eyes smile (on any head with a "cheery" key).
 func set_villager_cheery(on: bool) -> void:
-	for b in _brains():
-		var v := (b.get_parent() as CharacterMotor).visual
-		if v:
-			v.set(&"cheery_hold", on)
+	_set_villager_visual(&"cheery_hold", on)
 
 
 ## The Imp's eyes smile.
 func set_imp_cheery(on: bool) -> void:
-	var p := _player()
-	if p and p.visual:
-		p.visual.set(&"cheery_hold", on)
+	_set_imp_visual(&"cheery_hold", on)
 
 
 ## Villagers' brows furrow (on any head with an "annoyed" key).
 func set_villager_annoyed(on: bool) -> void:
-	for b in _brains():
-		var v := (b.get_parent() as CharacterMotor).visual
-		if v:
-			v.set(&"annoyed_hold", on)
+	_set_villager_visual(&"annoyed_hold", on)
 
 
 ## The Imp's brow furrows.
 func set_imp_annoyed(on: bool) -> void:
-	var p := _player()
-	if p and p.visual:
-		p.visual.set(&"annoyed_hold", on)
+	_set_imp_visual(&"annoyed_hold", on)
 
 
 func ragdoll_villagers() -> void:
@@ -446,7 +453,7 @@ func _info_text() -> String:
 	if p:
 		var pos := p.global_position
 		lines.append("pos %.1f, %.1f, %.1f" % [pos.x, pos.y, pos.z])
-		var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+		var grid := _grid()
 		if grid:
 			var cell := grid.world_to_cell(pos)
 			lines.append("tile %d, %d  %s" % [cell.x, cell.y, WorldGrid.Kind.keys()[grid.get_kind(cell)].to_lower()])
@@ -709,52 +716,41 @@ func _section(box: VBoxContainer, heading: String, columns: int, hint := "") -> 
 	return grid
 
 
-## One of a set of choices, highlighted while chosen.
-func _choice(parent: Control, text: String, on: bool) -> Button:
-	var b := Button.new()
+func _init_button(parent: Control, b: Button, text: String) -> Button:
 	b.text = text
-	b.toggle_mode = true
-	b.button_pressed = on
-	b.clip_text = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var chosen := StyleBoxFlat.new()
-	chosen.bg_color = Color(0.42, 0.22, 0.6)
-	chosen.set_corner_radius_all(4)
-	b.add_theme_stylebox_override("pressed", chosen)
+	b.clip_text = true
 	parent.add_child(b)
-	_note_first(b)
+	if not _tab_first.is_empty() and _tab_first[-1] == null:
+		_tab_first[-1] = b
 	return b
 
 
-func _note_first(b: Control) -> void:
-	if not _tab_first.is_empty() and _tab_first[-1] == null:
-		_tab_first[-1] = b
-	if _first_button == null and b is Button:
-		_first_button = b
+## One of a set of choices, highlighted while chosen.
+func _choice(parent: Control, text: String, on: bool) -> Button:
+	var b := _init_button(parent, Button.new(), text)
+	b.toggle_mode = true
+	b.button_pressed = on
+	if _choice_style == null:
+		_choice_style = StyleBoxFlat.new()
+		_choice_style.bg_color = Color(0.42, 0.22, 0.6)
+		_choice_style.set_corner_radius_all(4)
+	b.add_theme_stylebox_override("pressed", _choice_style)
+	return b
 
 
 func _button(parent: Control, text: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.clip_text = true
+	var b := _init_button(parent, Button.new(), text)
 	b.pressed.connect(action)
-	parent.add_child(b)
-	_note_first(b)
 	return b
 
 
 ## An on/off switch (or, given a group, one of a set of choices).
 func _toggle(parent: Control, text: String, on: bool, action: Callable) -> Button:
-	var b := CheckButton.new()
-	b.text = text
+	var b := _init_button(parent, CheckButton.new(), text)
 	b.toggle_mode = true
 	b.button_pressed = on
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.clip_text = true
 	b.toggled.connect(action)
-	parent.add_child(b)
-	_note_first(b)
 	return b
 
 
@@ -768,7 +764,7 @@ func _load_world() -> void:
 
 
 func _edit_tile(action: String) -> void:
-	var grid := get_tree().get_first_node_in_group("world_grid") as WorldGrid
+	var grid := _grid()
 	var p := _player()
 	if not grid or not p:
 		return

@@ -16,6 +16,7 @@ extends SceneTree
 ## tools/capture/encode.sh.
 
 var out_dir := "user://capture"
+var _base_dir := "user://capture"
 var main: PixelDisplay
 var world: SubViewport
 var menu: DebugMenu
@@ -31,6 +32,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
 		out_dir = args[0]
+	_base_dir = out_dir
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	create_timer(time_limit, true, false, true).timeout.connect(func() -> void:
 		push_error("capture timed out after %d s" % time_limit)
@@ -49,6 +51,13 @@ func _initialize() -> void:
 	await run()
 	print("captured %d frames to %s" % [frame, ProjectSettings.globalize_path(out_dir)])
 	quit()
+
+
+## Switch output to a subdirectory of the base capture directory ("" resets to base).
+func into(sub := "") -> void:
+	out_dir = _base_dir if sub.is_empty() else "%s/%s" % [_base_dir, sub]
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	frame = 0
 
 
 ## Override: set the scene up and call shoot().

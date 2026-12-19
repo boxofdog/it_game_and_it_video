@@ -12,7 +12,6 @@ extends "res://tools/capture/capture_base.gd"
 
 
 func run() -> void:
-	var menu: DebugMenu = root.find_child("DebugMenu", true, false)
 	var brain: VillagerBrain = get_first_node_in_group(&"villager_brain")
 	var villager := brain.get_parent() as CharacterMotor
 	brain.set_mode(VillagerBrain.Mode.TESTING)  # as it would meet him: wandering about

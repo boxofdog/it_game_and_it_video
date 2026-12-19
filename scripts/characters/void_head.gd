@@ -380,7 +380,8 @@ func _after_pose() -> void:
 	var agitation := sin(PI * clampf(_shake_left / shake_time, 0.0, 1.0)) if shaking else 0.0
 	_jolt = maxf(0.0, _jolt - delta)
 	agitation = maxf(agitation, _jolt * 1.6)
-	var grump := smoothstep(0.0, 1.0, float(_visual.get(&"grumpy"))) if _visual and _visual.get(&"grumpy") != null else 0.0
+	var grumpy_val = _visual.get(&"grumpy") if _visual else null
+	var grump := smoothstep(0.0, 1.0, float(grumpy_val)) if grumpy_val != null else 0.0
 	agitation = maxf(agitation, grump_agitation * grump)
 	var channel = _visual.get(&"channel") if _visual else null
 	if channel != null:
@@ -475,6 +476,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	var back := (_visual.global_basis.z * Vector3(1, 0, 1)).normalized()
 	# Drag grows with the square of speed (scaled to match `air_drag` at walking pace).
 	var wind := _wind * air_drag * maxf(1.0, _wind.length() / drag_ref_speed)
+	var base_pull := Vector3.UP * buoyancy + back * back_lean + wind
 	var t := clampf(_wind.length() / full_length_speed, 0.0, 1.0)
 	var grow := maxf(maxf(1.0 - (1.0 - t) * (1.0 - t), clampf(agitation, 0.0, 1.0)), on_end)
 	_length = lerpf(_length, lerpf(rest_length, 1.0, grow), 1.0 - exp(-length_rate * delta))
@@ -486,6 +488,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	var body_moved := body - _last_body
 	_last_body = body
 	var keep := exp(-hair_damping * delta)
+	var follow_scale := (1.0 + agitation) * (1.0 + 4.0 * on_end)
 	for k in strands.size():
 		var pts := strands[k]
 		var prev := _prev[k]
@@ -498,6 +501,8 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 		var head_moved := root - pts[0]
 		pts[0] = root
 		var phase := float(k) * 1.7
+		var seg_len := _seg[k] * _length
+		var bristle_base := (pts[0] - centre).normalized() * on_end_spread + Vector3.UP * (1.0 - on_end_spread) if on_end > 0.0 else Vector3.ZERO
 		for i in range(1, POINTS):
 			var s := float(i) / (POINTS - 1)
 			var carried := head_moved * lerpf(1.0, head_carry_tip, s)
@@ -505,19 +510,17 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 			prev[i] = pts[i] + carried
 			pts[i] += carried + momentum
 			var out := pts[i - 1] - centre
-			var pull := Vector3.UP * buoyancy + back * back_lean + wind
-			pull += out.normalized() * bloom / maxf(1.0, out.length() / head_radius)
+			var pull := base_pull + out.normalized() * bloom / maxf(1.0, out.length() / head_radius)
 			var w := (sway + 3.0 * agitation) * s
 			pull += Vector3(sin(_time * 2.1 + phase + s * 3.0), 0.0, cos(_time * 1.7 + phase * 1.3 + s * 2.0)) * w
 			if on_end > 0.0:
 				# Bristling: stiff, straight out and up, crackling.
-				var bristle := (pts[0] - centre).normalized() * on_end_spread + Vector3.UP * (1.0 - on_end_spread)
-				bristle += Vector3(sin(_time * 41.0 + phase * 3.1 + s * 5.0), 0.0, cos(_time * 37.0 + phase * 2.3)) * on_end_crackle * s
+				var bristle := bristle_base + Vector3(sin(_time * 41.0 + phase * 3.1 + s * 5.0), 0.0, cos(_time * 37.0 + phase * 2.3)) * on_end_crackle * s
 				pull = pull.normalized().lerp(bristle.normalized(), on_end)
-			var target := pts[i - 1] + pull.normalized() * _seg[k] * _length
-			var follow := lerpf(root_follow, tip_follow, s) * (1.0 + agitation) * (1.0 + 4.0 * on_end)
+			var target := pts[i - 1] + pull.normalized() * seg_len
+			var follow := lerpf(root_follow, tip_follow, s) * follow_scale
 			pts[i] = pts[i].lerp(target, 1.0 - exp(-follow * delta))
-			pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * _seg[k] * _length
+			pts[i] = pts[i - 1] + (pts[i] - pts[i - 1]).normalized() * seg_len
 			var from_centre := pts[i] - centre
 			if from_centre.length() < min_r:
 				pts[i] = centre + from_centre.normalized() * min_r
@@ -625,17 +628,17 @@ func _fling(xform: Transform3D, delta: float) -> void:
 
 func _update_puffs(delta: float) -> void:
 	var mm := _puffs.multimesh
+	var lives: Array[float] = [puff_life, flare_life, plume_life, bubble_life]
+	var drags: Array[float] = [puff_drag, flare_drag, plume_drag, bubble_drag]
+	var rises: Array[float] = [puff_rise, flare_rise, puff_rise, bubble_rise]
 	var shown := 0
 	for i in SHED_POOL:
 		if _puffs_age[i] >= puff_life:
 			continue
 		var kind := _puffs_kind[i]
 		var ember := kind == Puff.EMBER
-		var life: float = [puff_life, flare_life, plume_life, bubble_life][kind]
-		var drag: float = [puff_drag, flare_drag, plume_drag, bubble_drag][kind]
-		var rise: float = [puff_rise, flare_rise, puff_rise, bubble_rise][kind]
-		_puffs_age[i] += delta * puff_life / life
-		_puffs_vel[i] = _puffs_vel[i] * exp(-drag * delta) + Vector3(0, rise * delta, 0)
+		_puffs_age[i] += delta * puff_life / lives[kind]
+		_puffs_vel[i] = _puffs_vel[i] * exp(-drags[kind] * delta) + Vector3(0, rises[kind] * delta, 0)
 		_puffs_pos[i] += _puffs_vel[i] * delta
 		var t := _puffs_age[i] / puff_life
 		if t >= 1.0:

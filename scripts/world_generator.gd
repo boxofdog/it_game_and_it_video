@@ -12,6 +12,7 @@ extends RefCounted
 ## (houses, the altar, the player's spawn...).
 
 const KEEP_CLEAR_GROUP := "keep_clear"
+const TREE_BLOCKED_KINDS := [WorldGrid.Kind.PATH, WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.WATER, WorldGrid.Kind.LAKE]
 
 
 static func generate(grid: WorldGrid) -> void:
@@ -31,6 +32,22 @@ static func generate(grid: WorldGrid) -> void:
 	if grid.generate_forest:
 		_make_forest(grid, noise, protected)
 		_scatter_lone_trees(grid, rng, protected)
+
+
+## Set every lake tile in `mask` to level 0 and shelve its depth away from shore.
+static func shelve_lake(grid: WorldGrid, mask: PackedByteArray, mark_lake := false) -> void:
+	var w := grid.width
+	var d := grid.depth
+	var dist := _distance_from_shore(mask, w, d)
+	for z in d:
+		for x in w:
+			var i := z * w + x
+			if mask[i] == 1:
+				var cell := Vector2i(x, z)
+				if mark_lake:
+					grid.set_kind(cell, WorldGrid.Kind.LAKE)
+				grid.set_level(cell, 0)
+				grid.set_lake_depth(cell, minf(grid.lake_max_depth, dist[i] * grid.lake_shelf_slope))
 
 
 # --- What must stay untouched -----------------------------------------------
@@ -71,11 +88,15 @@ static func _make_lake(grid: WorldGrid, rng: RandomNumberGenerator, noise: FastN
 	for z in d:
 		for x in w:
 			var ok := protected[z * w + x] == 0
-			for dz in range(-2, 3):
-				for dx in range(-2, 3):
-					var c := Vector2i(x + dx, z + dz)
-					if grid.in_bounds(c) and (grid.get_level(c) != 0 or WorldGrid.is_incline(grid.get_kind(c))):
-						ok = false
+			if ok:
+				for dz in range(-2, 3):
+					for dx in range(-2, 3):
+						var c := Vector2i(x + dx, z + dz)
+						if grid.in_bounds(c) and (grid.get_level(c) != 0 or WorldGrid.is_incline(grid.get_kind(c))):
+							ok = false
+							break
+					if not ok:
+						break
 			allowed[z * w + x] = 1 if ok else 0
 
 	# Try each side in a random order; take the first that fits a decent lake.
@@ -116,15 +137,7 @@ static func _make_lake(grid: WorldGrid, rng: RandomNumberGenerator, noise: FastN
 
 	# Fill it in, then work out how deep each tile is: the further from the
 	# shore, the deeper, until it bottoms out.
-	var dist := _distance_from_shore(best, w, d)
-	for z in d:
-		for x in w:
-			var i := z * w + x
-			if best[i] == 1:
-				var cell := Vector2i(x, z)
-				grid.set_kind(cell, WorldGrid.Kind.LAKE)
-				grid.set_level(cell, 0)
-				grid.set_lake_depth(cell, minf(grid.lake_max_depth, dist[i] * grid.lake_shelf_slope))
+	shelve_lake(grid, best, true)
 
 	# Pebbly shore: one to two tiles of it around the water
 	for z in d:
@@ -133,10 +146,16 @@ static func _make_lake(grid: WorldGrid, rng: RandomNumberGenerator, noise: FastN
 			if grid.get_kind(cell) != WorldGrid.Kind.GRASS or protected[z * w + x] == 1:
 				continue
 			var reach := 2 if noise.get_noise_2d(x * 3.0 + 100.0, z * 3.0) > 0.0 else 1
+			var shore := false
 			for dz in range(-reach, reach + 1):
 				for dx in range(-reach, reach + 1):
-					if grid.get_kind(cell + Vector2i(dx, dz)) == WorldGrid.Kind.LAKE and grid.in_bounds(cell + Vector2i(dx, dz)):
+					var n := cell + Vector2i(dx, dz)
+					if grid.in_bounds(n) and grid.get_kind(n) == WorldGrid.Kind.LAKE:
 						grid.set_kind(cell, WorldGrid.Kind.SAND)
+						shore = true
+						break
+				if shore:
+					break
 
 
 static func _side_coords(side: int, x: int, z: int, w: int, d: int) -> Vector2:
@@ -242,12 +261,14 @@ static func _scatter_lone_trees(grid: WorldGrid, rng: RandomNumberGenerator, pro
 				continue
 			# Don't crowd paths, ramps, cliffs or other trees
 			var clear := true
+			var level := grid.get_level(cell)
 			for dz in range(-1, 2):
 				for dx in range(-1, 2):
 					var n := cell + Vector2i(dx, dz)
-					if not grid.in_bounds(n) or grid.has_tree(n) or grid.get_level(n) != grid.get_level(cell):
+					if not grid.in_bounds(n) or grid.has_tree(n) or grid.get_level(n) != level or grid.get_kind(n) in TREE_BLOCKED_KINDS:
 						clear = false
-					elif grid.get_kind(n) in [WorldGrid.Kind.PATH, WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.WATER, WorldGrid.Kind.LAKE]:
-						clear = false
+						break
+				if not clear:
+					break
 			if clear:
 				grid.set_tree(cell, true)

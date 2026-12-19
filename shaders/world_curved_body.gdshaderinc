@@ -35,8 +35,6 @@ void vertex() {
 	bend = theta;
 	bend_axis = right;
 	NORMAL = rotate_about(NORMAL, right, -theta);
-	TANGENT = rotate_about(TANGENT, right, -theta);
-	BINORMAL = rotate_about(BINORMAL, right, -theta);
 	world_pos = VERTEX;
 }
 

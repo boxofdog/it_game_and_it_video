@@ -9,7 +9,6 @@ extends "res://tools/capture/capture_base.gd"
 
 
 func run() -> void:
-	var menu: DebugMenu = root.find_child("DebugMenu", true, false)
 	var villager := still_villager()
 	var left := -cam.global_basis.x.slide(Vector3.UP).normalized()
 	var spot := player.global_position
@@ -27,15 +26,10 @@ func run() -> void:
 	blinker._wince_wait = 1.5
 	villager.visual.set(&"subjugated", true)
 	await settle(60)
-	var base := out_dir
-	out_dir = base + "/stand"
-	DirAccess.make_dir_recursive_absolute(out_dir)
-	frame = 0
+	into("stand")
 	crop_around([villager.global_position + Vector3.UP * 0.5], Vector2i(150, 110))
 	await shoot(360, 2)
-	out_dir = base + "/walk"
-	DirAccess.make_dir_recursive_absolute(out_dir)
-	frame = 0
+	into("walk")
 	villager.sprinting = false
 	villager.move_direction = left
 	await shoot(300, 2)
@@ -43,4 +37,4 @@ func run() -> void:
 	villager.visual.set(&"subjugated", false)
 	menu.set_imp_present(true)
 	menu.set_control_villager(false)
-	out_dir = base
+	out_dir = _base_dir

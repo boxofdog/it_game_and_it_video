@@ -25,8 +25,7 @@ var water: MeshInstance3D
 
 
 func _init() -> void:
-	var size := Vector2(WorldObjects.SIZES[KIND]) * WorldGrid.TILE_SIZE
-	radii = size * 0.5 - Vector2.ONE * float(WorldObjects.INSETS[KIND])
+	radii = WorldObjects.inset_radii(KIND)
 	body = Node3D.new()
 	body.name = "Body"
 	add_child(body)

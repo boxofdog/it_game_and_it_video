@@ -40,8 +40,16 @@ static func blocked_by_history(entry: Dictionary, history: Array, uses: Dictiona
 static func top_tier(candidates: Array) -> Array:
 	if candidates.is_empty():
 		return []
-	var best: float = candidates.map(func(e): return e.priority).max()
-	return candidates.filter(func(e): return e.priority == best)
+	var best: float = -INF
+	var out := []
+	for e in candidates:
+		if e.priority > best:
+			best = e.priority
+			out.clear()
+			out.append(e)
+		elif e.priority == best:
+			out.append(e)
+	return out
 
 
 ## The entries that could be said right now (before the weighted roll).

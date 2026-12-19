@@ -22,7 +22,11 @@ const ANNOYED_SHAPE := &"annoyed"
 const SUBJUGATED_SHAPE := &"subjugated"
 const SPIN_SHAPE := &"spin_smear"
 const WINCE_SHAPE := &"sub_wince"
+const SPLAY_SHAPE := &"splay"
+const SPIN_RING_SHAPE := &"spin_ring"
 const SUB_BLINK_SHAPE := &"sub_blink"  # the subjugated eyes shut
+
+enum _Slot { MESH, BLINK, SCOWL, CHEERY, ANNOYED, SUBJUGATED, SPIN, WINCE, SPLAY, SPIN_RING, SUB_BLINK }
 
 ## How far the eyes trail around the ball during a forced spin (0 .. 1).
 var spin_smear := 0.0
@@ -66,7 +70,7 @@ var amount := 0.0
 ## Blinks so far (for tests).
 var count := 0
 
-var _meshes: Array = []  # [MeshInstance3D, blink shape index, scowl, cheery, annoyed and subjugated shape indices or -1]
+var _meshes: Array = []  # indexed by _Slot (MESH, BLINK, and optional expression indices or -1)
 var _wait := 0.0
 var _t := -1.0  # time into the current blink, or < 0 between blinks
 var _hold := 0.0  # extra time to stay shut (close_eyes)
@@ -95,8 +99,8 @@ func refresh() -> void:
 			_meshes.append([mesh, idx, mesh.find_blend_shape_by_name(SCOWL_SHAPE),
 				mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE),
 				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE),
-				mesh.find_blend_shape_by_name(WINCE_SHAPE), mesh.find_blend_shape_by_name(&"splay"),
-				mesh.find_blend_shape_by_name(&"spin_ring"), mesh.find_blend_shape_by_name(SUB_BLINK_SHAPE)])
+				mesh.find_blend_shape_by_name(WINCE_SHAPE), mesh.find_blend_shape_by_name(SPLAY_SHAPE),
+				mesh.find_blend_shape_by_name(SPIN_RING_SHAPE), mesh.find_blend_shape_by_name(SUB_BLINK_SHAPE)])
 
 
 ## Hold off natural blinks during expressions and forced eye smears.
@@ -127,6 +131,18 @@ func close_eyes(seconds: float) -> void:
 	_again = false  # no double blink straight after
 
 
+## Smooth close / hold / open envelope (0 .. 1, or -1 once finished).
+static func _envelope(t: float, close_t: float, hold_t: float, open_t: float) -> float:
+	if t < close_t:
+		return smoothstep(0.0, 1.0, t / close_t)
+	var shut_until := close_t + hold_t
+	if t < shut_until:
+		return 1.0
+	if t < shut_until + open_t:
+		return 1.0 - smoothstep(0.0, 1.0, (t - shut_until) / open_t)
+	return -1.0
+
+
 func _process(delta: float) -> void:
 	amount = squint
 	if _t < 0.0 and squint == 0.0 and not emoting():
@@ -137,13 +153,9 @@ func _process(delta: float) -> void:
 			_wait = _rng.randf_range(every.x, every.y)
 	if _t >= 0.0:
 		_t += delta
-		var shut_until := close_time + hold_time + _hold
-		if _t < close_time:
-			amount = smoothstep(0.0, 1.0, _t / close_time)
-		elif _t < shut_until:
-			amount = 1.0
-		elif _t < shut_until + open_time:
-			amount = 1.0 - smoothstep(0.0, 1.0, (_t - shut_until) / open_time)
+		var v := _envelope(_t, close_time, hold_time + _hold, open_time)
+		if v >= 0.0:
+			amount = v
 		else:
 			amount = 0.0
 			_t = -1.0
@@ -171,39 +183,34 @@ func _update_wince(delta: float) -> void:
 				_wince_wait = _rng.randf_range(wince_every.x, wince_every.y)
 		return
 	_wince_t += delta
-	var t := _wince_t
-	if t < wince_close:
-		wince = smoothstep(0.0, 1.0, t / wince_close)
-	elif t < wince_close + wince_hold:
-		wince = 1.0
-	elif t < wince_close + wince_hold + wince_open:
-		wince = 1.0 - smoothstep(0.0, 1.0, (t - wince_close - wince_hold) / wince_open)
+	var v := _envelope(_wince_t, wince_close, wince_hold, wince_open)
+	if v >= 0.0:
+		wince = v * showing
 	else:
 		wince = 0.0
 		_wince_t = -1.0
-	wince *= showing
 
 
 func _apply() -> void:
 	for entry in _meshes:
-		var mesh: MeshInstance3D = entry[0]
+		var mesh: MeshInstance3D = entry[_Slot.MESH]
 		if is_instance_valid(mesh):
-			mesh.set_blend_shape_value(entry[1], amount * (1.0 - spin_smear) * (1.0 - splay))
-			if entry[2] >= 0:
-				mesh.set_blend_shape_value(entry[2], scowl)
-			if entry[3] >= 0:
-				mesh.set_blend_shape_value(entry[3], cheery)
-			if entry[4] >= 0:
-				mesh.set_blend_shape_value(entry[4], annoyed)
-			if entry[5] >= 0:
-				mesh.set_blend_shape_value(entry[5], subjugated * (1.0 - spin_smear))
-			if entry[6] >= 0:
-				mesh.set_blend_shape_value(entry[6], spin_smear * (1.0 - subjugated))
-			if entry[7] >= 0:
-				mesh.set_blend_shape_value(entry[7], wince)
-			if entry[8] >= 0:
-				mesh.set_blend_shape_value(entry[8], splay * (1.0 - spin_smear))
-			if entry[9] >= 0:
-				mesh.set_blend_shape_value(entry[9], spin_smear * subjugated)
-			if entry[10] >= 0:
-				mesh.set_blend_shape_value(entry[10], amount * subjugated * (1.0 - spin_smear))
+			mesh.set_blend_shape_value(entry[_Slot.BLINK], amount * (1.0 - spin_smear) * (1.0 - splay))
+			if entry[_Slot.SCOWL] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.SCOWL], scowl)
+			if entry[_Slot.CHEERY] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.CHEERY], cheery)
+			if entry[_Slot.ANNOYED] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.ANNOYED], annoyed)
+			if entry[_Slot.SUBJUGATED] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.SUBJUGATED], subjugated * (1.0 - spin_smear))
+			if entry[_Slot.SPIN] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.SPIN], spin_smear * (1.0 - subjugated))
+			if entry[_Slot.WINCE] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.WINCE], wince)
+			if entry[_Slot.SPLAY] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.SPLAY], splay * (1.0 - spin_smear))
+			if entry[_Slot.SPIN_RING] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.SPIN_RING], spin_smear * subjugated)
+			if entry[_Slot.SUB_BLINK] >= 0:
+				mesh.set_blend_shape_value(entry[_Slot.SUB_BLINK], amount * subjugated * (1.0 - spin_smear))

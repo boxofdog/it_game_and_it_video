@@ -48,7 +48,7 @@ var _skeleton: Skeleton3D
 func _init(by: CharacterMotor, who: CharacterMotor) -> void:
 	imp = by
 	villager = who
-	_skeleton = who.visual.find_children("*", "Skeleton3D", true, false)[0] if who.visual else null
+	_skeleton = who.visual.get_skeleton() if who.visual else null
 	if _skeleton:
 		_hips = _skeleton.find_bone("hips")
 		_chest = _skeleton.find_bone("chest")

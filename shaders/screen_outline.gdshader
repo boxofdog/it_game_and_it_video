@@ -44,14 +44,7 @@ void vertex() {
 
 // Distance from the camera plane (metres) at a screen position.
 float depth_at(vec2 uv, mat4 inv_projection) {
-	float raw = texture(depth_tex, uv).r;
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	vec3 ndc = vec3(uv, raw) * 2.0 - 1.0;
-#else
-	vec3 ndc = vec3(uv * 2.0 - 1.0, raw);
-#endif
-	vec4 view = inv_projection * vec4(ndc, 1.0);
-	return -view.z / view.w;
+	return -view_pos_from_depth(uv, texture(depth_tex, uv).r, inv_projection).z;
 }
 
 void fragment() {
@@ -79,10 +72,7 @@ void fragment() {
 	// Leave alone what's being dithered away between the camera and the player.
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 0.0, 1.0);
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xy / view.w, -c, 1.0)).xyz;
-	vec3 rel = world - (player_position + vec3(0.0, 0.6, 0.0));
-	float toward = dot(rel, camera_back);
-	float sideways = length(rel - camera_back * toward);
-	if (smoothstep(occlusion_radius, occlusion_radius * 0.6, sideways) * smoothstep(0.2, 1.2, toward) > 0.0) {
+	if (player_occlusion_fade(world, occlusion_radius) > 0.0) {
 		discard;
 	}
 	ALBEDO = color.rgb;

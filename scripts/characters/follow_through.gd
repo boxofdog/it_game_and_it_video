@@ -197,18 +197,22 @@ var _prev_hips := Vector3.ZERO
 var _prev_hips_vel := Vector3.ZERO
 var _head_vel := Vector3.ZERO
 var _arm_vels: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-## Per side: bone ids down the forearm chain, their velocities and the world
-## rotation each one's parent had last frame.
+## Per side: bone ids down the forearm chain, their parents, velocities and the
+## world rotation each one's parent had last frame.
 var _noodles: Array = []
+var _noodle_parents: Array = []
 var _noodle_vels: Array = []
 var _noodle_prev: Array = []
 var _noodle_primed := false
+var _right_arm := -1
 var _prev_world := Quaternion.IDENTITY
 var _prev_chest := Quaternion.IDENTITY
 var _prev_pos := Vector3.ZERO
 var _prev_vel := Vector3.ZERO
 var _accel := Vector3.ZERO
 var _primed := false
+var _s_off := Vector3.ZERO
+var _s_vel := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -216,15 +220,19 @@ func _ready() -> void:
 	if skeleton == null:
 		return
 	for i in skeleton.get_bone_count():
-		match _key(skeleton.get_bone_name(i)):
+		var k := _key(skeleton.get_bone_name(i))
+		match k:
 			"eyes": _eyes = i
 			"chest":
 				_chest = i
 				_spine[i] = TUCK_SHARES["chest"]
 			"lowerback", "midsection":
-				_spine[i] = TUCK_SHARES[_key(skeleton.get_bone_name(i))]
+				_spine[i] = TUCK_SHARES[k]
 			"head": _head = i
-			"upperarml", "upperarmr": _arms.append(i)
+			"upperarml": _arms.append(i)
+			"upperarmr":
+				_arms.append(i)
+				_right_arm = i
 			"hips": _hips = i
 			"belly", "bum":
 				_soft.append(i)
@@ -237,12 +245,15 @@ func _ready() -> void:
 		_goo_vels.append(Vector3.ZERO)
 	for arm in _arms:
 		var side := skeleton.get_bone_name(arm).right(1)
-		var chain := []
+		var chain: Array[int] = []
+		var parents: Array[int] = []
 		for name in ["forearm", "forearm_mid", "forearm_end", "hand"]:
 			var b := skeleton.find_bone("%s.%s" % [name, side])
 			if b >= 0:
 				chain.append(b)
+				parents.append(skeleton.get_bone_parent(b))
 		_noodles.append(chain)
+		_noodle_parents.append(parents)
 		noodle_offsets.append(chain.map(func(_b): return Vector3.ZERO))
 		_noodle_vels.append(chain.map(func(_b): return Vector3.ZERO))
 		_noodle_prev.append(chain.map(func(_b): return Quaternion.IDENTITY))
@@ -333,7 +344,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	var turn := driver * previous.inverse()
 	if turn.w < 0.0:
 		turn = -turn
-	var turned := turn.get_axis() * turn.get_angle() if turn.get_angle() > 1e-5 else Vector3.ZERO
+	var turn_angle := turn.get_angle()
+	var turned := turn.get_axis() * turn_angle if turn_angle > 1e-5 else Vector3.ZERO
 	_prev_world = world
 	_prev_chest = chest_now
 
@@ -354,13 +366,13 @@ func _process_modification_with_delta(delta: float) -> void:
 		_apply_lunge(skeleton, world)
 	if _head >= 0:
 		var push := Vector3.UP.cross(-_accel) * head_push  # an upright weight tips against the acceleration
-		var r := _spring(head_offset, _head_vel, push, turned, head_hz, head_damping, head_max, delta)
-		head_offset = r[0]
-		_head_vel = r[1]
+		_step_spring(head_offset, _head_vel, push, turned, head_hz, head_damping, head_max, delta)
+		head_offset = _s_off
+		_head_vel = _s_vel
 		_apply(skeleton, _head, head_offset, world)
-		_apply_look(skeleton, delta)
+		_apply_look(skeleton, world, delta)
 		_apply_throw(skeleton)
-	if arms_out > 1e-3 and _chest >= 0:
+	if arms_out > 1e-3:
 		var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin
 		for k in _arms.size():
 			var arm: int = _arms[k]
@@ -369,16 +381,17 @@ func _process_modification_with_delta(delta: float) -> void:
 			var lift := maxf(arms_out - (arm_droop[k] if k < arm_droop.size() else 0.0), 0.0)
 			if out.length() > 1e-4:
 				_apply(skeleton, arm, Vector3.DOWN.cross(out.normalized()).normalized() * lift, world)
+	var arm_push_vec := Vector3.DOWN.cross(-_accel) * arm_push * _fling_share()
+	var arm_turned := turned * arm_turn_share
 	for k in _arms.size():
 		# A hanging one swings against it too (held out stiff while spinning,
 		# much less: running round in a tight circle would fling one arm up
 		# and the other into his side).
-		var push := Vector3.DOWN.cross(-_accel) * arm_push * _fling_share()
-		var r := _spring(arm_offsets[k], _arm_vels[k], push, turned * arm_turn_share, arm_hz, arm_damping, arm_max, delta)
-		arm_offsets[k] = r[0]
-		_arm_vels[k] = r[1]
+		_step_spring(arm_offsets[k], _arm_vels[k], arm_push_vec, arm_turned, arm_hz, arm_damping, arm_max, delta)
+		arm_offsets[k] = _s_off
+		_arm_vels[k] = _s_vel
 		_apply(skeleton, _arms[k], arm_offsets[k], world)
-	_update_rebound(skeleton, world, delta)
+	_update_rebound(delta)
 	if reach > 1e-3:
 		_apply_reach(skeleton, world, delta)
 	if clap > 1e-3:
@@ -386,9 +399,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	_swing_rebound(skeleton, world)
 	_update_noodles(skeleton, world, delta)
 	# Soft parts: the hips' own acceleration (bounces included) throws them.
+	var sw := TAU * soft_hz
 	for k in _soft.size():
-		var w := TAU * soft_hz
-		var sv := _soft_vels[k] + (w * w * (-hips_accel * soft_push - soft_offsets[k]) - 2.0 * soft_damping * w * _soft_vels[k]) * delta
+		var sv := _soft_vels[k] + (sw * sw * (-hips_accel * soft_push - soft_offsets[k]) - 2.0 * soft_damping * sw * _soft_vels[k]) * delta
 		var off := soft_offsets[k] + sv * delta
 		if off.length() > soft_max:
 			off = off.limit_length(soft_max)
@@ -404,9 +417,10 @@ func _update_noodles(skeleton: Skeleton3D, world: Quaternion, delta: float) -> v
 	var push := Vector3.DOWN.cross(-_accel) * noodle_push * _fling_share()  # (as the arms)
 	for side in _noodles.size():
 		var chain: Array = _noodles[side]
+		var parents: Array = _noodle_parents[side]
 		for j in chain.size():
 			var bone: int = chain[j]
-			var parent := skeleton.get_bone_parent(bone)
+			var parent: int = parents[j]
 			var parent_rot := world * skeleton.get_bone_global_pose(parent).basis.orthonormalized().get_rotation_quaternion()
 			if not _noodle_primed:
 				_noodle_prev[side][j] = parent_rot
@@ -414,13 +428,14 @@ func _update_noodles(skeleton: Skeleton3D, world: Quaternion, delta: float) -> v
 			_noodle_prev[side][j] = parent_rot
 			if dq.w < 0.0:
 				dq = -dq
-			var turned := dq.get_axis() * dq.get_angle() * noodle_lag if dq.get_angle() > 1e-5 else Vector3.ZERO
-			var r := _spring(noodle_offsets[side][j], _noodle_vels[side][j], push, turned, noodle_hz, noodle_damping, noodle_max, delta)
+			var dq_angle := dq.get_angle()
+			var turned := dq.get_axis() * dq_angle * noodle_lag if dq_angle > 1e-5 else Vector3.ZERO
+			_step_spring(noodle_offsets[side][j], _noodle_vels[side][j], push, turned, noodle_hz, noodle_damping, noodle_max, delta)
 			# Bend only: drop any twist about the segment itself.
 			var along := (world * skeleton.get_bone_global_pose(bone).basis.orthonormalized().get_rotation_quaternion() * Vector3.UP).normalized()
-			var off: Vector3 = r[0] - along * r[0].dot(along)
+			var off := _s_off - along * _s_off.dot(along)
 			noodle_offsets[side][j] = off
-			_noodle_vels[side][j] = r[1] - along * r[1].dot(along)
+			_noodle_vels[side][j] = _s_vel - along * _s_vel.dot(along)
 			_apply(skeleton, bone, off, world)
 	_noodle_primed = true
 
@@ -430,7 +445,7 @@ func recoil(speed: float) -> void:
 	_rebound_vel += speed
 
 
-func _update_rebound(_skeleton: Skeleton3D, _world: Quaternion, delta: float) -> void:
+func _update_rebound(delta: float) -> void:
 	if absf(rebound) < 1e-4 and absf(_rebound_vel) < 1e-3:
 		rebound = 0.0
 		_rebound_vel = 0.0
@@ -458,17 +473,16 @@ func _apply_goo(skeleton: Skeleton3D, world: Quaternion, hips_accel: Vector3, de
 	var front := world * Vector3.BACK  # rolling about it tips side to side
 	var t := _goo_time * TAU * goo_wander_hz
 	var flat := Vector3(_accel.x, 0.0, _accel.z)
+	var base_push := Vector3.UP.cross(-flat) * goo_push + side * hips_accel.y * goo_bounce
 	var k := 0
 	var below := Vector3.ZERO
 	for bone in _spine:
-		var push := Vector3.UP.cross(-flat) * goo_push + side * hips_accel.y * goo_bounce
-		push += (side * sin(t * 0.73 + 1.3 + k * 1.1) + front * sin(t + k * 0.9)) * goo_wander
-		push += below * goo_lag
-		var r := _spring(goo_offsets[k], _goo_vels[k], push, Vector3.ZERO, goo_hz, goo_damping, goo_max, delta)
-		var bend: Vector3 = r[0]
+		var push := base_push + (side * sin(t * 0.73 + 1.3 + k * 1.1) + front * sin(t + k * 0.9)) * goo_wander + below * goo_lag
+		_step_spring(goo_offsets[k], _goo_vels[k], push, Vector3.ZERO, goo_hz, goo_damping, goo_max, delta)
+		var bend := _s_off
 		bend.y = 0.0  # bend only, never twist
 		goo_offsets[k] = bend
-		_goo_vels[k] = r[1]
+		_goo_vels[k] = _s_vel
 		_apply(skeleton, bone, bend * goo, world)
 		below = bend
 		k += 1
@@ -478,10 +492,10 @@ func _apply_goo(skeleton: Skeleton3D, world: Quaternion, hips_accel: Vector3, de
 ## (`reach_one`) with the other swung back.
 func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
 	_tremble_time += delta
-	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin if _chest >= 0 else skeleton.global_position
+	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin
 	var toward := reach_target - chest_at
 	var across := Vector3.UP.cross(Vector3(toward.x, 0.0, toward.z)).normalized()
-	var lead := _lead_side(skeleton, across)
+	var lead := _lead_side(skeleton, chest_at, across)
 	for k in _arms.size():
 		var arm: int = _arms[k]
 		var shoulder := skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin
@@ -516,29 +530,29 @@ func _apply_reach(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void
 func _apply_clap(skeleton: Skeleton3D, world: Quaternion) -> void:
 	if _arms.size() < 2:
 		return
-	var at := func(bone: int) -> Vector3: return skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
-	var mid: Vector3 = (at.call(_arms[0]) + at.call(_arms[1])) * 0.5
+	var xf := skeleton.global_transform
+	var p0 := xf * skeleton.get_bone_global_pose(_arms[0]).origin
+	var p1 := xf * skeleton.get_bone_global_pose(_arms[1]).origin
+	var mid := (p0 + p1) * 0.5
 	var facing := skeleton.global_basis.z.slide(Vector3.UP).normalized()  # the model's front is +Z
 	for k in 2:
-		var out: Vector3 = (at.call(_arms[k]) - mid).slide(Vector3.UP).normalized()
+		var pos := p0 if k == 0 else p1
+		var out := (pos - mid).slide(Vector3.UP).normalized()
 		var upper := facing + out * (clap_splay + clap_wide * clap_open) + Vector3.DOWN * clap_dip
 		_align(skeleton, _arms[k], upper.normalized(), clap, world)
 		var folded := facing * 0.6 - out * clap_fold
 		var fore := folded.lerp(facing + out * 0.9, clap_open)
-		for bone: int in _noodles[k] if k < _noodles.size() else []:
-			_align(skeleton, bone, fore.normalized(), clap, world)
+		if k < _noodles.size():
+			for bone: int in _noodles[k]:
+				_align(skeleton, bone, fore.normalized(), clap, world)
 	if _head >= 0 and clap_nod != 0.0:
 		_turn_bone(skeleton, _head, Quaternion(Vector3.RIGHT, clap_nod * clap), look_pivot)
 
 
 ## Which side (along `across`) the lead arm is on: the right arm, unless the
 ## target is well off to his left.
-func _lead_side(skeleton: Skeleton3D, across: Vector3) -> float:
-	var right := Vector3.ZERO
-	var chest_at := skeleton.global_transform * skeleton.get_bone_global_pose(_chest).origin if _chest >= 0 else skeleton.global_position
-	for arm in _arms:
-		if skeleton.get_bone_name(arm).ends_with("R"):
-			right = skeleton.global_transform * skeleton.get_bone_global_pose(arm).origin - chest_at
+func _lead_side(skeleton: Skeleton3D, chest_at: Vector3, across: Vector3) -> float:
+	var right := skeleton.global_transform * skeleton.get_bone_global_pose(_right_arm).origin - chest_at if _right_arm >= 0 else Vector3.ZERO
 	var facing := skeleton.global_basis.z  # the model's front is +Z
 	var off := (reach_target - chest_at).normalized().dot(facing.cross(Vector3.UP).normalized())
 	var side := signf(right.dot(across))
@@ -557,7 +571,7 @@ func _apply_lunge(skeleton: Skeleton3D, world: Quaternion) -> void:
 		return
 	d = d.normalized()
 	var across := Vector3.UP.cross(d)
-	var s := _lead_side(skeleton, across)
+	var s := _lead_side(skeleton, chest_at, across)
 	# A turn about UP of -s moves the lead shoulder (at s * across) toward d;
 	# about `across` tips the top toward d; about -s * d tips it to the lead side.
 	var turn := Vector3.UP * -s * lunge_angles.x + across * lunge_angles.y - d * s * lunge_angles.z
@@ -585,7 +599,7 @@ static func _align(skeleton: Skeleton3D, bone: int, dir: Vector3, weight: float,
 
 
 ## Turn the head on its gimbal, about the pivot inside the ball.
-func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
+func _apply_look(skeleton: Skeleton3D, world: Quaternion, delta: float) -> void:
 	var goal := look
 	if _eyes >= 0:
 		# The head goes `head_share` of the way, and further when the eyes
@@ -617,7 +631,7 @@ func _apply_look(skeleton: Skeleton3D, delta: float) -> void:
 		# it's posed right now (X his left, Y up, Z his front).
 		var rest := skeleton.get_bone_global_rest(_head).basis.get_rotation_quaternion()
 		var head_rot := skeleton.get_bone_global_pose(_head).basis.orthonormalized().get_rotation_quaternion()
-		frame = skeleton.global_basis.orthonormalized().get_rotation_quaternion() * head_rot * rest.inverse()
+		frame = world * head_rot * rest.inverse()
 		centre = skeleton.global_transform * skeleton.get_bone_global_pose(_eyes).origin
 		var d := frame.inverse() * (_target - centre)
 		aim = Vector2(atan2(-d.y, Vector2(d.x, d.z).length()), atan2(d.x, d.z))
@@ -664,17 +678,18 @@ static func _turn_bone(skeleton: Skeleton3D, bone: int, q: Quaternion, pivot: fl
 		skeleton.set_bone_pose_position(bone, skeleton.get_bone_pose_position(bone) + rot * p - turned * p)
 
 
-## One step of a part's spring. `push` is where acceleration throws it (the
-## spring's resting offset); `turned` is the body's turn this frame, which the
-## part lags behind.
-static func _spring(offset: Vector3, vel: Vector3, push: Vector3, turned: Vector3, hz: float, damping: float, limit: float, dt: float) -> Array:
+## One step of a part's spring, written into `_s_off` / `_s_vel` (no array alloc).
+## `push` is where acceleration throws it (the spring's resting offset);
+## `turned` is the body's turn this frame, which the part lags behind.
+func _step_spring(offset: Vector3, vel: Vector3, push: Vector3, turned: Vector3, hz: float, damping: float, limit: float, dt: float) -> void:
 	var w := TAU * hz
 	vel += (w * w * (push - offset) - 2.0 * damping * w * vel) * dt
 	offset += vel * dt - turned
 	if offset.length() > limit:
 		offset = offset.limit_length(limit)
 		vel *= 0.5
-	return [offset, vel]
+	_s_off = offset
+	_s_vel = vel
 
 
 ## Shift a soft bone by `offset` (world metres) on top of its animated pose,

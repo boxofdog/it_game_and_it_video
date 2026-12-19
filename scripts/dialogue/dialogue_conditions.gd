@@ -220,6 +220,10 @@ static func explain(cond: Dictionary, state: Dictionary) -> String:
 	return "%s is %s, needs %s" % [cond.dim, _fmt(state[cond.dim]), describe(cond).trim_prefix(cond.dim + " ")]
 
 
+const OP_SYMBOLS := {"eq": "=", "ne": "≠", "lt": "<", "le": "<=", "gt": ">", "ge": ">=", "in": "in", "not_in": "not in"}
+const THRESHOLD_OPS := ["lt", "le", "gt", "ge", "between", "eq", "ne"]
+
+
 ## Human-readable form, e.g. "relationship >= 30 and cult = devoted".
 static func describe(cond: Dictionary) -> String:
 	if cond.has("all"):
@@ -230,10 +234,9 @@ static func describe(cond: Dictionary) -> String:
 		return " or ".join(cond.any.map(func(c): return _wrap(c)))
 	if cond.has("not"):
 		return "not " + _wrap(cond["not"])
-	var symbols := {"eq": "=", "ne": "≠", "lt": "<", "le": "<=", "gt": ">", "ge": ">=", "in": "in", "not_in": "not in"}
 	if cond.op == "between":
 		return "%s %s..%s" % [cond.dim, _fmt(cond.value[0]), _fmt(cond.value[1])]
-	return "%s %s %s" % [cond.dim, symbols[cond.op], _fmt(cond.value)]
+	return "%s %s %s" % [cond.dim, OP_SYMBOLS[cond.op], _fmt(cond.value)]
 
 
 static func _wrap(c: Dictionary) -> String:
@@ -270,7 +273,7 @@ static func thresholds(cond: Dictionary, out: Dictionary = {}) -> Dictionary:
 				thresholds(c, out)
 	if cond.has("not"):
 		thresholds(cond["not"], out)
-	if cond.has("dim") and cond.op in NUMERIC_OPS + ["eq", "ne"] and (cond.value is float or cond.value is int or cond.op == "between"):
+	if cond.has("dim") and cond.op in THRESHOLD_OPS and (cond.value is float or cond.value is int or cond.op == "between"):
 		var list: Array = out.get_or_add(cond.dim, [])
 		for v in (cond.value if cond.op == "between" else [cond.value]):
 			list.append(float(v))

@@ -30,29 +30,30 @@ static func state(db: DialogueDatabase, villagers: VillagerState, id: String, ex
 	var out := {}
 	var me := VillagerState.ref(id)
 	var rec := villagers.record(id)
-	for name in db.dims:
-		var src: Variant = db.dims[name].get("from")
-		if not src is Dictionary or rec.is_empty():
-			continue
-		var value: Variant = null
-		if src.has("record"):
-			value = rec.get(src.record)
-		elif src.has("relationship"):
-			value = villagers.relationship(me, PLAYER).get(src.relationship)
-		elif src.has("memory"):
-			var found := memory_events(villagers, me, src.memory)
-			if not src.has("note"):
-				value = not found.is_empty()
-			else:
-				for i in range(found.size() - 1, -1, -1):  # the latest one with that note
-					var notes: Dictionary = villagers.memory(me, found[i]).notes
-					if notes.has(src.note):
-						value = notes[src.note]
-						break
-		if value == null:
-			value = src.get("default")
-		if value != null:
-			out[name] = value  # still null: missing, so no condition on it matches
+	if not rec.is_empty():
+		for name in db.dims:
+			var src: Variant = db.dims[name].get("from")
+			if not src is Dictionary:
+				continue
+			var value: Variant = null
+			if src.has("record"):
+				value = rec.get(src.record)
+			elif src.has("relationship"):
+				value = villagers.relationship(me, PLAYER).get(src.relationship)
+			elif src.has("memory"):
+				var found := memory_events(villagers, me, src.memory)
+				if not src.has("note"):
+					value = not found.is_empty()
+				else:
+					for i in range(found.size() - 1, -1, -1):  # the latest one with that note
+						var notes: Dictionary = villagers.memory(me, found[i]).notes
+						if notes.has(src.note):
+							value = notes[src.note]
+							break
+			if value == null:
+				value = src.get("default")
+			if value != null:
+				out[name] = value  # still null: missing, so no condition on it matches
 	out.merge(extra, true)
 	return out
 
@@ -95,7 +96,8 @@ static func pick(db: DialogueDatabase, villagers: VillagerState, id: String, con
 ## The player picks `choice_id` on `entry`. Returns the next entry ({} at the end).
 static func choose(db: DialogueDatabase, villagers: VillagerState, id: String, entry: Dictionary,
 		choice_id: String, extra := {}, day := 0) -> Dictionary:
-	var open := DialogueSelector.available_choices(entry, state(db, villagers, id, extra))
+	var st := state(db, villagers, id, extra)
+	var open := DialogueSelector.available_choices(entry, st)
 	var picked: Array = open.filter(func(c): return c.id == choice_id)
 	if picked.is_empty():
 		push_error("VillagerDialogue: choice \"%s\" isn't open on %s" % [choice_id, entry.get("id", "?")])
@@ -105,8 +107,9 @@ static func choose(db: DialogueDatabase, villagers: VillagerState, id: String, e
 	if kind != "":
 		villagers.record_event(kind, {PLAYER: "chooser", VillagerState.ref(id): "addressed"}, day,
 			{"entry": entry.id, "choice": c.id, "outcome": c.outcome})
+		st = state(db, villagers, id, extra)
 	var next: Dictionary = db.by_id.get(c.next, {})
-	if not next.is_empty() and not DialogueConditions.matches(next.when, state(db, villagers, id, extra)):
+	if not next.is_empty() and not DialogueConditions.matches(next.when, st):
 		next = {}  # its conditions don't hold (the coverage report flags these)
 	if not next.is_empty():
 		villagers.note_line_said(id, next.id)

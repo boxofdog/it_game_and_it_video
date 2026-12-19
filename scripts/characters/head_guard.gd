@@ -15,8 +15,8 @@ extends SkeletonModifier3D
 ## Head ball radius; 0 = measure it (half the head bone's height to the top).
 @export var head_radius := 0.0
 ## Fist ball: radius, and how far its centre sits along the hand bone.
-@export var fist_radius := 0.08
-@export var fist_offset := 0.072
+@export var fist_radius := CharacterVisual.FIST_RADIUS
+@export var fist_offset := CharacterVisual.FIST_OFFSET
 ## The noodle arm's thickness (radius), checked at each arm joint.
 @export var arm_radius := 0.036
 ## Room left between the hand and the head.
@@ -32,6 +32,7 @@ var _radius := 0.29
 var pushes := 0  # frames a push was needed (for tests)
 var deepest_before := 0.0  # the deepest an arm sank into the head before its push (for tests)
 var deepest_after := 0.0  # and after (should stay 0)
+var _worst_point := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -73,23 +74,21 @@ func head_ball_radius() -> float:
 
 ## How deep each side's arm sinks into the head now (0 = clear).
 func depth(side: String) -> float:
-	var worst := _worst(get_skeleton(), _arms[side], head_centre())
-	return maxf(0.0, worst[0])
+	return maxf(0.0, _worst(get_skeleton(), _arms[side], head_centre()))
 
 
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if not enabled_guard or sk == null or _head < 0 or _radius <= 0.0:
 		return
+	var c := head_centre()
 	var pushed := false
 	for side: String in _arms:
 		var arm: Dictionary = _arms[side]
 		var boost := 1.0  # turns further when a step barely helps (a stretched chest skews them)
 		var last := INF
 		for step in STEPS:  # a few small steps settle it on the surface
-			var c := head_centre()
-			var worst := _worst(sk, arm, c)
-			var pen: float = worst[0]
+			var pen := _worst(sk, arm, c)
 			if pen > 0.6 * last:
 				boost = minf(boost * 2.0, 32.0)
 			last = pen
@@ -100,7 +99,7 @@ func _process_modification() -> void:
 				break
 			pushed = true
 			var j := sk.get_bone_global_pose(arm.upper).origin
-			var a: Vector3 = worst[1] - j
+			var a := _worst_point - j
 			var b := c - j
 			var axis := b.cross(a)
 			if axis.length_squared() < 1e-10:  # pointing straight at the centre
@@ -108,7 +107,7 @@ func _process_modification() -> void:
 			# turning a about b x a moves it away from the centre; how fast it
 			# gains distance per radian decides how far to turn (a Newton step)
 			axis = axis.normalized()
-			var out_dir: Vector3 = (worst[1] - c).normalized()
+			var out_dir := (_worst_point - c).normalized()
 			var gain := maxf(axis.cross(a).dot(out_dir), 0.15 * a.length())
 			var q := Quaternion(axis, minf(1.05 * boost * pen / maxf(gain, 0.005), 0.6))
 			var parent_q := Quaternion.IDENTITY
@@ -120,16 +119,22 @@ func _process_modification() -> void:
 		pushes += 1
 
 
-## The deepest point of this arm inside the head ball: [depth, point].
-func _worst(sk: Skeleton3D, arm: Dictionary, c: Vector3) -> Array:
-	var best := [-INF, Vector3.ZERO]
-	var fist := sk.get_bone_global_pose(arm.hand) * Vector3(0, fist_offset, 0)
-	var pts := [[fist, fist_radius]]
+## The deepest penetration of this arm into the head ball (sets `_worst_point`).
+func _worst(sk: Skeleton3D, arm: Dictionary, c: Vector3) -> float:
+	var hand_pose := sk.get_bone_global_pose(arm.hand)
+	var fist := hand_pose * Vector3(0, fist_offset, 0)
+	var best_d := _radius + fist_radius + margin - fist.distance_to(c)
+	_worst_point = fist
+	var base := _radius + arm_radius + margin
 	for b: int in arm.joints:
-		pts.append([sk.get_bone_global_pose(b).origin, arm_radius])
-	pts.append([sk.get_bone_global_pose(arm.hand).origin, arm_radius])
-	for p: Array in pts:
-		var d: float = _radius + p[1] + margin - (p[0] as Vector3).distance_to(c)
-		if d > best[0]:
-			best = [d, p[0]]
-	return best
+		var pt := sk.get_bone_global_pose(b).origin
+		var d := base - pt.distance_to(c)
+		if d > best_d:
+			best_d = d
+			_worst_point = pt
+	var wrist := hand_pose.origin
+	var wd := base - wrist.distance_to(c)
+	if wd > best_d:
+		best_d = wd
+		_worst_point = wrist
+	return best_d

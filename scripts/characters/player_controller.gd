@@ -64,6 +64,7 @@ var _spawn_point: Vector3
 var _stick_last := false
 var _cursor_still := 0.0
 var _mouse_inside := true
+var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func _ready() -> void:
@@ -111,6 +112,10 @@ func _input(event: InputEvent) -> void:
 			_stick_last = false
 
 
+func _heading_lead_deg() -> float:
+	return clampf(rad_to_deg(motor.heading_lead) * lead_share, -lead_max, lead_max)
+
+
 func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	var v := motor.visual
 	if v == null:
@@ -121,7 +126,7 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	if motor.frozen:
 		v.set_head_look()
 		return
-	var lead := clampf(rad_to_deg(motor.heading_lead) * lead_share, -lead_max, lead_max)
+	var lead := _heading_lead_deg()
 	var stick := Input.get_vector("look_left", "look_right", "look_forward", "look_back")
 	if stick.length() > 0.3:
 		_stick_last = true
@@ -130,13 +135,20 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		# Through the same easing as the cursor, so straight behind him he
 		# looks ahead (never cranks his head round), then tilted by the
 		# stick's up/down.
-		var aim := _cursor_target(eyes, motor.global_position + out * stick_look_distance + Vector3.UP * look_height, 1.0)
+		var aim := _cursor_target(eyes, motor.global_position + out * stick_look_distance + Vector3.UP * look_height, 1.0, lead)
 		v.look_at_point(_tilt(eyes, aim, stick.y * stick.length()))
 		return
-	if _stick_last or not cursor_active() or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
+	if _stick_last or not mouse_look or not _mouse_inside or _cursor_still >= cursor_idle_time \
+			or cam == null or DisplayServer.get_name() == "headless" or not get_window().has_focus():
 		v.set_head_look(0.0, lead)
 		return
-	_track_cursor(cam, motor.get_viewport().get_mouse_position(), lead)
+	var vp := motor.get_viewport()
+	var at := vp.get_mouse_position()
+	var rect := vp.get_visible_rect()
+	if not rect.has_point(at):
+		v.set_head_look(0.0, lead)
+		return
+	_track_cursor(cam, at, lead, rect)
 
 
 ## Whether he's following the mouse: cursor look on, the cursor on the
@@ -144,28 +156,28 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 func cursor_active() -> bool:
 	if not mouse_look or not _mouse_inside or _cursor_still >= cursor_idle_time:
 		return false
-	var at := motor.get_viewport().get_mouse_position()
-	return motor.get_viewport().get_visible_rect().has_point(at)
+	var vp := motor.get_viewport()
+	return vp.get_visible_rect().has_point(vp.get_mouse_position())
 
 
-func _track_cursor(cam: Camera3D, at: Vector2, lead := 0.0) -> void:
+func _track_cursor(cam: Camera3D, at: Vector2, lead := 0.0, rect: Variant = null) -> void:
 	var v := motor.visual
-	var target = _point_under_mouse(cam, at)
+	var view_rect: Rect2 = rect if rect is Rect2 else motor.get_viewport().get_visible_rect()
+	var target = _point_under_mouse(cam, at, view_rect)
 	if target == null:
 		v.set_head_look(0.0, lead)
 		return
 	var eyes := _eyes()
 	var off := _cursor_off_head(cam, eyes, at)
-	var aim := _cursor_target(eyes, target + Vector3.UP * look_height, off)
+	var aim := _cursor_target(eyes, target + Vector3.UP * look_height, off, lead)
 	# Up/down: how far the cursor is below (+) or above (-) his head on screen.
-	var half := motor.get_viewport().get_visible_rect().size.y * 0.5
+	var half := view_rect.size.y * 0.5
 	var below := (at.y - cam.unproject_position(eyes).y) / maxf(half * gaze_reach, 1.0)
 	v.look_at_point(_tilt(eyes, aim, below))
 
 
 func _eyes() -> Vector3:
-	var head := motor.visual.get_attachment(CharacterVisual.ATTACH_NECK) if motor.visual else null
-	return head.global_position + Vector3.UP * 0.3 if head else motor.global_position + Vector3.UP
+	return motor.visual.get_eye_position() if motor.visual else motor.global_position + Vector3.UP
 
 
 ## The point he looks at, raised or lowered so the gaze tilts by `amount`
@@ -180,7 +192,7 @@ func _tilt(eyes: Vector3, aim: Vector3, amount: float) -> Vector3:
 	return Vector3(aim.x, eyes.y - tan(deg_to_rad(degrees)) * flat, aim.z)
 
 
-func _cursor_target(eyes: Vector3, point: Vector3, off_head: float) -> Vector3:
+func _cursor_target(eyes: Vector3, point: Vector3, off_head: float, lead_deg := NAN) -> Vector3:
 	var facing := Basis(Vector3.UP, motor.facing_yaw)
 	var d := facing.inverse() * (point - eyes)
 	var flat := Vector2(d.x, d.z).length()
@@ -191,7 +203,8 @@ func _cursor_target(eyes: Vector3, point: Vector3, off_head: float) -> Vector3:
 	# through his head. Ease back to a point ahead at eye height: ahead the
 	# way he's heading, which leads his facing through a turn. Fully keen,
 	# this is exactly the cursor, whichever way is "ahead".
-	var heading := Basis(Vector3.UP, motor.facing_yaw + deg_to_rad(clampf(rad_to_deg(motor.heading_lead) * lead_share, -lead_max, lead_max)))
+	var lead := _heading_lead_deg() if is_nan(lead_deg) else lead_deg
+	var heading := Basis(Vector3.UP, motor.facing_yaw + deg_to_rad(lead))
 	var dh := heading.inverse() * (point - eyes)
 	var pitch := atan2(d.y, flat)
 	var aim := Basis.from_euler(Vector3(pitch, atan2(-dh.x, -dh.z), 0.0) * keen)
@@ -207,14 +220,16 @@ func _cursor_off_head(cam: Camera3D, centre: Vector3, cursor: Vector2) -> float:
 
 
 ## Resolve one viewport sample for both picking and the head dead zone.
-func _point_under_mouse(cam: Camera3D, at: Vector2):
-	if not motor.get_viewport().get_visible_rect().has_point(at):
+func _point_under_mouse(cam: Camera3D, at: Vector2, view_rect: Variant = null):
+	var rect: Rect2 = view_rect if view_rect is Rect2 else motor.get_viewport().get_visible_rect()
+	if not rect.has_point(at):
 		return null
 	var from := cam.project_ray_origin(at)
 	var dir := cam.project_ray_normal(at)
-	var query := PhysicsRayQueryParameters3D.create(from, from + dir * 200.0)
-	query.exclude = [motor.get_rid()]
-	var hit := motor.get_world_3d().direct_space_state.intersect_ray(query)
+	_ray.from = from
+	_ray.to = from + dir * 200.0
+	_ray.exclude = [motor.get_rid()]
+	var hit := motor.get_world_3d().direct_space_state.intersect_ray(_ray)
 	if hit:
 		return hit.position
 	return Plane(Vector3.UP, motor.global_position.y).intersects_ray(from, dir)

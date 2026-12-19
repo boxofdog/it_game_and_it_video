@@ -283,17 +283,22 @@ func _add_entry(raw: Variant, path: String) -> void:
 			errors.append("%s: unknown outcome \"%s\" (add it to registry actions)" % [cwhere, outcome])
 		e.choices.append({"id": cid, "text": String(c.get("text", "")), "outcome": outcome, "next": String(c.get("next", "end")),
 			"when": DialogueConditions.normalize(c.get("when"), dims, errors, cwhere)})
-	var state_dims := DialogueConditions.referenced_dims(e.when)
-	for c in e.choices:
-		DialogueConditions.referenced_dims(c.when, state_dims)
-	for d in state_dims:
-		var allowed: Array = dims.get(d, {}).get("contexts", [])
-		if e.context != "" and not allowed.is_empty() and not e.context in allowed:
-			errors.append("%s: dimension \"%s\" doesn't exist in context \"%s\"" % [where, d, e.context])
-	e.state_dims = DialogueConditions.referenced_dims(e.when).keys()
+	var entry_dims := DialogueConditions.referenced_dims(e.when)
+	e.state_dims = entry_dims.keys()
 	e.state_dims.sort()
+	for c in e.choices:
+		DialogueConditions.referenced_dims(c.when, entry_dims)
+	for d in entry_dims:
+		if e.context != "" and not dim_applies(d, e.context):
+			errors.append("%s: dimension \"%s\" doesn't exist in context \"%s\"" % [where, d, e.context])
 	entries.append(e)
 	by_id[id] = e
+
+
+## Whether dimension `dim` is defined for `context`.
+func dim_applies(dim: String, context: String) -> bool:
+	var allowed: Array = dims.get(dim, {}).get("contexts", [])
+	return allowed.is_empty() or context in allowed
 
 
 func _parse_speaker(raw: Variant, where: String) -> Dictionary:

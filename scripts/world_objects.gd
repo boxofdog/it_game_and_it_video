@@ -19,6 +19,7 @@ const INSETS := {"test_pond": 0.2}
 ## Points round each inset's oval (the terrain's hole and the scene's banks
 ## share them, so they meet without a gap).
 const INSET_SEGMENTS := 48
+const BUILDABLE_KINDS := [WorldGrid.Kind.GRASS, WorldGrid.Kind.SAND, WorldGrid.Kind.PATH]
 var _objects := {}
 var _cells := {}
 var _bodies := {}
@@ -49,6 +50,20 @@ func body(id: String) -> Node3D:
 	return _bodies.get(id)
 
 
+## Oval radii (XZ, metres) for an inset kind, shared by terrain holes and scenes.
+static func inset_radii(kind: String, turns := 0) -> Vector2:
+	var size: Vector2i = SIZES.get(kind, Vector2i.ZERO)
+	if turns % 2 != 0:
+		size = Vector2i(size.y, size.x)
+	return Vector2(size) * WorldGrid.TILE_SIZE * 0.5 - Vector2.ONE * float(INSETS.get(kind, 0.0))
+
+
+## World-space centre of an object's footprint on `grid`.
+func footprint_center_world(grid: WorldGrid, kind: String, origin: Vector2i, turns: int) -> Vector3:
+	var rect := footprint(kind, origin, turns)
+	return (grid.cell_to_world(origin) + grid.cell_to_world(rect.end - Vector2i.ONE)) * 0.5
+
+
 ## The oval holes the terrain leaves for inset kinds, in the grid's own
 ## space: [{rect: Rect2 (XZ, the footprint), centre: Vector2, radii: Vector2,
 ## height: float (ground level)}].
@@ -65,7 +80,7 @@ func insets(grid: WorldGrid) -> Array[Dictionary]:
 		out.append({
 			"rect": area,
 			"centre": area.get_center(),
-			"radii": area.size * 0.5 - Vector2.ONE * float(INSETS[rec.kind]),
+			"radii": inset_radii(rec.kind, rec.turns),
 			"height": grid.get_level(origin) * grid.level_height,
 		})
 	return out
@@ -86,14 +101,16 @@ func can_place(grid: WorldGrid, kind: String, origin: Vector2i, turns := 0, movi
 	if not SIZES.has(kind) or not grid.in_bounds(origin):
 		return false
 	var rect := footprint(kind, origin, turns)
+	var origin_level := grid.get_level(origin)
 	for x in range(origin.x, rect.end.x):
 		for z in range(origin.y, rect.end.y):
 			var cell := Vector2i(x, z)
 			if not grid.in_bounds(cell) or reserved.has(cell) or grid.has_tree(cell):
 				return false
-			if id_at(cell) != "" and id_at(cell) != moving:
+			var existing := id_at(cell)
+			if existing != "" and existing != moving:
 				return false
-			if grid.get_level(cell) != grid.get_level(origin) or grid.get_kind(cell) not in [WorldGrid.Kind.GRASS, WorldGrid.Kind.SAND, WorldGrid.Kind.PATH]:
+			if grid.get_level(cell) != origin_level or grid.get_kind(cell) not in BUILDABLE_KINDS:
 				return false
 	return true
 
@@ -149,8 +166,7 @@ func _register(id: String, kind: String, origin: Vector2i, turns: int) -> void:
 func _spawn(grid: WorldGrid, id: String) -> void:
 	var rec: Dictionary = _objects[id]
 	var origin := Vector2i(rec.x, rec.z)
-	var rect := footprint(rec.kind, origin, rec.turns)
-	var middle := grid.to_local((grid.cell_to_world(origin) + grid.cell_to_world(rect.end - Vector2i.ONE)) * 0.5)
+	var middle := grid.to_local(footprint_center_world(grid, rec.kind, origin, rec.turns))
 	if SCENES.has(rec.kind):
 		var made := (load(SCENES[rec.kind]) as PackedScene).instantiate() as Node3D
 		made.name = id

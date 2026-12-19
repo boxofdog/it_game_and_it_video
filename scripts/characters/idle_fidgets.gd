@@ -93,9 +93,7 @@ func _physics_process(delta: float) -> void:
 				_fidgets_done += 1
 				_next_at = idle_time + gap
 		State.TURNING:
-			var cam := get_viewport().get_camera_3d()
-			var toward := cam.global_basis.z if cam else Vector3.BACK
-			var target := atan2(-toward.x, -toward.z)
+			var target := CharacterVisual.camera_facing_yaw(get_viewport().get_camera_3d())
 			var diff := angle_difference(_motor.facing_yaw, target)
 			_motor.facing_yaw += diff * (1.0 - exp(-turn_rate * delta))
 			if absf(diff) < deg_to_rad(6.0):

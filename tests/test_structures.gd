@@ -52,7 +52,7 @@ func _initialize() -> void:
 
 	print("The pond's ghost")
 	var gm := (placer.ghost.get_child(0) as MeshInstance3D).material_override as ShaderMaterial
-	check(gm.shader.resource_path.ends_with("placement_ghost_inset.gdshader"), "drawn through the ground (inset ghost shader)")
+	check(gm.shader.resource_path.ends_with("placement_ghost.gdshader"), "uses the placement ghost shader")
 	var tint: Color = gm.get_shader_parameter("tint")
 	check(tint.a < 0.6 and tint.b > tint.g, "the same see-through purple")
 	check(gm.get_shader_parameter("ground_rim") == 1.0, "outlined where it meets the ground")

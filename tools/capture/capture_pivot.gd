@@ -25,7 +25,6 @@ func run() -> void:
 	player.get_node("Controller").process_mode = Node.PROCESS_MODE_DISABLED
 	var villager := still_villager()
 	var spawn := player.global_position
-	var base := out_dir
 	var only := OS.get_cmdline_user_args().slice(1)  # optional case names
 	# Sprint left across the default view; the second angle turns the camera
 	# a quarter round and keeps this line, so the turn is seen side on.
@@ -36,11 +35,9 @@ func run() -> void:
 			["imp_gap", player, 1.0, 0.0, false, 6]]:
 		if not only.is_empty() and c[0] not in only:
 			continue
-		out_dir = "%s/%s" % [base, c[0]]
-		DirAccess.make_dir_recursive_absolute(out_dir)
-		frame = 0
+		into(c[0])
 		await _turnaround(c[0], c[1], spawn, left, c[2], c[3], c[4], c[5] if c.size() > 5 else 0)
-	out_dir = base
+	out_dir = _base_dir
 
 
 func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vector3, side: float, cam_turn: float, again: bool, gap := 0) -> void:
@@ -62,7 +59,7 @@ func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vecto
 	if who.global_position.distance_to(spawn) > 0.3:
 		push_warning("%s did not land on the spawn (on something?)" % label)
 	var own := who.visual as GlbCharacterVisual
-	var skel: Skeleton3D = own.find_children("*", "Skeleton3D", true, false).front()
+	var skel: Skeleton3D = own.get_skeleton()
 	var probe := func() -> void: _lowest = minf(_lowest, FloorProbe.lowest(skel))
 	skel.skeleton_updated.connect(probe)
 	# Sprint for a second, then reverse with a slight lean so the turn has a
@@ -82,10 +79,7 @@ func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vecto
 	var worst := {"drift": 0.0, "depth": -INF, "pop": 0.0, "lead_min": INF, "lead_max": -INF}
 	for i in 75:
 		_lowest = INF
-		await process_frame
-		await RenderingServer.frame_post_draw
-		world.get_texture().get_image().save_png("%s/frame_%04d.png" % [out_dir, frame])
-		frame += 1
+		await shoot(1)
 		var phase := "pivot" if who.pivoting else "skid" if who.skidding else "run"
 		# The peg: the foot on the inside of the turn, once blended in.
 		var drift := 0.0

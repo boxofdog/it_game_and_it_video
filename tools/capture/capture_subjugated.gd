@@ -12,8 +12,6 @@ func run() -> void:
 	player.get_node("Controller").process_mode = Node.PROCESS_MODE_DISABLED
 	var villager := still_villager()
 	var spawn := player.global_position
-	var base := out_dir
-	var depth := cam.global_basis.z.slide(Vector3.UP).normalized()  # toward the camera
 	var left := -cam.global_basis.x.slide(Vector3.UP).normalized()
 
 	# Faces.
@@ -24,7 +22,7 @@ func run() -> void:
 	cam.target = player
 	cam.snap_to_target()
 	await settle(60)
-	_into(base, "face")
+	into("face")
 	crop_around([player.global_position + Vector3.UP * 0.7, villager.global_position + Vector3.UP * 0.7], Vector2i(160, 90))
 	await shoot(40, 2)
 	_subjugate([villager], true)
@@ -38,7 +36,7 @@ func run() -> void:
 		_place(player, spawn - left * 2.5)
 		_place(villager, spawn - left * 0.7)  # ahead of him on the same line
 		await settle(40)
-		_into(base, pass_[0])
+		into(pass_[0])
 		for leg in [[left, 100], [Vector3.ZERO, 70], [left, 80]]:
 			for who: CharacterMotor in [player, villager]:
 				who.sprinting = false
@@ -47,7 +45,7 @@ func run() -> void:
 		for who: CharacterMotor in [player, villager]:
 			who.move_direction = Vector3.ZERO
 	_subjugate([villager], false)
-	out_dir = base
+	out_dir = _base_dir
 
 
 func _place(who: CharacterMotor, at: Vector3) -> void:
@@ -58,9 +56,3 @@ func _place(who: CharacterMotor, at: Vector3) -> void:
 func _subjugate(who: Array, on: bool) -> void:
 	for m: CharacterMotor in who:
 		m.visual.set(&"subjugated", on)
-
-
-func _into(base: String, name: String) -> void:
-	out_dir = "%s/%s" % [base, name]
-	DirAccess.make_dir_recursive_absolute(out_dir)
-	frame = 0

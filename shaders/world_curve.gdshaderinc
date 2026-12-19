@@ -9,11 +9,17 @@ global uniform vec3 camera_back;     // unit vector pointing from the world towa
 global uniform vec3 main_camera_position; // so we can tell the real view apart from shadow passes
 global uniform float pixel_world_size; // metres per low-res pixel, set by IsoCamera
 
-// 4x4 ordered dither: gives a crisp pixel-art "screen door" fade
-float bayer4(vec2 frag) {
-	const float m[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
-	ivec2 p = ivec2(mod(frag, 4.0));
-	return (m[p.x + p.y * 4] + 0.5) / 16.0;
+#include "res://shaders/dither.gdshaderinc"
+
+// Reconstruct view-space position from screen UV and raw depth texture value.
+vec3 view_pos_from_depth(vec2 uv, float raw_depth, mat4 inv_projection) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 ndc = vec3(uv, raw_depth) * 2.0 - 1.0;
+#else
+	vec3 ndc = vec3(uv * 2.0 - 1.0, raw_depth);
+#endif
+	vec4 view = inv_projection * vec4(ndc, 1.0);
+	return view.xyz / view.w;
 }
 
 vec3 rotate_about(vec3 v, vec3 axis, float a) {
@@ -52,11 +58,15 @@ bool is_main_view(vec3 camera_position_world) {
 	return distance(camera_position_world, main_camera_position) < 0.05;
 }
 
+// 0..1 fade weight for surfaces between the camera and the player.
+float player_occlusion_fade(vec3 world_pos, float radius) {
+	vec3 rel = world_pos - (player_position + vec3(0.0, 0.6, 0.0));
+	float toward = dot(rel, camera_back);                // how far in front of the player
+	float sideways = length(rel - camera_back * toward); // distance from the player's line of sight
+	return smoothstep(radius, radius * 0.6, sideways) * smoothstep(0.2, 1.2, toward);
+}
+
 // True where something between the camera and the player should be dithered away.
 bool occluding_player(vec3 world_pos, vec2 frag, float radius) {
-	vec3 rel = world_pos - (player_position + vec3(0.0, 0.6, 0.0));
-	float toward = dot(rel, camera_back);          // how far in front of the player
-	float sideways = length(rel - camera_back * toward); // distance from the player's line of sight
-	float fade = smoothstep(radius, radius * 0.6, sideways) * smoothstep(0.2, 1.2, toward);
-	return fade > bayer4(frag);
+	return player_occlusion_fade(world_pos, radius) > bayer4(frag);
 }

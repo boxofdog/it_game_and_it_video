@@ -15,11 +15,12 @@ func check(ok: bool, what: String) -> void:
 		failures += 1
 
 
-## The eye surface's triangles with `key` fully on, in screen pixels of the
-## game's own low-resolution picture, seen face-on from the game camera's
-## height (its pitch; the face's own sway left out, so the numbers hold
-## still): one PackedVector2Array per eye (left, right), three corners a
-## triangle.
+## Screen up in the head mesh's frame (which faces +Z), from the game camera's pitch.
+func _screen_up(cam: Camera3D) -> Vector3:
+	var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
+	return Vector3(0, cos(pitch), -sin(pitch))
+
+
 ## The screen bounds (pixels) of each of a material's two disks (left, right)
 ## in the requested key, or [] if the mesh lacks it.
 func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: float, key := &"subjugated") -> Array:
@@ -33,8 +34,7 @@ func disk_on_screen(mi: MeshInstance3D, mat_name: String, cam: Camera3D, px: flo
 			continue
 		var shape: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[k][Mesh.ARRAY_VERTEX]
 		var size := mi.global_transform.basis.get_scale().x / px
-		var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
-		var screen_up := Vector3(0, cos(pitch), -sin(pitch))
+		var screen_up := _screen_up(cam)
 		var sides := [PackedVector2Array(), PackedVector2Array()]
 		# A long trail can cross the nose. Use the undeformed side.
 		var base: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
@@ -91,8 +91,7 @@ func _wince(mi: MeshInstance3D, mat_name: String, cam: Camera3D) -> Vector3:
 	var kw: int = mi.find_blend_shape_by_name(&"sub_wince")
 	if ks < 0 or kw < 0:
 		return Vector3(-1, -1, -1)
-	var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
-	var up := Vector3(0, cos(pitch), -sin(pitch))  # screen up, in the mesh (which faces +Z)
+	var up := _screen_up(cam)
 	var white_low := [INF, INF]
 	var white_high := [-INF, -INF]
 	for s in mesh.get_surface_count():  # the white's own extent, open
@@ -131,8 +130,7 @@ func _shut_share(mi: MeshInstance3D, mat_name: String, cam: Camera3D) -> float:
 	var kb: int = mi.find_blend_shape_by_name(&"sub_blink")
 	if ks < 0 or kb < 0:
 		return -1.0
-	var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
-	var up := Vector3(0, cos(pitch), -sin(pitch))
+	var up := _screen_up(cam)
 	var worst := 0.0
 	for s in mesh.get_surface_count():
 		var m := mesh.surface_get_material(s)
@@ -206,6 +204,11 @@ func _pill_hidden(mi: MeshInstance3D) -> bool:
 	return false
 
 
+## The eye surface's triangles with `key` fully on, in screen pixels of the
+## game's own low-resolution picture, seen face-on from the game camera's
+## height (its pitch; the face's own sway left out, so the numbers hold
+## still): one PackedVector2Array per eye (left, right), three corners a
+## triangle.
 func eyes_on_screen(mi: MeshInstance3D, key: StringName, cam: Camera3D, px: float) -> Array:
 	var mesh := mi.mesh as ArrayMesh
 	var k: int = mi.find_blend_shape_by_name(key) if mesh else -1
@@ -225,8 +228,7 @@ func eyes_on_screen(mi: MeshInstance3D, key: StringName, cam: Camera3D, px: floa
 			continue  # not the eyes
 		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var size := mi.global_transform.basis.get_scale().x / px
-		var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))  # how far the camera looks down
-		var screen_up := Vector3(0, cos(pitch), -sin(pitch))  # in the mesh, which faces +Z
+		var screen_up := _screen_up(cam)
 		var eyes := [PackedVector2Array(), PackedVector2Array()]
 		for t in range(0, idx.size(), 3):
 			var side := 1 if base[idx[t]].x > 0.0 else 0
@@ -271,22 +273,6 @@ func band(tris: PackedVector2Array) -> Vector3:
 	var mid := column(tris, (x0 + x1) * 0.5).y
 	var ends := (column(tris, lerpf(x0, x1, 0.1)).y + column(tris, lerpf(x0, x1, 0.9)).y) * 0.5
 	return Vector3(thin, ends - mid, x1 - x0)
-
-
-## A sloping lid, measured on one eye: Vector3(how far its top drops from the
-## inside corner to the outside (px, + = lower outside), its height at the
-## outside end (px), the gap to the nose side (px from the face's middle)).
-func slant(tris: PackedVector2Array) -> Vector3:
-	var x0 := INF
-	var x1 := -INF
-	for p in tris:
-		x0 = minf(x0, p.x)
-		x1 = maxf(x1, p.x)
-	var inner := x0 if absf(x0) < absf(x1) else x1  # the end nearer the nose (x = 0)
-	var outer := x1 if inner == x0 else x0
-	var at_in := column(tris, lerpf(inner, outer, 0.2))
-	var at_out := column(tris, lerpf(inner, outer, 0.8))
-	return Vector3(at_out.x - at_in.x, at_out.y - at_out.x, absf(inner))
 
 
 func _initialize() -> void:
@@ -365,9 +351,8 @@ func _initialize() -> void:
 			size = minf(size, minf(w.size.x, w.size.y))
 			outline = minf(outline, minf(w.position.x - r.position.x, r.end.x - w.end.x))
 			outline = minf(outline, minf(w.position.y - r.position.y, r.end.y - w.end.y))
-			if not plain.is_empty():
-				var pill := _bounds(plain[side])
-				drift = minf(drift, absf(w.get_center().x) - absf(pill.get_center().x))
+			var pill := _bounds(plain[side])
+			drift = minf(drift, absf(w.get_center().x) - absf(pill.get_center().x))
 		print("    the villager: white %.1f px across, %.0f%% off round, outline %.2f px, drifted %.2f px" % [size, round_worst * 100.0, outline, drift])
 		var teardrop := maxf(disk_out_of_round(mi, "Char_SubEye"), disk_out_of_round(mi, "Char_SubEyeRing"))
 		print("    on the model: rim %.1f%% from round; on screen %.0f%% wide-to-tall" % [teardrop * 100.0, round_worst * 100.0])

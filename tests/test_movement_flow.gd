@@ -130,12 +130,7 @@ func _settle() -> void:
 	Input.action_release("move_left")
 	await _wait(2)
 	check(own.transition in [&"settle_l", &"settle_r"], "letting go of a walk settles (%s)" % own.transition)
-	var lowest := INF
-	var highest := -INF
-	for i in 60:
-		await physics_frame
-		lowest = minf(lowest, own.scale.y)
-		highest = maxf(highest, own.scale.y)
+	await _wait(60)
 	check(own.transition == &"" and own.current == &"idle", "then idles (%s / %s)" % [own.transition, own.current])
 	Input.action_press("move_left")
 	await _wait(20)

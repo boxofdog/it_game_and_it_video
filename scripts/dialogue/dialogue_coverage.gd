@@ -42,7 +42,7 @@ func _run() -> Dictionary:
 	report.corpus = _corpus_totals()
 	report.dimension_coverage = _dimension_coverage(report)
 	report.scenarios = _run_scenarios()
-	report.warnings.append_array(_entry_warnings())
+	report.warnings.append_array(_entry_warnings(report.corpus.duplicate_groups))
 	report.summary = _summary(report)
 	return report
 
@@ -66,10 +66,10 @@ func _analyze_context(context: String, report: Dictionary) -> Dictionary:
 				DialogueConditions.thresholds(db.by_id[ch.next].when, thresholds)
 	for rule in db.exclusions + db.unknowns:
 		var rule_dims := DialogueConditions.referenced_dims(rule.when)
-		if rule_dims.keys().all(func(d): return _applies(d, context)):
+		if rule_dims.keys().all(func(d): return db.dim_applies(d, context)):
 			relevant.merge(rule_dims)
 			DialogueConditions.thresholds(rule.when, thresholds)
-	var dims := relevant.keys().filter(func(d): return db.dims.has(d) and _applies(d, context))
+	var dims := relevant.keys().filter(func(d): return db.dims.has(d) and db.dim_applies(d, context))
 	dims.sort()
 
 	# Each dimension's cell labels, and the concrete values sampled per label.
@@ -115,18 +115,14 @@ func _analyze_context(context: String, report: Dictionary) -> Dictionary:
 
 	for profile in db.profiles:
 		var candidates := ctx_entries.filter(func(e): return DialogueSelector.speaker_matches(e, profile))
+		var target := _target_for(context, profile)
 		for combo in combos:
-			report.cells.append(_analyze_cell(context, profile, dims, combo, samples, candidates))
+			report.cells.append(_analyze_cell(context, profile, dims, combo, samples, candidates, target))
 	return {"dims": dims, "labels": labels, "axes": db.contexts[context].get("axes", []), "complete": complete,
 		"description": db.contexts[context].get("description", ""), "entries": ctx_entries.size()}
 
 
-func _applies(dim: String, context: String) -> bool:
-	var allowed: Array = db.dims.get(dim, {}).get("contexts", [])
-	return allowed.is_empty() or context in allowed
-
-
-func _analyze_cell(context: String, profile: Dictionary, dims: Array, combo: Array, samples: Dictionary, candidates: Array) -> Dictionary:
+func _analyze_cell(context: String, profile: Dictionary, dims: Array, combo: Array, samples: Dictionary, candidates: Array, target: Dictionary) -> Dictionary:
 	var state_labels := {}
 	var value_lists := []
 	for i in dims.size():
@@ -243,15 +239,15 @@ func _analyze_cell(context: String, profile: Dictionary, dims: Array, combo: Arr
 				cell.choices += 1
 			if ch.next != "end" and db.by_id.has(ch.next):
 				var nxt: Dictionary = db.by_id[ch.next]
+				var speaker_ok := DialogueSelector.speaker_matches(nxt, profile)
 				for st in where_ok:
-					if not DialogueConditions.matches(nxt.when, st) or not DialogueSelector.speaker_matches(nxt, profile):
-						cell.dead_choices.append("%s/%s -> %s: %s" % [e.id, ch.id, ch.next, DialogueConditions.explain(nxt.when, st) if DialogueSelector.speaker_matches(nxt, profile) else "wrong speaker"])
+					if not speaker_ok or not DialogueConditions.matches(nxt.when, st):
+						cell.dead_choices.append("%s/%s -> %s: %s" % [e.id, ch.id, ch.next, DialogueConditions.explain(nxt.when, st) if speaker_ok else "wrong speaker"])
 						break
 	if not cell.dead_choices.is_empty():
 		cell.flags.append("choice with no eligible continuation")
 
 	# Status.
-	var target := _target_for(context, profile)
 	cell.target = target
 	if unknown_reason != "":
 		cell.status = "unknown"
@@ -384,7 +380,7 @@ func _dimension_coverage(report: Dictionary) -> Dictionary:
 	return out
 
 
-func _entry_warnings() -> Array:
+func _entry_warnings(duplicate_groups: Array) -> Array:
 	var out := []
 	var referenced := {}
 	for e in db.entries:
@@ -402,7 +398,7 @@ func _entry_warnings() -> Array:
 			out.append({"code": "impossible", "id": e.id, "message": "conditions never true in any feasible state (%s)" % DialogueConditions.describe(e.when)})
 		elif s.selectable_cells == 0 and s.partial_cells == 0:
 			out.append({"code": "never_selectable", "id": e.id, "message": "always outranked by: %s" % ", ".join(s.shadowed_by.keys())})
-	for group in _corpus_totals().duplicate_groups:
+	for group in duplicate_groups:
 		out.append({"code": "duplicate_text", "id": group[0], "message": "same text as: %s" % ", ".join(group.slice(1))})
 	return out
 

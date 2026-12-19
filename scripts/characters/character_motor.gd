@@ -335,12 +335,12 @@ func _physics_process(delta: float) -> void:
 		_steer_speed = ground.length()
 	else:
 		_since_steer += delta
+	var steer_yaw := atan2(-direction.x, -direction.z) if steering else facing_yaw
 	# Moments the visual can react to: setting off, letting go, skidding into
 	# a turnaround, pivoting round on one peg and scrambling off.
-	if steering and not _was_steering and reversal:
-		pass  # not setting off: the skid below takes it from the brief let-go
-	elif steering and not _was_steering:
-		_motion_event(&"start_sprint" if sprinting and pace_override <= 0.0 else &"start")
+	if steering and not _was_steering:
+		if not reversal:  # a reversal goes straight into the skid below
+			_motion_event(&"start_sprint" if sprinting and pace_override <= 0.0 else &"start")
 	elif _was_steering and not steering:
 		if ledge_direction == Vector3.ZERO and not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
 			_motion_event(&"teeter")
@@ -351,13 +351,13 @@ func _physics_process(delta: float) -> void:
 	if reversal:
 		skidding = true
 		_motion_event(&"skid")
-	elif not skidding and not pivoting and not hairpinning and steering and ground.length() > hairpin_speed \
+	elif not _in_turn_maneuver() and steering and ground.length() > hairpin_speed \
 			and absf(off_course) >= hairpin_angle:
 		# Round on the inside peg: the side the stick swung to.
 		hairpinning = true
 		_hairpin_left = hairpin_time
 		_hairpin_from = facing_yaw
-		_hairpin_to = atan2(-direction.x, -direction.z)
+		_hairpin_to = steer_yaw
 		_hairpin_speed = ground.length()
 		_motion_event(&"hairpin_left" if angle_difference(facing_yaw, _hairpin_to) >= 0.0 else &"hairpin_right")
 	elif skidding and not held:
@@ -366,14 +366,14 @@ func _physics_process(delta: float) -> void:
 		skidding = false
 		# Turn round on the peg on the inside of the turn.
 		_pivot_from = facing_yaw
-		_pivot_want = atan2(-direction.x, -direction.z)
+		_pivot_want = steer_yaw
 		_pivot_sign = 1.0 if angle_difference(facing_yaw, _pivot_want) >= 0.0 else -1.0
 		pivoting = true
 		_pivot_left = pivot_time
 		_motion_event(&"pivot_left" if _pivot_sign > 0.0 else &"pivot_right")
 	# He's already balancing on the left peg. Use the planted turn
 	# directly, skipping the skid and the automatic running scramble.
-	if ledge_direction != Vector3.ZERO and not (pivoting or skidding or hairpinning) \
+	if ledge_direction != Vector3.ZERO and not _in_turn_maneuver() \
 			and direction.dot(ledge_direction) < -0.35 \
 			and direction.dot(Basis(Vector3.UP, facing_yaw) * Vector3.FORWARD) < -0.35:
 		_ledge_pivot = true
@@ -387,7 +387,7 @@ func _physics_process(delta: float) -> void:
 		# when the scramble takes over. A reversal goes the way it started.
 		_pivot_left -= delta
 		if steering:
-			_pivot_want = atan2(-direction.x, -direction.z)
+			_pivot_want = steer_yaw
 		var total := angle_difference(_pivot_from, _pivot_want)
 		if total * _pivot_sign < 0.0 and absf(total) > PI * 0.85:
 			total += _pivot_sign * TAU
@@ -401,18 +401,17 @@ func _physics_process(delta: float) -> void:
 	elif pivoting:
 		_pivot_left -= delta
 		if steering:
-			var want := atan2(-direction.x, -direction.z)
-			var turn := angle_difference(facing_yaw, want)
+			var turn := angle_difference(facing_yaw, steer_yaw)
 			var step := PI / pivot_time * delta
 			if absf(turn) > PI * 0.85:
 				facing_yaw += _pivot_sign * step  # keep going the way the pivot started
 			else:
-				facing_yaw = rotate_toward(facing_yaw, want, step)
+				facing_yaw = rotate_toward(facing_yaw, steer_yaw, step)
 		if not steering:
 			pivoting = false
 		elif _pivot_left <= 0.0:
 			pivoting = false
-			_motion_event(&"resume_walk" if _ledge_pivot else &"scramble")
+			_motion_event(&"resume_walk")
 	if not pivoting:
 		_ledge_pivot = false
 	_update_surge(ground, Vector2(target.x, target.z), steering)
@@ -420,7 +419,7 @@ func _physics_process(delta: float) -> void:
 	if hairpinning:
 		_hairpin_left -= delta
 		if steering:
-			_hairpin_to = atan2(-direction.x, -direction.z)
+			_hairpin_to = steer_yaw
 		# Spin round on the peg (done a little before he pushes off).
 		var k := smoothstep(0.0, 1.0, clampf(1.0 - _hairpin_left / (hairpin_time * 0.85), 0.0, 1.0))
 		facing_yaw = _hairpin_from + angle_difference(_hairpin_from, _hairpin_to) * k
@@ -429,10 +428,10 @@ func _physics_process(delta: float) -> void:
 		elif _hairpin_left <= 0.0:
 			hairpinning = false
 			push_off = true
-	_update_turn_on_spot(direction, steering, on_stairs, ground, delta)
+	_update_turn_on_spot(steer_yaw, steering, on_stairs, ground, delta)
 	if turning_on_spot:
 		# Hold off walking until he's nearly round.
-		var err := absf(angle_difference(facing_yaw, atan2(-direction.x, -direction.z)))
+		var err := absf(angle_difference(facing_yaw, steer_yaw))
 		target *= 1.0 - smoothstep(deg_to_rad(25.0), deg_to_rad(80.0), err)
 	# Letting go at speed slides like a skid for the grace window, so a skid
 	# from a late key still has its slide.
@@ -469,30 +468,33 @@ func _physics_process(delta: float) -> void:
 	else:
 		_full_sprint_time = 0.0
 
-	if steering and not skidding and not pivoting and not hairpinning and not turning_on_spot:
-		facing_yaw = lerp_angle(facing_yaw, atan2(-direction.x, -direction.z), clampf(turn_speed * delta, 0.0, 1.0))
-	var leading := steering and not (skidding or pivoting or hairpinning or sliding or shaking or frozen)
-	heading_lead = angle_difference(facing_yaw, atan2(-direction.x, -direction.z)) if leading else 0.0
+	if steering and not _in_turn_maneuver() and not turning_on_spot:
+		facing_yaw = lerp_angle(facing_yaw, steer_yaw, clampf(turn_speed * delta, 0.0, 1.0))
+	var leading := steering and not (_in_turn_maneuver() or sliding or shaking or frozen)
+	heading_lead = angle_difference(facing_yaw, steer_yaw) if leading else 0.0
 	if visual:
 		visual.intended_speed = Vector2(target.x, target.z).length()
 
 	_finish_move(on_stairs, delta)
 
 
+func _in_turn_maneuver() -> bool:
+	return skidding or pivoting or hairpinning
+
+
 ## Turning round on the spot: from a standstill (or nearly) to a heading well
 ## away from his facing. The motor turns him at a steady rate while the visual
 ## patters his feet round; "turn_done" once he's round or lets go.
-func _update_turn_on_spot(direction: Vector3, steering: bool, on_stairs: bool, ground: Vector2, delta: float) -> void:
-	var want := atan2(-direction.x, -direction.z)
+func _update_turn_on_spot(want: float, steering: bool, on_stairs: bool, ground: Vector2, delta: float) -> void:
 	var err := angle_difference(facing_yaw, want)
 	if not turning_on_spot:
 		if steering and is_on_floor() and not on_stairs and not frozen and ground.length() < turn_spot_speed \
-				and not (skidding or pivoting or hairpinning or sliding or shaking) and ledge_direction == Vector3.ZERO \
+				and not (_in_turn_maneuver() or sliding or shaking) and ledge_direction == Vector3.ZERO \
 				and absf(err) > deg_to_rad(turn_spot_angle):
 			turning_on_spot = true
 			_motion_event(&"turn_step", absf(err) / PI)
 		return
-	if not steering or absf(err) < deg_to_rad(12.0) or skidding or pivoting or hairpinning:
+	if not steering or absf(err) < deg_to_rad(12.0) or _in_turn_maneuver():
 		turning_on_spot = false
 		_motion_event(&"turn_done")
 		return
@@ -505,7 +507,7 @@ func _update_surge(ground: Vector2, target: Vector2, steering: bool) -> void:
 	var delta := get_physics_process_delta_time()
 	var pace := ground.length()
 	var asked := target.length()
-	if not steering or skidding or pivoting or hairpinning:
+	if not steering or _in_turn_maneuver():
 		_pace = 0.0  # a fresh start (or a scramble) has its own moves
 	elif pace > walk_speed * 0.5 and ground.normalized().dot(target.normalized()) > 0.8 \
 			and _pace - pace >= surge_drop and asked - pace >= surge_gap:
@@ -513,6 +515,11 @@ func _update_surge(ground: Vector2, target: Vector2, steering: bool) -> void:
 		_pace = pace
 	else:
 		_pace = maxf(pace, _pace - surge_memory * delta)
+
+
+const NON_DROP_KINDS := [WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.LAKE, WorldGrid.Kind.WATER]
+const SHOULDER_SIDES := [1, -1]
+var _shoulder_ray := PhysicsRayQueryParameters3D.new()
 
 
 # Look just past the capsule on release, or across the barrier on impact.
@@ -523,9 +530,8 @@ func _faces_drop(direction: Vector3, reach := 0.58) -> bool:
 	var ahead := _grid.world_to_cell(global_position + direction * reach)
 	if not _grid.in_bounds(ahead) or here == ahead:
 		return false
-	for cell in [here, ahead]:
-		if _grid.get_kind(cell) in [WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.LAKE, WorldGrid.Kind.WATER]:
-			return false
+	if _grid.get_kind(here) in NON_DROP_KINDS or _grid.get_kind(ahead) in NON_DROP_KINDS:
+		return false
 	return _grid.get_level(here) > _grid.get_level(ahead)
 
 
@@ -535,10 +541,13 @@ func _probe_shoulders(delta: float) -> void:
 	var start := global_position + Vector3.UP * 0.53
 	var left := Basis(Vector3.UP, facing_yaw) * Vector3.LEFT
 	var space := get_world_3d().direct_space_state
-	for side in [1, -1]:
+	_shoulder_ray.from = start
+	_shoulder_ray.collision_mask = collision_mask
+	_shoulder_ray.exclude = [get_rid()]
+	for side in SHOULDER_SIDES:
 		var axis := left * float(side)
-		var ray := PhysicsRayQueryParameters3D.create(start, start + axis * 0.85, collision_mask, [get_rid()])
-		var hit := space.intersect_ray(ray)
+		_shoulder_ray.to = start + axis * 0.85
+		var hit := space.intersect_ray(_shoulder_ray)
 		var wall := Plane()
 		if not hit.is_empty() and hit.collider is StaticBody3D and absf(hit.normal.y) < 0.2:
 			var normal: Vector3 = hit.normal

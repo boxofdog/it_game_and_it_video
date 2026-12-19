@@ -22,9 +22,7 @@ func run() -> void:
 	blinker.wince_every = Vector2(0.9, 1.4)
 	await settle(90)
 	blinker._wince_wait = 0.4
-	var base := out_dir
-	out_dir = base + "/still"
-	DirAccess.make_dir_recursive_absolute(out_dir)
+	into("still")
 	crop_around([villager.global_position + Vector3.UP * 0.75], Vector2i(64, 48))
 	await shoot(240, 1)
 	visual.set(&"subjugated_twitch", twitch_amount)
@@ -34,10 +32,8 @@ func run() -> void:
 	blinker.wince_every = every
 	await settle(60)
 	blinker._wince_wait = 1.0
-	out_dir = base + "/live"
-	DirAccess.make_dir_recursive_absolute(out_dir)
-	frame = 0
+	into("live")
 	crop_around([villager.global_position + Vector3.UP * 0.75], Vector2i(120, 104))
 	await shoot(720, 2)
 	visual.set(&"subjugated", false)
-	out_dir = base
+	out_dir = _base_dir

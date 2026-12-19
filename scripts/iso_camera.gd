@@ -103,11 +103,6 @@ var _dragging := false
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
 	size = zoom
-	# Keep the depth range snug around the visible world. A tight range gives
-	# the depth buffer more precision, which avoids speckly "z-fighting" on
-	# the far, strongly-bent parts of the tiny globe.
-	near = maxf(0.05, distance - 25.0)
-	far = distance + 50.0
 	# The camera moves every rendered frame itself; it follows the player's
 	# smoothed (interpolated) position rather than being interpolated.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -181,17 +176,20 @@ func _process(delta: float) -> void:
 	_yaw = lerp_angle(_yaw, _yaw_goal, 1.0 - exp(-rotate_speed * delta))
 
 	_update_overlook(delta)
+	var k := smoothstep(0.0, 1.0, overlook_weight)
+	var b := Basis.from_euler(Vector3(deg_to_rad(lerpf(pitch_degrees, overlook_pitch + tilt, k)), _yaw, 0.0))
+	var target_pos := _target_position() if target else Vector3.ZERO
 	if target:
-		_focus = _focus.lerp(_target_position(), 1.0 - exp(-follow_speed * delta))
-		_update_drift(delta)
-	size = lerpf(zoom, overlook_zoom, smoothstep(0.0, 1.0, overlook_weight))
-	_update_transform()
+		_focus = _focus.lerp(target_pos, 1.0 - exp(-follow_speed * delta))
+		_update_drift(delta, b)
+	size = lerpf(zoom, overlook_zoom, k)
+	_update_transform(k, b, target_pos)
 
 
 ## Eases the idle drift in once the target has stood still for drift_delay,
 ## and back out quickly when it moves. Two slow, unrelated sweeps across and
 ## one up/down, so it never visibly repeats.
-func _update_drift(delta: float) -> void:
+func _update_drift(delta: float, b: Basis) -> void:
 	var body := target as CharacterBody3D
 	var moving := body != null and Vector2(body.velocity.x, body.velocity.z).length() > 0.05
 	_still_time = 0.0 if moving else _still_time + delta
@@ -205,50 +203,51 @@ func _update_drift(delta: float) -> void:
 	var w := TAU / maxf(drift_period, 1.0)
 	var across := sin(_drift_time * w) * 0.75 + sin(_drift_time * w * 2.71 + 0.8) * 0.25
 	var up := sin(_drift_time * w * 1.37 + 1.9)
-	var b := Basis.from_euler(Vector3(deg_to_rad(current_pitch()), _yaw, 0.0))
 	drift_offset = (b.x * across * drift_amount.x + b.y * up * drift_amount.y) * smoothstep(0.0, 1.0, _drift_weight)
 
 
-func _update_transform() -> void:
-	var b := Basis.from_euler(Vector3(deg_to_rad(current_pitch()), _yaw, 0.0))
-	var k := smoothstep(0.0, 1.0, overlook_weight)
+func _update_transform(k := NAN, b: Variant = null, target_pos: Variant = null) -> void:
+	if is_nan(k):
+		k = smoothstep(0.0, 1.0, overlook_weight)
+	var basis: Basis = b if b is Basis else Basis.from_euler(Vector3(deg_to_rad(lerpf(pitch_degrees, overlook_pitch + tilt, k)), _yaw, 0.0))
+	var tpos: Vector3 = target_pos if target_pos is Vector3 else (_target_position() if target else Vector3.ZERO)
 	var look := (_focus + drift_offset).lerp(overlook_focus, k)
-	var cam_pos := look + b.z * distance
+	var cam_pos := look + basis.z * distance
 	snap_offset = Vector2.ZERO
+	var view_height := float(get_viewport().get_visible_rect().size.y)
+	var texel := size / view_height if view_height > 0.0 else 0.0
 
-	if pixel_snap:
-		# Size of one low-res pixel, in world metres
-		var texel := size / float(get_viewport().get_visible_rect().size.y)
+	if pixel_snap and texel > 0.0:
 		# Use the same interpolated anchor as the follow calculation. Snapping
 		# in world space instead shifts the target's sampling grid every frame.
 		# Up in the overlook (no player on screen) the world is the anchor.
-		var lag := look - _target_position() if target and k <= 0.0 else look
-		var pixels := Vector2(lag.dot(b.x), lag.dot(b.y)) / texel
+		var lag := look - tpos if target and k <= 0.0 else look
+		var pixels := Vector2(lag.dot(basis.x), lag.dot(basis.y)) / texel
 		snap_offset = pixels - pixels.round()
-		cam_pos -= (b.x * snap_offset.x + b.y * snap_offset.y) * texel
+		cam_pos -= (basis.x * snap_offset.x + basis.y * snap_offset.y) * texel
 
-	global_transform = Transform3D(b, cam_pos)
+	global_transform = Transform3D(basis, cam_pos)
 	# Keep the bend centred on the rendered view.
-	_update_world_curve(b, cam_pos - b.z * distance)
+	_update_world_curve(basis, cam_pos - basis.z * distance, k, texel, tpos)
+	# Keep the depth range snug around the visible world for depth precision on the tiny globe.
 	near = maxf(0.05, distance - 25.0 - 10.0 * k)
 	far = distance + 50.0
 
 
-func _update_world_curve(b: Basis, origin: Vector3) -> void:
+func _update_world_curve(b: Basis, origin: Vector3, k: float, texel: float, target_pos: Vector3) -> void:
 	var forward := -b.z
 	forward.y = 0.0
 	RenderingServer.global_shader_parameter_set("curve_origin", origin)
 	RenderingServer.global_shader_parameter_set("curve_forward", forward.normalized())
-	var radius := lerpf(world_curve_radius, overlook_curve_radius, smoothstep(0.0, 1.0, overlook_weight))
+	var radius := lerpf(world_curve_radius, overlook_curve_radius, k)
 	RenderingServer.global_shader_parameter_set("curve_radius", radius if world_curve_enabled else 0.0)
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)
 	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)
 	# Metres per low-res pixel (orthographic), for pixel-wide outlines.
-	var view_height := get_viewport().get_visible_rect().size.y
-	if view_height > 0.0:
-		RenderingServer.global_shader_parameter_set("pixel_world_size", size / view_height)
+	if texel > 0.0:
+		RenderingServer.global_shader_parameter_set("pixel_world_size", texel)
 	if target:
-		RenderingServer.global_shader_parameter_set("player_position", _target_position())
+		RenderingServer.global_shader_parameter_set("player_position", target_pos)
 
 
 ## A full-screen quad in front of the camera that draws the world's outline.

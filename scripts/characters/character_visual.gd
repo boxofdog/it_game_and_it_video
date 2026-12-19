@@ -16,6 +16,9 @@ const ATTACH_HAND_R := &"attach_hand_r"  # held items
 const ATTACH_BACK := &"attach_back"      # backpacks, capes
 const ATTACH_BODY := &"attach_body"      # chest: badges, cult sigils
 const ATTACH_POINTS: Array[StringName] = [ATTACH_HEAD, ATTACH_NECK, ATTACH_FACE, ATTACH_HAND_L, ATTACH_HAND_R, ATTACH_BACK, ATTACH_BODY]
+## Fist ball geometry (skeleton space, metres), shared by HeadGuard, Balance and StairContacts.
+const FIST_OFFSET := 0.072
+const FIST_RADIUS := 0.08
 
 ## Blinks the eyes of any mesh with a "blink" shape, if the visual made one.
 var blinker: Blinker
@@ -31,6 +34,9 @@ var spin := 0.0
 ## something is being placed), or null. Visuals that can, reach out to it.
 var channel_target = null
 var _attachments: Dictionary = {}
+var _attachments_indexed := false
+var _skeleton: Skeleton3D
+var _skeleton_searched := false
 
 
 func set_facing(yaw: float) -> void:
@@ -123,8 +129,32 @@ func stop_action() -> void:
 	pass
 
 
+func get_skeleton() -> Skeleton3D:
+	if not _skeleton_searched:
+		var found := find_children("*", "Skeleton3D", true, false)
+		var sk: Skeleton3D = found.front() if not found.is_empty() else null
+		if sk != null or is_node_ready():
+			_skeleton = sk
+			_skeleton_searched = true
+		return sk
+	return _skeleton if is_instance_valid(_skeleton) else null
+
+
+## World position of the character's eyes (neck attachment + 0.3 m, or 1 m above feet).
+func get_eye_position() -> Vector3:
+	var neck := get_attachment(ATTACH_NECK)
+	return neck.global_position + Vector3.UP * 0.3 if neck else global_position + Vector3.UP
+
+
+## Yaw that turns a character to face `cam` (facing -Z toward the camera's +Z).
+static func camera_facing_yaw(cam: Camera3D) -> float:
+	var toward := cam.global_basis.z if cam else Vector3.BACK
+	return atan2(-toward.x, -toward.z)
+
+
 func get_attachment(point: StringName) -> Node3D:
-	if _attachments.is_empty():
+	if not _attachments_indexed:
+		_attachments_indexed = true
 		_index_attachments(self)
 	return _attachments.get(point)
 
@@ -152,6 +182,8 @@ func mount(point: StringName, scene: PackedScene) -> Node3D:
 
 func _index_attachments(node: Node) -> void:
 	for child in node.get_children():
-		if child is Node3D and StringName(child.name.to_lower()) in ATTACH_POINTS:
-			_attachments[StringName(child.name.to_lower())] = child
+		if child is Node3D:
+			var key := StringName(child.name.to_lower())
+			if key in ATTACH_POINTS:
+				_attachments[key] = child
 		_index_attachments(child)

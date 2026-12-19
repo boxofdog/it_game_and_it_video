@@ -25,6 +25,7 @@ const SHADER := preload("res://shaders/blob_shadow.gdshader")
 
 var _mat: ShaderMaterial
 var _grid: WorldGrid
+var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func _ready() -> void:
@@ -53,15 +54,16 @@ func _physics_process(_delta: float) -> void:
 		return
 	visible = true
 	var ground: Vector3 = hit.position
-	var grid := _find_grid(body)
-	if grid and grid.stair_run_at(ground):
+	var grid := _find_grid()
+	var center_run := grid.stair_run_at(ground) if grid else null
+	if center_run:
 		# Stairs collide as a smooth ramp under the visible steps: start the
 		# column at the highest tread under the shadow, so it drapes down over
 		# the lower ones.
-		var top := -INF
-		for k in 7:
+		var top := ground.y + center_run.offset(ground)
+		for k in 6:
 			var a := TAU * k / 6.0
-			var at := ground + (Vector3(cos(a), 0, sin(a)) * radius * 0.8 if k < 6 else Vector3.ZERO)
+			var at := ground + Vector3(cos(a), 0, sin(a)) * radius * 0.8
 			var rim := _ground(body, at - body.global_position)
 			if not rim.is_empty():
 				var run := grid.stair_run_at(rim.position)
@@ -87,12 +89,13 @@ func _physics_process(_delta: float) -> void:
 ## The ground straight down from the character's feet (+ offset), or {}.
 func _ground(body: CollisionObject3D, offset: Vector3) -> Dictionary:
 	var from := body.global_position + offset + Vector3.UP * 0.5
-	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * reach)
-	query.exclude = [body.get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(query)
+	_ray.from = from
+	_ray.to = from + Vector3.DOWN * reach
+	_ray.exclude = [body.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(_ray)
 
 
-func _find_grid(_body: Node) -> WorldGrid:
+func _find_grid() -> WorldGrid:
 	if _grid == null or not is_instance_valid(_grid):
 		_grid = get_tree().get_first_node_in_group("world_grid") as WorldGrid
 	return _grid

@@ -93,6 +93,8 @@ var tantrums := 0
 ## Seconds left of his grump (paused while limp or mid-tantrum).
 var grumpy_left := 0.0
 
+const HEAD_PUSH_SHARE := {"head": 1.0, "midsection": 0.4, "hips": -0.1, "thigh": -0.25, "shin": -0.35}
+
 var _motor: CharacterMotor
 var _sim: PhysicalBoneSimulator3D
 var _bones: Array[PhysicalBone3D] = []
@@ -105,6 +107,11 @@ var _tantrum_due := false
 var _in_tantrum := false
 var _blown := false
 var _seethed := false
+var _grump_active := false
+var _cached_visual: CharacterVisual
+var _cached_sk: Skeleton3D
+var _hips_bone := -1
+var _head_bone := -1
 
 
 func _ready() -> void:
@@ -114,14 +121,17 @@ func _ready() -> void:
 func _skeleton() -> Skeleton3D:
 	if _motor == null or _motor.visual == null:
 		return null
-	var found := _motor.visual.find_children("*", "Skeleton3D", true, false)
-	return found.front() if not found.is_empty() else null
+	if _motor.visual != _cached_visual or (_cached_sk != null and not is_instance_valid(_cached_sk)):
+		_cached_visual = _motor.visual
+		_cached_sk = _cached_visual.get_skeleton()
+		_hips_bone = _cached_sk.find_bone("hips") if _cached_sk else -1
+		_head_bone = _cached_sk.find_bone("head") if _cached_sk else -1
+	return _cached_sk
 
 
 ## Whether this character's rig has the bones the ragdoll needs.
 func can_go_limp() -> bool:
-	var sk := _skeleton()
-	return sk != null and sk.find_bone("hips") >= 0 and sk.find_bone("head") >= 0
+	return _skeleton() != null and _hips_bone >= 0 and _head_bone >= 0
 
 
 ## Go limp, keeping the body's momentum plus `push` (m/s), and the head
@@ -139,7 +149,7 @@ func go_limp(push := Vector3.ZERO, head_push := Vector3.ZERO) -> bool:
 	var chest := _body("midsection")
 	for b in _bones:
 		var part := String(b.bone_name).get_slice(".", 0)
-		var share: float = {"head": 1.0, "midsection": 0.4, "hips": -0.1, "thigh": -0.25, "shin": -0.35}.get(part, 0.0)
+		var share: float = HEAD_PUSH_SHARE.get(part, 0.0)
 		b.linear_velocity = momentum + head_push * share
 		if chest and part in ["upper_arm", "forearm"]:
 			var out := (b.global_position - chest.global_position).slide(Vector3.UP).normalized()
@@ -154,11 +164,19 @@ func go_limp(push := Vector3.ZERO, head_push := Vector3.ZERO) -> bool:
 	return true
 
 
+func _recent_tumbles() -> Array[float]:
+	var out: Array[float] = []
+	for t in _tumbles:
+		if _clock - t <= tantrum_window:
+			out.append(t)
+	return out
+
+
 func _count_tumble() -> void:
 	if tantrum_after <= 0 or not _motor.is_in_group("player"):
 		return
 	_tumbles.append(_clock)
-	_tumbles = _tumbles.filter(func(t: float) -> bool: return _clock - t <= tantrum_window)
+	_tumbles = _recent_tumbles()
 	if _tumbles.size() >= tantrum_after:
 		_tantrum_due = true
 		_tumbles.clear()
@@ -166,7 +184,7 @@ func _count_tumble() -> void:
 
 ## How many tumbles count toward the next tantrum right now.
 func tumbles_counted() -> int:
-	return _tumbles.filter(func(t: float) -> bool: return _clock - t <= tantrum_window).size()
+	return _recent_tumbles().size()
 
 
 ## Get back up where the hips landed: with the get-up clip, or (`animate`
@@ -321,9 +339,7 @@ func _update_rising(delta: float) -> void:
 	if _in_tantrum:
 		if at < 0.5:
 			# He rounds on the camera to throw it (as he does to wave).
-			var cam := get_viewport().get_camera_3d()
-			var toward := cam.global_basis.z if cam else Vector3.BACK
-			var diff := angle_difference(_motor.facing_yaw, atan2(-toward.x, -toward.z))
+			var diff := angle_difference(_motor.facing_yaw, CharacterVisual.camera_facing_yaw(get_viewport().get_camera_3d()))
 			_motor.facing_yaw += diff * (1.0 - exp(-12.0 * delta))
 		if not _seethed and at >= TANTRUM_SEETHE:
 			_seethed = true
@@ -373,12 +389,13 @@ func get_grumpy(seconds := grumpy_time) -> void:
 ## Hands his grump to the visual (scowl, stomp walk) and the motor (the
 ## stomp's own pace, so his feet keep to the ground).
 func _apply_grump() -> void:
+	_grump_active = grumpy_left > 0.0
 	var v := _motor.visual
 	var pace := 0.0
 	if v:
 		v.set(&"grumpy", grumpy_left)
 		var speeds = v.get(&"natural_speed")
-		if grumpy_left > 0.0 and speeds is Dictionary:
+		if _grump_active and speeds is Dictionary:
 			pace = speeds.get(&"stomp_walk", 0.0)
 	_motor.pace_override = pace
 
@@ -390,9 +407,9 @@ func hips_position() -> Vector3:
 	if body:
 		return body.global_transform * body.body_offset.affine_inverse().origin
 	var sk := _skeleton()
-	if sk == null:
+	if sk == null or _hips_bone < 0:
 		return _motor.global_position
-	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hips")).origin
+	return sk.global_transform * sk.get_bone_global_pose(_hips_bone).origin
 
 
 func _body(bone_name: String) -> PhysicalBone3D:
@@ -406,7 +423,8 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	if not limp and not _in_tantrum:
 		grumpy_left = maxf(0.0, grumpy_left - delta)
-	_apply_grump()
+	if grumpy_left > 0.0 or _grump_active:
+		_apply_grump()
 	if rising and not limp:
 		_update_rising(delta)
 	_update_outline(lying_weight())
@@ -469,7 +487,7 @@ func _build(sk: Skeleton3D) -> void:
 		# middle of the mesh it carries; the joint stays at the bone's root,
 		# where it meets its parent (joint_offset is in the body's frame).
 		body.body_offset = Transform3D(Basis(), centre)
-		if i != sk.find_bone("hips"):
+		if bone_name != "hips":
 			body.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
 			body.joint_offset = Transform3D(Basis(), -centre)
 			body.set("joint_constraints/swing_span", spec[3])
@@ -504,6 +522,11 @@ func _build(sk: Skeleton3D) -> void:
 func _fit_to_mesh(sk: Skeleton3D) -> Dictionary:
 	var points := {}  # bone name -> PackedVector3Array in that bone's frame
 	var owner_of := {}  # skeleton bone index -> ragdoll piece name
+	var piece_inv := {}  # ragdoll piece name -> bone rest inverse
+	for piece in LAYOUT:
+		var bi := sk.find_bone(piece)
+		if bi >= 0:
+			piece_inv[piece] = sk.get_bone_global_rest(bi).affine_inverse()
 	for b in sk.get_bone_count():
 		var j := b
 		while j >= 0 and not LAYOUT.has(sk.get_bone_name(j)):
@@ -540,7 +563,7 @@ func _fit_to_mesh(sk: Skeleton3D) -> Dictionary:
 					continue
 				var piece: String = owner_of[binds[k]]
 				var in_skel := bind_xf[k] * verts[v]
-				var local := sk.get_bone_global_rest(sk.find_bone(piece)).affine_inverse() * in_skel
+				var local: Vector3 = (piece_inv[piece] as Transform3D) * in_skel
 				if not points.has(piece):
 					points[piece] = PackedVector3Array()
 				points[piece].append(local)
@@ -625,13 +648,9 @@ func lying_weight() -> float:
 	if limp:
 		return 1.0
 	var sk := _skeleton()
-	if sk == null:
+	if sk == null or _hips_bone < 0 or _head_bone < 0:
 		return 0.0
-	var hips := sk.find_bone("hips")
-	var head := sk.find_bone("head")
-	if hips < 0 or head < 0:
-		return 0.0
-	var up := sk.global_basis * (sk.get_bone_global_pose(head).origin - sk.get_bone_global_pose(hips).origin)
+	var up := sk.global_basis * (sk.get_bone_global_pose(_head_bone).origin - sk.get_bone_global_pose(_hips_bone).origin)
 	if up.length() < 1e-4:
 		return 0.0
 	var tilt := rad_to_deg(up.angle_to(Vector3.UP))
