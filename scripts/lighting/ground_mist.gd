@@ -15,9 +15,9 @@ const SHADER := preload("res://shaders/ground_mist.gdshader")
 @export var layers := 6
 ## Trail map resolution, pixels per metre.
 @export var trail_resolution := 6.0
-## Seconds a cleared path takes to fill back in.
+## Seconds a trail takes to fill back in.
 @export var refill_time := 2.5
-## Radius of the patch a character clears (metres).
+## Radius of the patch a character disturbs (metres).
 @export var stamp_radius := 0.55
 ## Trail map updates a second (fixed, so the fade doesn't depend on frame rate).
 @export var trail_rate := 30.0
@@ -52,6 +52,7 @@ var _tick := 0.0
 func _ready() -> void:
 	material = ShaderMaterial.new()
 	material.shader = SHADER
+	material.set_shader_parameter(&"shell_fraction", 1.0 / maxi(layers, 1))
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.03

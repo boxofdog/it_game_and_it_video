@@ -26,6 +26,6 @@ saturation = 1.05
 glow_intensity = 0.9
 glow_bloom = 0.05
 mist = 0.42
-mist_color = Color(1, 0.99, 1, 1)
+mist_color = Color(0.96, 0.98, 1, 1)
 mist_opacity = 0.6
 mist_height = 0.4
