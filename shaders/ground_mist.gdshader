@@ -1,9 +1,5 @@
-// Low ground mist (see scripts/lighting/ground_mist.gd): a stack of thin
-// shells draped over the ground mesh, each a drifting noise cut into game
-// pixels by an ordered dither, so it reads as pixel-art vapour with depth.
-// Where a character walks it parts: a trail map (red channel, 1 = just
-// walked through) thins it and pushes it aside, and it drifts back in as the
-// trail fades.
+// Thin translucent shells draped over the ground by GroundMist.
+// A fresh trail (red = 1) thins and displaces the mist around the pegs.
 shader_type spatial;
 render_mode world_vertex_coords, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
@@ -22,10 +18,9 @@ uniform float height = 0.35;
 // Noise features per metre, and how fast it drifts (metres a second).
 uniform float scale = 0.12;
 uniform vec2 drift = vec2(0.14, 0.05);
-// How far (metres) the mist is shoved aside along a fresh trail's edge, and
-// how much it banks up there.
-uniform float push = 0.8;
-uniform float pile = 0.5;
+// Sideways displacement at the edge of a fresh trail (metres).
+uniform float push = 0.08;
+uniform float shell_fraction;
 // 0 for the bottom shell .. 1 for the top one.
 instance uniform float layer = 0.0;
 
@@ -60,15 +55,24 @@ void fragment() {
 			trail_at(xz + vec2(0.0, e)) - trail_at(xz - vec2(0.0, e)));
 	// Seen here is the mist that was nearer the path: shoved outward.
 	vec2 q = xz + grad * push + vec2(layer * 0.7, -layer * 0.4);
-	vec2 uv = (q + TIME * drift) * scale;
-	float n = texture(noise_tex, uv).r * 0.65 + texture(noise_tex, uv * 2.3 - TIME * drift * scale * 1.7).r * 0.35;
-	float edge = 1.0 - amount;
-	float density = smoothstep(edge, edge + 0.12, n);
-	density *= 1.0 - layer * 0.6;  // thinner toward the top
-	density *= (1.0 - t) + pile * 4.0 * t * (1.0 - t);
-	if (density < bayer4(FRAGCOORD.xy)) {
-		discard;
-	}
+	// Slow banks bend longer wisps, with finer detail drifting through them.
+	vec2 wind = TIME * drift * scale;
+	vec2 uv = q * scale;
+	float detail = mix(texture(noise_tex, uv + wind).r,
+			texture(noise_tex, uv * 2.3 + wind * 0.6).r, 0.35);
+	float wide = texture(noise_tex, uv * vec2(0.33, 0.55) + wind * 0.16).r;
+	vec2 along = vec2(uv.x * 0.64 - uv.y * 0.75, uv.x * 0.75 + uv.y * 0.64);
+	vec2 bend = vec2(wide * 0.24 - wind.x * 0.54, detail * 0.05);
+	float wisp = texture(noise_tex, along * vec2(0.36, 1.45) + bend).r;
+	float edge = 0.65 - amount * (2.0 / 3.0);
+	float bank = smoothstep(edge, edge + 0.3, detail * 0.18 + wide * 0.26 + wisp * 0.56);
+
+	// Keep a faint veil at the ground. Only the thicker banks reach full height.
+	float density = mix(0.09, 1.0, bank) * smoothstep(0.0, 0.35, amount);
+	density *= 1.0 - smoothstep(0.0, 0.6 + 0.43 * bank, layer);
+	density *= 1.0 - 0.14 * t;
+	// Share optical depth across shells. Dither only the last alpha step.
+	float alpha = 1.0 - exp(-2.52 * opacity * density * shell_fraction);
 	ALBEDO = color;
-	ALPHA = opacity;
+	ALPHA = floor(alpha * 64.0 + bayer4(FRAGCOORD.xy)) / 64.0;
 }
