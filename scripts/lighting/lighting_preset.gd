@@ -1,12 +1,14 @@
 class_name LightingPreset
 extends Resource
-## One look for the outdoors: sky, ambient, sun, fog, haze, mist and grading,
-## applied by LightingRig. Presets live in data/lighting/. A DayCycle blends
-## between them through the day, so every field is a number or colour that
-## blends.
+## The outdoor light at one moment: sky, ambient (fill), sun or moon (key),
+## fog, haze, ground mist and lamps, applied by LightingRig. Presets live in
+## data/lighting/. A DayCycle blends between them through the day, so every
+## field is a number or colour that blends.
 ##
-## In the toon shading the ambient light is the colour of the shade, and the
-## sun only lifts lit faces into the two brighter bands.
+## In the toon shading the ambient light is the colour of the shade and of
+## shadows; the sun lifts lit faces into two brighter bands. Grading is not
+## here: the level's environment keeps it neutral, so the mood comes from the
+## light itself.
 
 @export var title := ""
 @export_multiline var notes := ""
@@ -17,6 +19,9 @@ extends Resource
 @export var ground_horizon := Color(0.74, 0.77, 0.79)
 @export var ground_bottom := Color(0.2, 0.24, 0.24)
 @export var sky_energy := 1.0
+## How much of the sky is cloud (0..1): cloud shadows drift over the ground
+## and the sun only lands in the gaps.
+@export_range(0.0, 1.0) var clouds := 0.0
 
 @export_group("Ambient")
 ## 0 takes the shade's colour from the sky, 1 from `ambient_color`.
@@ -56,23 +61,16 @@ extends Resource
 @export_range(0.0, 1.0) var mist_opacity := 0.55
 @export var mist_height := 0.35
 
-@export_group("Grading")
-## How light maps to the screen: AgX (soft, pale highlights), Filmic and ACES
-## (more contrast). Not blended: a preset's neighbours in time should share it.
-@export_enum("Linear:0", "Reinhard:1", "Filmic:2", "ACES:3", "AgX:4") var tonemap := 4
-@export var exposure := 1.0
-@export var brightness := 1.0
-@export var contrast := 1.0
-@export var saturation := 1.0
-@export var glow_intensity := 0.8
-@export var glow_bloom := 0.0
+@export_group("Lamps")
+## How lit the lamps are (PracticalLight: lanterns, lit windows), 0 off .. 1.
+@export_range(0.0, 1.0) var practicals := 0.0
 
 ## The fields `blend` mixes: every exported number and colour.
 static var _blended: Array[Dictionary] = []
 
 
 ## Become `a` mixed `t` of the way (0..1) to `b`: numbers and colours blend,
-## the tonemap switches halfway. Returns itself.
+## whole numbers switch halfway. Returns itself.
 func blend(a: LightingPreset, b: LightingPreset, t: float) -> LightingPreset:
 	if _blended.is_empty():
 		for prop in get_property_list():

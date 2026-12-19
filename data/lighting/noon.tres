@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="LightingPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/lighting/lighting_preset.gd" id="1_preset"]
+
+[resource]
+script = ExtResource("1_preset")
+title = "Noon (reference)"
+notes = "About 12:30. The morning cloud has nearly burned off: a high, clean white sun from the south, short shadows, true colours, a soft blue fill from the sky, a few clouds drifting over."
+sky_top = Color(0.4, 0.6, 0.9, 1)
+sky_horizon = Color(0.78, 0.86, 0.95, 1)
+ground_horizon = Color(0.72, 0.76, 0.8, 1)
+ground_bottom = Color(0.25, 0.27, 0.3, 1)
+clouds = 0.2
+ambient_from_color = 1.0
+ambient_color = Color(0.56, 0.62, 0.74, 1)
+ambient_energy = 0.45
+ssao_intensity = 1.5
+sun_color = Color(1, 0.98, 0.94, 1)
+sun_energy = 0.85
+sun_elevation = 66.0
+sun_heading = 5.0
+shadow_opacity = 1.0
+fog_color = Color(0.78, 0.85, 0.95, 1)
+fog_begin = 56.0
+fog_end = 90.0

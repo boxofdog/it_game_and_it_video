@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="LightingPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/lighting/lighting_preset.gd" id="1_preset"]
+
+[resource]
+script = ExtResource("1_preset")
+title = "Morning (reference)"
+notes = "About 7:30, overcast (it stays cloudy from late night until it burns off around late morning or early afternoon). Grey sky light everywhere; the low warm sun from the east-northeast breaks through in drifting patches, with long shadows where it lands. The last of the night's ground mist."
+sky_top = Color(0.62, 0.65, 0.7, 1)
+sky_horizon = Color(0.8, 0.81, 0.83, 1)
+ground_horizon = Color(0.7, 0.71, 0.73, 1)
+ground_bottom = Color(0.3, 0.31, 0.33, 1)
+clouds = 0.7
+ambient_from_color = 1.0
+ambient_color = Color(0.62, 0.66, 0.74, 1)
+ambient_energy = 0.75
+ssao_intensity = 1.5
+sun_color = Color(1, 0.9, 0.78, 1)
+sun_energy = 1.15
+sun_elevation = 20.0
+sun_heading = 105.0
+shadow_opacity = 1.0
+fog_color = Color(0.74, 0.76, 0.8, 1)
+fog_begin = 48.0
+fog_end = 84.0
+mist = 0.3
+mist_color = Color(0.86, 0.88, 0.92, 1)
+mist_opacity = 0.55
+mist_height = 0.4

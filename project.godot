@@ -12,7 +12,7 @@ config_version=5
 
 config/name="It Game"
 config/description="A 3D game. Working title."
-config/version="0.1.69"
+config/version="0.1.70"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
@@ -727,4 +727,12 @@ main_camera_position={
 pixel_world_size={
 "type": "float",
 "value": 0.0166
+}
+cloud_edge={
+"type": "float",
+"value": -1.0
+}
+cloud_tex={
+"type": "sampler2D",
+"value": ""
 }

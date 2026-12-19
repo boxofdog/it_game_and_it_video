@@ -626,7 +626,7 @@ func _build() -> void:
 	for minutes in [-60, -1, 1, 60]:
 		_button(grid, "%+d min" % minutes, _clock.advance_minutes.bind(minutes))
 	_button(_section(box, "", 1), "Back to local time", _clock.reset)
-	grid = _section(box, "Lighting", 3, "Baseline looks to compare (proposals, data/lighting).")
+	grid = _section(box, "Lighting", 3, "Looks to compare (proposals, data/lighting).")
 	for f in lighting_presets():
 		var preset: LightingPreset = load(f)
 		_button(grid, preset.title, set_lighting.bind(f))

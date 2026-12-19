@@ -8,12 +8,8 @@ extends Node
 ## saved resources. It owns the level's GroundMist.
 
 const GROUP := &"lighting_rig"
-## Toon band edges for flat ground: sin(sun elevation) at which it changes
-## band (see world_curved_body.gdshaderinc). Near one, the ground's facets
-## speckle between two bands.
-const BAND_EDGES: Array[float] = [0.55, 0.12]
-## How far (in sin of the elevation) a sun is kept from a band edge.
-const BAND_CLEARANCE := 0.04
+## Texels across the cloud noise (it spans CLOUD_SIZE metres in the shader).
+const CLOUD_TEXTURE_SIZE := 512
 
 @export var world_environment: WorldEnvironment
 @export var sun: DirectionalLight3D
@@ -34,6 +30,10 @@ var clock: WorldClock
 ## The look currently shown while following the clock.
 var shown := LightingPreset.new()
 var _minute := -1
+## How lit the lamps are and how cloudy it is (the shown preset's).
+var lamps := 0.0
+var clouds := 0.0
+var _cloud_levels := PackedInt32Array()
 
 
 func _enter_tree() -> void:
@@ -49,12 +49,48 @@ func _ready() -> void:
 	mist = GroundMist.new()
 	mist.name = "GroundMist"
 	add_child(mist)
+	_make_clouds()
 	var game := get_node_or_null(^"/root/GameState")
 	clock = game.clock if game else WorldClock.new()
 	if following():
 		_show_minute(clock_minute())
 	elif preset:
 		apply(preset)
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set(&"cloud_edge", -1.0)
+
+
+## The noise the cloud shadows are cut from, and how much of it lies at or
+## below each grey level (so a preset's `clouds` covers that share exactly).
+func _make_clouds() -> void:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.0125
+	var img := noise.get_seamless_image(CLOUD_TEXTURE_SIZE, CLOUD_TEXTURE_SIZE)
+	img.convert(Image.FORMAT_L8)
+	_cloud_levels = PackedInt32Array()
+	_cloud_levels.resize(256)
+	for level in img.get_data():
+		_cloud_levels[level] += 1
+	for level in range(1, 256):
+		_cloud_levels[level] += _cloud_levels[level - 1]
+	RenderingServer.global_shader_parameter_set(&"cloud_tex", ImageTexture.create_from_image(img))
+
+
+## The noise level (0..1) below which ground lies under cloud when `cover`
+## (0..1) of the sky is cloud: -1 for a clear sky, 2 for a full one.
+func cloud_edge(cover: float) -> float:
+	if cover <= 0.0 or _cloud_levels.is_empty():
+		return -1.0
+	if cover >= 1.0:
+		return 2.0
+	var want := cover * _cloud_levels[255]
+	for level in 256:
+		if _cloud_levels[level] >= want:
+			return (level + 0.5) / 255.0
+	return 2.0
 
 
 func _process(_delta: float) -> void:
@@ -76,16 +112,6 @@ func clock_minute() -> int:
 func _show_minute(minute: int) -> void:
 	_minute = minute
 	apply(day_cycle.sample(minute, shown))
-
-
-## `elevation` (degrees) moved just clear of any toon band edge it is near, so
-## flat ground lights in one band instead of speckling.
-static func band_safe(elevation: float) -> float:
-	var lit := sin(deg_to_rad(elevation))
-	for edge in BAND_EDGES:
-		if absf(lit - edge) < BAND_CLEARANCE:
-			lit = edge + (BAND_CLEARANCE if lit >= edge else -BAND_CLEARANCE)
-	return rad_to_deg(asin(clampf(lit, -1.0, 1.0)))
 
 
 func apply(p: LightingPreset) -> void:
@@ -111,14 +137,8 @@ func apply(p: LightingPreset) -> void:
 		_env.volumetric_fog_albedo = p.fog_color
 		_env.volumetric_fog_anisotropy = p.haze_rays
 		_env.volumetric_fog_length = 64.0
-		_env.tonemap_mode = p.tonemap as Environment.ToneMapper
-		_env.tonemap_exposure = p.exposure
-		_env.adjustment_enabled = true
-		_env.adjustment_brightness = p.brightness
-		_env.adjustment_contrast = p.contrast
-		_env.adjustment_saturation = p.saturation
-		_env.glow_intensity = p.glow_intensity
-		_env.glow_bloom = p.glow_bloom
+		# Grading stays neutral (the level's tonemapper, no adjustments).
+		_env.adjustment_enabled = false
 	if mist:
 		mist.amount = p.mist
 		mist.color = p.mist_color
@@ -128,7 +148,12 @@ func apply(p: LightingPreset) -> void:
 		sun.light_color = p.sun_color
 		sun.light_energy = p.sun_energy
 		sun.shadow_opacity = p.shadow_opacity
-		sun.rotation = Vector3(deg_to_rad(-band_safe(p.sun_elevation)), deg_to_rad(p.sun_heading), 0.0)
+		sun.rotation = Vector3(deg_to_rad(-p.sun_elevation), deg_to_rad(p.sun_heading), 0.0)
+	clouds = p.clouds
+	RenderingServer.global_shader_parameter_set(&"cloud_edge", cloud_edge(clouds))
+	lamps = p.practicals
+	if is_inside_tree():
+		get_tree().call_group(PracticalLight.GROUP, &"set_lit", lamps)
 	# Indoors the camera has the room's environment: leave its outline be.
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam and cam.has_method("sync_fog") and _env and cam.environment == null:
