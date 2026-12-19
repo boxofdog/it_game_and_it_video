@@ -768,9 +768,13 @@ func _update_follow(delta: float) -> void:
 	_follow.clap_open = (1.0 - smack) * clap_reach
 	_follow.clap_nod = deg_to_rad(clap_nod) * clap_bounce_now()
 	_follow.tremble = deg_to_rad(channel_tremble) * smoothstep(0.5, 1.0, channel) * (1.0 + clampf(_recoil, 0.0, 1.0)) * _strain
+	# The roll and push are grounded in the clip. Springs (including the
+	# lingering subjugated spine) would drag the head and hands off the floor.
+	var prone := current == &"get_up_prone"
+	_follow.influence = 0.0 if prone else 1.0
 	var weight := 1.0
-	if current == &"get_up":
-		weight = 0.0  # baked into the clip already; ease the stride's follow-through back in after
+	if prone or current == &"get_up":
+		weight = 0.0  # both recoveries have their own follow-through
 		_follow_easing = true
 	elif current in CYCLE_CLIPS:
 		weight = cycle_follow

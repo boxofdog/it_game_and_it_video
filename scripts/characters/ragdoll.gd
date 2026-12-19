@@ -52,8 +52,8 @@ const LAYOUT := {
 ## get_up_prone is face down past the roll, where he's up enough to be
 ## steered away, and the tantrum's seethe (head shaking, smoke bubbling out
 ## of his face) and blow.
-const PRONE_ROLL_END := 16.0 / 30.0
-const PRONE_STEERABLE := 60.0 / 30.0
+const PRONE_ROLL_END := 34.0 / 30.0
+const PRONE_STEERABLE := 78.0 / 30.0
 const TANTRUM_SEETHE := 36.0 / 30.0
 const TANTRUM_BLOW := 64.0 / 30.0
 ## How far behind the clip's root its lying hips are (metres; the root is
@@ -226,6 +226,7 @@ func get_up(animate := true) -> void:
 			var fade := PoseFade.new()
 			fade.name = "GetUpBlend"
 			fade.poses = held
+			fade.floor_y = floor_y
 			fade.duration = get_up_blend
 			sk.add_child(fade)  # last: over every other pose layer
 	elif animate and v and v.has_method("has_clip") and v.has_clip(&"get_up"):

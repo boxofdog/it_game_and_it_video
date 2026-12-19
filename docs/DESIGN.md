@@ -44,7 +44,7 @@ The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smok
 ### Villager and physics proposals for owner review
 
 - A live villager wanders near home, pauses, notices the Imp and turns toward him. The Imp can nudge them aside.
-- After a tumble, roll face down, gather the pegs, push up and catch the overshoot with a step. Review timing and poses in play.
+- After a tumble, spread the arms and roll steadily onto one side, then face down. Brace on both hands, draw the pegs under the body, push up and catch the overshoot with a step.
 - A subjugated villager goes floppy. Its spine sways with starts and stops, bending without folding. Its arms hang slack as it trudges its usual paths. Its eyes stay wide apart, white circles ringed in the Imp’s purple. Only villagers can be subjugated. Sway strength and eye size are proposals.
 - Being subjugated (proposal) hurls the villager back unless static. Its dark eyes splay as it freezes. It rises slowly, facing the Imp. Its limbs wrench, neck snaps back and body convulses. The head spins nine times. Dark streaks turn white with purple rims and settle into circles. It goes limp and sinks.
 - Subjugating (proposal) starts with the Imp planting his feet and twisting into a one-arm shove. He holds, lifts and brings the other arm up. His hair stands up. His gaze follows the lift. He recoils and shakes at the neck snap, pitches forward during the spin and relaxes as it sinks. As it comes down he grins and claps, arms out front, bobbing with each clap, a moment past the landing.

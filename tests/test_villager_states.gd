@@ -645,6 +645,10 @@ func _initialize() -> void:
 	var swapped_shut := false
 	var swapped := false
 	var rose_from := -1.0
+	var turning := 0
+	var braced := 0
+	var transferred := false
+	var floor_low := INF
 	var seq: CleanseSequence = brain._cleanse
 	for i in 60 * 15:
 		await physics_frame
@@ -670,6 +674,23 @@ func _initialize() -> void:
 			rose_from = villager.visual.animation_player.current_animation_position
 		if not brain.is_being_cleansed():
 			break
+		if rag.rising:
+			# Sample the final pose, including the ragdoll blend and any spine springs.
+			await vsk.skeleton_updated
+			floor_low = minf(floor_low, preload("res://tools/skinned_floor.gd").lowest(vsk) - stood_at.y)
+			var chest_basis := vsk.get_bone_global_pose(chest_b).basis.orthonormalized()
+			var chest_front := chest_basis * vsk.get_bone_global_rest(chest_b).basis.inverse() * Vector3.BACK
+			var skull_y := vsk.get_bone_global_pose(skull_b).origin.y
+			if absf(chest_front.y) < 0.75 and skull_y < 0.4:
+				turning += 1
+			var left := vsk.get_bone_global_pose(vsk.find_bone("hand.L")).origin
+			var right := vsk.get_bone_global_pose(vsk.find_bone("hand.R")).origin
+			if chest_front.y < -0.65 and maxf(left.y, right.y) < 0.15 and left.distance_to(right) > 0.38:
+				braced += 1
+				var foot_l := vsk.get_bone_global_pose(vsk.find_bone("foot.L")).origin
+				var foot_r := vsk.get_bone_global_pose(vsk.find_bone("foot.R")).origin
+				if maxf(foot_l.y, foot_r.y) < 0.05 and skull_y > 0.43:
+					transferred = true
 	check(snap > deg_to_rad(55.0) and limp_at > 0.0 and limp_at < 0.2,
 		"its head snaps back (%.0f deg) and it goes down at once (limp after %.2f s)" % [rad_to_deg(snap), limp_at])
 	check(fell > 0.12, "knocked over backwards (hips %.2f m back; the head lands much further)" % fell)
@@ -678,6 +699,9 @@ func _initialize() -> void:
 	check(face_then > 0.85, "looking up at the sky as it blinks (face %.2f up)" % face_then)
 	check(swapped and swapped_shut, "blinks twice, its own eyes back behind the second blink (%d white blinks)" % shut_subjugated)
 	check(rose_from >= 0.0 and rose_from < 0.1, "then rolls onto its belly and gets up (get-up from %.2f s, the roll)" % rose_from)
+	check(turning >= 14, "rolls through its side over several poses (%.2f s)" % (turning / 60.0))
+	check(braced >= 30 and transferred, "both hands out and low for %.2f s, feet under it before release: %s" % [braced / 60.0, transferred])
+	check(floor_low > -0.02 and floor_low < 0.02, "skin stays on the floor through the roll and push (lowest %.3f m)" % floor_low)
 	await frames(10)
 	check(not rag.limp and not rag.rising and not villager.frozen and not villager.visual.subjugated and vbl.subjugated == 0.0,
 		"up again, itself, free to go")
