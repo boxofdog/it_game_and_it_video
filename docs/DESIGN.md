@@ -14,12 +14,12 @@
 ## Look & feel
 
 - Cozy on the surface, sinister underneath. Pressure is social, spiritual and economic. No combat.
-- A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Overcast light, mist, mossy greens, timber cabins and no deciduous trees.
+- A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Mossy greens, timber cabins and no deciduous trees.
+- Light follows the clock: misty and spooky at night with low ground mist, not overwhelming; grey, dewy overcast mornings; beautiful days with sun rays; dusk golden, then orange, pink and purple. The baseline look is [open](DEV_IDEAS.md#open-design-questions).
 - Isometric framing inspired by *A Short Hike*, *Animal Crossing* and *Lil Gator Game*. The world rolls over a tiny-globe horizon while physics stays flat.
 - Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp.
 - The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
-- A bigger screen shows bigger pixels, never more world; wider ones see further to the sides.
-- Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
+- A bigger screen shows bigger pixels, never more world; wider ones see further to the sides. Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
 - Proposed shadows follow the ground beneath each character, including stairs and water. The environment retains sun shadows.
 - No player jump. Ramps and stairs connect elevations. Other crossings remain [open](DEV_IDEAS.md#open-design-questions).
 

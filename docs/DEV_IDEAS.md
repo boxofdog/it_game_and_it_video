@@ -93,4 +93,5 @@ Unscheduled proposals and open questions. See [playable scenarios](MILESTONES.md
 - **Why does deep water kill you?** Something in the lake? The patron? Cold? (Death text is placeholder.)
 - **What does dying cost?** Right now you just respawn. Lost prayers? Patron displeasure?
 - **Is the forest ever enterable?** Paths into it, clearings, things living in it?
+- **Lighting baseline:** five proposals to pick from or mix (World tab of the debug menu): soft overcast (today's), storybook sun, painterly haze, moody gothic, pastel diorama. The times of day build on the pick.
 - **Seamless interiors?** Today a door fades to a room built off the map. Lifting the roof and front walls in place would skip the fade but needs every interior to fit its house's footprint.

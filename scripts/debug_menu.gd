@@ -132,6 +132,22 @@ func _camera() -> IsoCamera:
 	return p.get_viewport().get_camera_3d() as IsoCamera if p else null
 
 
+## Every lighting preset's path, alphabetical.
+static func lighting_presets() -> Array[String]:
+	var found: Array[String] = []
+	for f in DirAccess.get_files_at("res://data/lighting"):
+		if f.ends_with(".tres"):
+			found.append("res://data/lighting/" + f)
+	found.sort()
+	return found
+
+
+func set_lighting(path: String) -> void:
+	var rig := get_tree().get_first_node_in_group(LightingRig.GROUP) as LightingRig
+	if rig:
+		rig.preset = load(path)
+
+
 func teleport(cell: Vector2i) -> void:
 	var grid := _grid()
 	var p := _player()
@@ -610,6 +626,10 @@ func _build() -> void:
 	for minutes in [-60, -1, 1, 60]:
 		_button(grid, "%+d min" % minutes, _clock.advance_minutes.bind(minutes))
 	_button(_section(box, "", 1), "Back to local time", _clock.reset)
+	grid = _section(box, "Lighting", 3, "Baseline looks to compare (proposals, data/lighting).")
+	for f in lighting_presets():
+		var preset: LightingPreset = load(f)
+		_button(grid, preset.title, set_lighting.bind(f))
 	grid = _section(box, "Save", 2)
 	_button(grid, "Save now", _save_world)
 	_button(grid, "Load save", _load_world)

@@ -1,0 +1,67 @@
+class_name LightingPreset
+extends Resource
+## One look for the outdoors: sky, ambient, sun, fog, mist and grading,
+## applied by LightingRig. Presets live in data/lighting/. Time of day will
+## blend between them, so every field is a number or colour that blends.
+##
+## In the toon shading the ambient light is the colour of the shade, and the
+## sun only lifts lit faces into the two brighter bands.
+
+@export var title := ""
+@export_multiline var notes := ""
+
+@export_group("Sky")
+@export var sky_top := Color(0.52, 0.58, 0.64)
+@export var sky_horizon := Color(0.74, 0.77, 0.79)
+@export var ground_horizon := Color(0.74, 0.77, 0.79)
+@export var ground_bottom := Color(0.2, 0.24, 0.24)
+@export var sky_energy := 1.0
+
+@export_group("Ambient")
+## 0 takes the shade's colour from the sky, 1 from `ambient_color`.
+@export_range(0.0, 1.0) var ambient_from_color := 0.0
+@export var ambient_color := Color(0.6, 0.64, 0.68)
+@export var ambient_energy := 0.95
+@export var ssao_intensity := 2.0
+
+@export_group("Sun")
+@export var sun_color := Color(0.9, 0.94, 1.0)
+@export var sun_energy := 1.05
+## Degrees below the horizon the sun shines down from, and its compass
+## heading (degrees, 0 = from +Z, 90 = from +X).
+@export var sun_elevation := 45.0
+@export var sun_heading := 30.0
+@export_range(0.0, 1.0) var shadow_opacity := 0.75
+
+@export_group("Fog")
+@export var fog_color := Color(0.68, 0.73, 0.76)
+@export var fog_density := 1.0
+## Fog starts and is full this far from the camera (metres; the camera is
+## 40 m off, so the near edge of the view is about 30).
+@export var fog_begin := 44.0
+@export var fog_end := 68.0
+## How much of the sun's colour the fog takes when looking toward it.
+@export var fog_sun_scatter := 0.0
+
+@export_group("Mist")
+## Volumetric fog (Forward+ only): a thin haze in all the air (what catches
+## shafts of sunlight) and a low ground mist.
+@export var haze := 0.0
+@export var mist_density := 0.0
+@export var mist_color := Color(0.9, 0.92, 0.95)
+## How strongly the mist lights up toward the sun (0 even, 0.9 strong rays).
+@export_range(0.0, 0.95) var mist_rays := 0.0
+## Mist thins out above this height (metres), over `mist_falloff` metres.
+@export var mist_height := 1.5
+@export var mist_falloff := 2.0
+
+@export_group("Grading")
+## How light maps to the screen: AgX (soft, pale highlights), Filmic and ACES
+## (more contrast). Not blended: a preset's neighbours in time should share it.
+@export_enum("Linear:0", "Reinhard:1", "Filmic:2", "ACES:3", "AgX:4") var tonemap := 4
+@export var exposure := 1.0
+@export var brightness := 1.0
+@export var contrast := 1.0
+@export var saturation := 1.0
+@export var glow_intensity := 0.8
+@export var glow_bloom := 0.0
