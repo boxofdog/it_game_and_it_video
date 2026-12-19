@@ -34,17 +34,17 @@ global uniform sampler2D cloud_tex : filter_linear, repeat_enable;
 // Metres of ground the cloud texture spans, and the wind (metres a second).
 const float CLOUD_SIZE = 64.0;
 const vec2 CLOUD_DRIFT = vec2(0.5, 0.2);
-// Share of the sun that gets straight through the thickest cloud, how soft a
-// cloud's edge is (in noise), and how much of the sun a cloud holds back it
-// scatters as soft light.
+// Share of the sun that gets straight through the thickest cloud, how wide a
+// cloud's dithered edge is (in noise), and how much of the sun a cloud holds
+// back it scatters as soft light.
 const float CLOUD_THROUGH = 0.2;
-const float CLOUD_SOFT = 0.1;
+const float CLOUD_SOFT = 0.03;
 const float CLOUD_GLOW = 0.35;
 varying vec2 ground_xz;  // before the bend, so the clouds don't slide with it
 // Facets this close to facing straight up (cosine) light as level ground.
 const float LEVEL_GROUND = 0.996;
-// Half the width (in lambert) over which a toon band edge fades.
-const float BAND_SOFTNESS = 0.04;
+// Half the width (in lambert) over which a toon band edge dithers.
+const float BAND_DITHER = 0.06;
 
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
@@ -73,14 +73,21 @@ void fragment() {
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
 	EMISSION = emission * emission_energy;
+#ifdef SMOOTH_SHADING
+	// Characters: their smooth normals, so the bands fall in clean shapes
+	// across the body instead of picking out every triangle...
+	vec3 facet = normalize(NORMAL);
+#else
 	// Low-poly toon look: each triangle lit flat...
 	vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	// Orthographic rays are parallel. A vector to the camera position
 	// flips grazing facets at the horizon into the darkest toon band.
 	vec3 toward_eye = PROJECTION_MATRIX[3][3] == 1.0 ? vec3(0.0, 0.0, 1.0) : VIEW;
 	facet = dot(facet, toward_eye) < 0.0 ? -facet : facet;
+#endif
 	// ...as if the world were flat: undo the bend's tilt (view space).
 	NORMAL = rotate_about(facet, normalize(mat3(VIEW_MATRIX) * bend_axis), bend);
+#ifndef SMOOTH_SHADING
 	// Level ground lights as one plane. Left alone, the bend's tiny wobble in
 	// its facets would speckle it between two bands whenever the sun's angle
 	// puts flat ground near a band edge.
@@ -88,48 +95,68 @@ void fragment() {
 	if (dot(NORMAL, up_view) > LEVEL_GROUND) {
 		NORMAL = up_view;
 	}
+#endif
 }
 
-// Three toon bands of the light: full, half, none (so shade and shadow are
-// the ambient's colour alone). Each edge is eased over a little lambert, so a
-// face the moving sun carries across one fades over instead of flipping.
-float toon_band(float d) {
-	float half_lit = smoothstep(0.12 - BAND_SOFTNESS, 0.12 + BAND_SOFTNESS, d);
-	float full = smoothstep(0.55 - BAND_SOFTNESS, 0.55 + BAND_SOFTNESS, d);
-	return half_lit * mix(0.55, 1.0, full);
-}
-
-// How much direct sun gets through the clouds here: 1 in a gap, down to
-// CLOUD_THROUGH under thick cloud, easing across a cloud's soft edge.
-float sun_through_clouds(vec2 xz, float time) {
+// How much direct sun gets through the clouds here: 1 in a gap, CLOUD_THROUGH
+// under cloud, dithered across a cloud's edge (`t`: this pixel's dither
+// threshold, -1..1).
+float sun_through_clouds(vec2 xz, float time, float t) {
 	if (cloud_edge <= 0.0) {
 		return 1.0;
 	}
 	float n = texture(cloud_tex, (xz + time * CLOUD_DRIFT) / CLOUD_SIZE).r;
-	return mix(CLOUD_THROUGH, 1.0, smoothstep(cloud_edge - CLOUD_SOFT, cloud_edge + CLOUD_SOFT, n));
+	return n > cloud_edge + CLOUD_SOFT * t ? 1.0 : CLOUD_THROUGH;
 }
 
-// ...in three hard bands (shadows included), with a hard-edged glint on
-// shiny things like water.
+// The pixel that picks the dither threshold. The world's pattern is pinned to
+// the world (its displayed position measured along the screen in low-res
+// pixels), so it holds still as the camera moves; characters' is pinned to
+// the screen, which the camera keeps steady on the player.
+vec2 dither_pixel(vec3 pos, mat4 inv_view, vec2 frag) {
+#ifdef SMOOTH_SHADING
+	return frag;
+#else
+	return vec2(dot(pos, inv_view[0].xyz), -dot(pos, inv_view[1].xyz)) / pixel_world_size;
+#endif
+}
+
+// Three hard toon bands of the light: full, half, none (so shade and shadow
+// are the ambient's colour alone). Each edge dithers between its two bands
+// over BAND_DITHER of lambert (`t`: this pixel's threshold, -1..1), so a
+// gradient across one, or the whole ground as the sun carries it over,
+// becomes a pixel dither rather than a smooth ramp.
+float toon_band(float d, float t) {
+	float edge_dither = BAND_DITHER * t;
+	return step(0.12 + edge_dither, d) * mix(0.55, 1.0, step(0.55 + edge_dither, d));
+}
+
+// Lit in the hard bands, every soft edge (cast shadows, band edges, cloud
+// edges, lamp falloff) dithered in pixels; with a hard-edged glint on shiny
+// things like water.
 void light() {
+	float dither = bayer4(dither_pixel(world_pos, INV_VIEW_MATRIX, FRAGCOORD.xy));  // 0..1
+	float t = dither * 2.0 - 1.0;
 	float lambert = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	// Clouds dim the sun after banding, so their shadows stay soft; what they
-	// hold back comes through as a soft glow, unbanded and unshadowed,
-	// strongest on faces turned toward the sun.
-	float through = 1.0;
+	float through = 1.0;  // share of the sun the clouds let through
+	float falloff = 1.0;  // a lamp's fall-off with distance, into the bands
+	float shadow = 1.0;   // the sun's cast shadow, dithered across its soft edge
 	if (LIGHT_IS_DIRECTIONAL) {
-		through = sun_through_clouds(ground_xz, TIME);
+		through = sun_through_clouds(ground_xz, TIME, t);
+		// What the clouds hold back they scatter: unshadowed, strongest on
+		// faces turned toward the sun.
 		float wrap = clamp(dot(NORMAL, LIGHT) * 0.5 + 0.5, 0.0, 1.0);
-		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * wrap * LIGHT_COLOR / PI;
+		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * toon_band(wrap, t) * LIGHT_COLOR / PI;
+		// Shadows thin out (dithered) where the bend gets steep.
+		float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
+		shadow = max(step(dither, ATTENUATION), step(dither, fade));
+	} else {
+		falloff = ATTENUATION;
 	}
-	// Band first, then fade the shadow out: fading before banding would turn
-	// half-faded shadow into hard-edged stripes.
-	float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
-	float d = mix(toon_band(lambert * ATTENUATION), toon_band(lambert), fade);
-	float shadow = mix(ATTENUATION, 1.0, fade) * through;
-	DIFFUSE_LIGHT += d * through * LIGHT_COLOR / PI;
+	float d = toon_band(lambert * falloff, t) * shadow * through;
+	DIFFUSE_LIGHT += d * LIGHT_COLOR / PI;
 	if (ROUGHNESS < 0.4) {
 		float glint = pow(clamp(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0, 1.0), 2.0 / max(ROUGHNESS * ROUGHNESS, 0.002));
-		SPECULAR_LIGHT += step(0.5, glint * shadow) * LIGHT_COLOR * SPECULAR_AMOUNT * 0.5;
+		SPECULAR_LIGHT += step(0.5, glint * shadow * through) * LIGHT_COLOR * SPECULAR_AMOUNT * 0.5;
 	}
 }

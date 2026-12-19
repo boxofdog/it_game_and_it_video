@@ -454,10 +454,6 @@ func _set_motor_active(on: bool) -> void:
 	var shape := _motor.get_node_or_null("Collision") as CollisionShape3D
 	if shape:
 		shape.set_deferred("disabled", not on)
-	if _motor.blob:
-		_motor.blob.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
-		_motor.blob.visible = false  # it shows itself once it has found the ground where he is now
-		_motor.blob.reset_physics_interpolation()
 	if not on:
 		_update_outline(1.0)
 

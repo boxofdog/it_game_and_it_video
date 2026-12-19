@@ -15,7 +15,7 @@
 
 - Cozy on the surface, sinister underneath. Pressure is social, spiritual and economic. No combat.
 - A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Mossy greens, timber cabins and no deciduous trees.
-- Real light, not grading: the sun crosses east to west (long shadows morning and dusk, high and white at noon) as a warm key over cool shade, with neutral grading and little fog; at night, cool moonlight and warm lanterns.
+- Real light, not grading: the sun crosses east to west (long shadows morning and dusk, high and white at noon) as a warm key over cool shade, with neutral grading and little fog; at night, cool moonlight and warm lanterns. Everything casts real shadows, and every soft edge of light dithers in pixels.
 - Overcast from late night until it burns off around late morning, the sun breaking through in drifting patches; dusk goes golden, orange, pink, purple; a thin, pixelly ground mist at night and early morning parts round whoever walks through it (proposal: reference looks, mist amount and refill time).
 - Isometric framing inspired by *A Short Hike*, *Animal Crossing* and *Lil Gator Game*. The world rolls over a tiny-globe horizon while physics stays flat.
 - Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp. The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.

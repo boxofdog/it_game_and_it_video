@@ -13,8 +13,6 @@ signal visual_changed(visual: CharacterVisual)
 ## see CharacterVisual.motion_event). Sent after the visual has been told.
 signal motion(event: StringName)
 
-## A round contact shadow under his feet (see BlobShadow) in place of his cast shadow.
-@export var contact_shadow := true
 ## Which way the character faces when the scene starts, in degrees around Y
 ## (0 = facing -Z, away from the default camera; 180 = toward it). Turn this,
 ## not the node: the body's own rotation stays put.
@@ -178,7 +176,6 @@ var ledge_direction := Vector3.ZERO
 var _ledge_push := 0.0
 
 @onready var _visual_slot: Node3D = $Visual
-var blob: BlobShadow
 ## Goes limp and gets back up (see Ragdoll); every character has one.
 var ragdoll: Ragdoll
 ## Being shoved by someone walking into it (m/s, horizontal), kept apart from
@@ -196,10 +193,6 @@ func _ready() -> void:
 	ragdoll = Ragdoll.new()
 	ragdoll.name = "Ragdoll"
 	add_child(ragdoll)
-	if contact_shadow:
-		blob = BlobShadow.new()
-		blob.name = "ContactShadow"
-		add_child(blob)
 	if visual_scene:
 		set_visual(visual_scene)
 	else:
@@ -227,9 +220,6 @@ func set_visual(scene: PackedScene) -> CharacterVisual:
 
 func _attach_visual(v: CharacterVisual) -> void:
 	visual = v
-	if contact_shadow:  # the contact shadow stands in for his cast one
-		for mesh: GeometryInstance3D in v.find_children("*", "GeometryInstance3D", true, false):
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visual.set_facing(facing_yaw)
 	visual_changed.emit(visual)
 
