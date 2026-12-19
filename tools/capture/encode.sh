@@ -3,12 +3,14 @@
 #   encode.sh gif     <frames dir> <out.gif> [scale=3] [crop WxH+X+Y] [fps=30]
 #   encode.sh sheet   <frames dir> <out.png> [every=10] [scale=2] [crop]
 #   encode.sh compare <dir A> <dir B> <out.gif> [scale=3] [crop] [fps=30]
+#   encode.sh video   <frames dir> <out.mp4> [scale=2] [crop] [fps=30]
 # Scaling is nearest-neighbour by whole steps, so game pixels stay square.
 # A crop is in game pixels (capture_faces.gd prints one); "-" means none.
 # fps is the rate the frames were shot at. GIFs always play at real speed:
 # viewers slow any frame shorter than 2/100 s to 10/100 s, so above 50 fps
 # frames are dropped, and each frame's delay is rounded so the total time
 # stays true (3, 3, 4... hundredths for 30 fps).
+# Use video (needs ffmpeg) for long or busy clips a GIF would make huge.
 set -eu
 mode=$1; shift
 frames() { ls "$1"/frame_*.png; }
@@ -56,6 +58,13 @@ compare)
 	done
 	animate "$fps" "$out" "$tmp"/frame_*.png
 	rm -rf "$tmp" ;;
-*) echo "usage: encode.sh gif|sheet|compare ..." >&2; exit 2 ;;
+video)
+	dir=$1 out=$2 scale=${3:-2} crop=${4:--} fps=${5:-30}
+	tmp=$(mktemp -d)
+	for f in $(frames "$dir"); do prep "$f" "$scale" "$crop" > "$tmp/$(basename "$f")"; done
+	ffmpeg -y -loglevel error -framerate "$fps" -pattern_type glob -i "$tmp/frame_*.png" \
+		-vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -crf 18 "$out"
+	rm -rf "$tmp" ;;
+*) echo "usage: encode.sh gif|sheet|compare|video ..." >&2; exit 2 ;;
 esac
 echo "wrote $out"

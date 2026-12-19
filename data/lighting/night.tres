@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_preset")
-title = "Night (reference)"
+title = "Night"
 notes = "About 23:30. Cool blue moonlight from the southwest with real shadows over a dark blue fill; the lanterns are lit, warm pools against the blue. Low ground mist."
 sky_top = Color(0.03, 0.05, 0.12, 1)
 sky_horizon = Color(0.08, 0.1, 0.2, 1)

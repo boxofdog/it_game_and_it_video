@@ -50,6 +50,8 @@ var _tabs: TabContainer
 var _tab_first: Array = []  # each tab's first control, focused on switching to it
 var _info: Label
 var _clock_label: Label
+var _day_lapse := false
+var _lapse_minutes := 0.0
 var _world_status: Label
 @onready var _game := get_node("/root/GameState")
 @onready var _clock: WorldClock = _game.clock
@@ -96,7 +98,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _day_lapse:
+		_lapse_minutes += delta * 24.0
+		var whole := floori(_lapse_minutes)
+		if whole > 0:
+			_lapse_minutes -= whole
+			_clock.advance_minutes(whole)
 	if is_open():
 		var away: int = _game.seconds_away
 		_clock_label.text = "%s  ·  Away %s%dh %dm %ds" % [_clock.display(),
@@ -132,20 +140,16 @@ func _camera() -> IsoCamera:
 	return p.get_viewport().get_camera_3d() as IsoCamera if p else null
 
 
-## Every lighting preset's path, alphabetical.
-static func lighting_presets() -> Array[String]:
-	var found: Array[String] = []
-	for f in DirAccess.get_files_at("res://data/lighting"):
-		if f.ends_with(".tres"):
-			found.append("res://data/lighting/" + f)
-	found.sort()
-	return found
+## The level's lighting rig, or null.
+func _rig() -> LightingRig:
+	return get_tree().get_first_node_in_group(LightingRig.GROUP) as LightingRig
 
 
-func set_lighting(path: String) -> void:
-	var rig := get_tree().get_first_node_in_group(LightingRig.GROUP) as LightingRig
-	if rig:
-		rig.preset = load(path)
+## Run the world clock at a day a minute (24 clock minutes a second), to
+## watch the light go round.
+func set_day_lapse(on: bool) -> void:
+	_day_lapse = on
+	_lapse_minutes = 0.0
 
 
 func teleport(cell: Vector2i) -> void:
@@ -626,10 +630,14 @@ func _build() -> void:
 	for minutes in [-60, -1, 1, 60]:
 		_button(grid, "%+d min" % minutes, _clock.advance_minutes.bind(minutes))
 	_button(_section(box, "", 1), "Back to local time", _clock.reset)
-	grid = _section(box, "Lighting", 3, "Looks to compare (proposals, data/lighting).")
-	for f in lighting_presets():
-		var preset: LightingPreset = load(f)
-		_button(grid, preset.title, set_lighting.bind(f))
+	grid = _section(box, "Time of day", 2, "The lighting follows the clock: jump to a look (data/lighting/day_cycle.tres).")
+	var rig := _rig()
+	if rig and rig.day_cycle:
+		for key: Array in rig.day_cycle.timeline():
+			var minute: int = key[0]
+			var look: LightingPreset = key[1]
+			_button(grid, "%s %s" % [DayCycle.text_of(minute), look.title], _clock.set_time.bind(minute / 60, minute % 60))
+	_toggle(_section(box, "", 1), "Day in a minute", false, set_day_lapse)
 	grid = _section(box, "Save", 2)
 	_button(grid, "Save now", _save_world)
 	_button(grid, "Load save", _load_world)

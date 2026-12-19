@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_preset")
-title = "Golden hour (reference)"
+title = "Golden hour"
 notes = "About 18:30. A low orange-gold sun from the west-southwest rakes across the ground and throws long shadows east; the shade stays slate blue-violet."
 sky_top = Color(0.32, 0.42, 0.7, 1)
 sky_horizon = Color(1, 0.7, 0.45, 1)

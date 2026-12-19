@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="DayCycle" format=3]
+
+[ext_resource type="Script" path="res://scripts/lighting/day_cycle.gd" id="1_cycle"]
+[ext_resource type="Resource" path="res://data/lighting/late_night.tres" id="2_late_night"]
+[ext_resource type="Resource" path="res://data/lighting/pre_dawn.tres" id="3_pre_dawn"]
+[ext_resource type="Resource" path="res://data/lighting/sunrise.tres" id="4_sunrise"]
+[ext_resource type="Resource" path="res://data/lighting/morning.tres" id="5_morning"]
+[ext_resource type="Resource" path="res://data/lighting/late_morning.tres" id="6_late_morning"]
+[ext_resource type="Resource" path="res://data/lighting/noon.tres" id="7_noon"]
+[ext_resource type="Resource" path="res://data/lighting/afternoon.tres" id="8_afternoon"]
+[ext_resource type="Resource" path="res://data/lighting/golden_hour.tres" id="9_golden_hour"]
+[ext_resource type="Resource" path="res://data/lighting/sunset.tres" id="10_sunset"]
+[ext_resource type="Resource" path="res://data/lighting/pink_dusk.tres" id="11_pink_dusk"]
+[ext_resource type="Resource" path="res://data/lighting/purple_dusk.tres" id="12_purple_dusk"]
+[ext_resource type="Resource" path="res://data/lighting/night.tres" id="13_night"]
+
+[resource]
+script = ExtResource("1_cycle")
+keys = Dictionary[String, Resource]({
+"01:00": ExtResource("2_late_night"),
+"05:00": ExtResource("3_pre_dawn"),
+"06:15": ExtResource("4_sunrise"),
+"07:30": ExtResource("5_morning"),
+"10:00": ExtResource("6_late_morning"),
+"12:30": ExtResource("7_noon"),
+"15:30": ExtResource("8_afternoon"),
+"18:30": ExtResource("9_golden_hour"),
+"19:30": ExtResource("10_sunset"),
+"20:15": ExtResource("11_pink_dusk"),
+"21:00": ExtResource("12_purple_dusk"),
+"23:00": ExtResource("13_night")
+})

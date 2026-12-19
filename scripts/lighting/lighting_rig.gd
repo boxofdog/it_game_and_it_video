@@ -1,13 +1,16 @@
 class_name LightingRig
 extends Node
 ## Puts a LightingPreset on the level's WorldEnvironment and sun: the day
-## cycle's look for the world clock's time (updated each minute), or a fixed
-## preset.
+## cycle's look for the world clock's time, or a fixed preset. The clock is
+## local time plus the debug offset, so over a session the light drifts on
+## its own, and a jump of the clock (debug menu, loading a save) shows at once.
 ##
 ## The environment and sky are copied once so presets never edit the level's
 ## saved resources. It owns the level's GroundMist.
 
 const GROUP := &"lighting_rig"
+## Seconds of clock time between refreshes of the day cycle's look.
+const REFRESH_SECONDS := 10.0
 ## Texels across the cloud noise (it spans CLOUD_SIZE metres in the shader).
 const CLOUD_TEXTURE_SIZE := 512
 
@@ -29,7 +32,7 @@ var mist: GroundMist
 var clock: WorldClock
 ## The look currently shown while following the clock.
 var shown := LightingPreset.new()
-var _minute := -1
+var _refreshed := -1  # the refresh slot last shown
 ## How lit the lamps are and how cloudy it is (the shown preset's).
 var lamps := 0.0
 var clouds := 0.0
@@ -53,7 +56,7 @@ func _ready() -> void:
 	var game := get_node_or_null(^"/root/GameState")
 	clock = game.clock if game else WorldClock.new()
 	if following():
-		_show_minute(clock_minute())
+		_show_now()
 	elif preset:
 		apply(preset)
 
@@ -94,10 +97,8 @@ func cloud_edge(cover: float) -> float:
 
 
 func _process(_delta: float) -> void:
-	if following():
-		var minute := clock_minute()
-		if minute != _minute:
-			_show_minute(minute)
+	if following() and _slot() != _refreshed:
+		_show_now()
 
 
 func following() -> bool:
@@ -105,13 +106,17 @@ func following() -> bool:
 
 
 ## Minutes past local midnight on the world clock.
-func clock_minute() -> int:
-	return posmod(floori(clock.now() / 60.0), 1440)
+func day_minute() -> float:
+	return fposmod(clock.now() / 60.0, 1440.0)
 
 
-func _show_minute(minute: int) -> void:
-	_minute = minute
-	apply(day_cycle.sample(minute, shown))
+func _slot() -> int:
+	return floori(clock.now() / REFRESH_SECONDS)
+
+
+func _show_now() -> void:
+	_refreshed = _slot()
+	apply(day_cycle.sample(day_minute(), shown))
 
 
 func apply(p: LightingPreset) -> void:

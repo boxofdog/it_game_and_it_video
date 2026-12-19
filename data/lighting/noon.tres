@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_preset")
-title = "Noon (reference)"
+title = "Noon"
 notes = "About 12:30. The morning cloud has nearly burned off: a high, clean white sun from the south, short shadows, true colours, a soft blue fill from the sky, a few clouds drifting over."
 sky_top = Color(0.4, 0.6, 0.9, 1)
 sky_horizon = Color(0.78, 0.86, 0.95, 1)

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="LightingPreset" format=3]
+
+[ext_resource type="Script" path="res://scripts/lighting/lighting_preset.gd" id="1_preset"]
+
+[resource]
+script = ExtResource("1_preset")
+title = "Late night (overcast)"
+notes = "About 1:00. Cloud has rolled in: the moon only glows through it, the lanterns carry the scene, ground mist lies low."
+sky_top = Color(0.05, 0.06, 0.1, 1)
+sky_horizon = Color(0.1, 0.11, 0.16, 1)
+ground_horizon = Color(0.1, 0.11, 0.16, 1)
+ground_bottom = Color(0.02, 0.02, 0.04, 1)
+clouds = 0.85
+ambient_from_color = 1.0
+ambient_color = Color(0.11, 0.13, 0.24, 1)
+ambient_energy = 1.0
+ssao_intensity = 1.5
+sun_color = Color(0.62, 0.74, 1, 1)
+sun_energy = 0.4
+sun_elevation = 50.0
+sun_heading = 10.0
+shadow_opacity = 1.0
+fog_color = Color(0.07, 0.08, 0.13, 1)
+fog_begin = 46.0
+fog_end = 82.0
+mist = 0.42
+mist_color = Color(0.36, 0.4, 0.54, 1)
+mist_opacity = 0.6
+mist_height = 0.4
+practicals = 1.0

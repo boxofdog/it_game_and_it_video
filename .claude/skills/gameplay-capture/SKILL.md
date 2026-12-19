@@ -13,7 +13,7 @@ description: Record gameplay demonstrations, animation previews, before-and-afte
 3. Set up the scene with deterministic starting conditions: teleport or place characters, face them to the camera if their faces matter, then `settle()`.
 4. Drive the action through the game's own systems (debug menu calls, inputs, `play_action`), never by posing nodes by hand.
 5. `shoot()` the frames; `crop_around()` the subject.
-6. Encode with [encode.sh](../../../tools/capture/encode.sh): `gif`, `sheet` or `compare`.
+6. Encode with [encode.sh](../../../tools/capture/encode.sh): `gif`, `sheet`, `compare` or `video` (long or busy clips).
 7. Look at the result before sending it (a few key frames, not a big sheet; see [what to send](../../../docs/WORKFLOW.md)), and say plainly if it shows a problem.
 
 ## Project conventions
@@ -27,5 +27,5 @@ description: Record gameplay demonstrations, animation previews, before-and-afte
 - [tools/capture/capture_base.gd](../../../tools/capture/capture_base.gd): setup, `shoot`, `settle`, `face_camera`, `still_villager`, `crop_around`
 - [tools/capture/capture_faces.gd](../../../tools/capture/capture_faces.gd): worked example and template
 - [tools/capture/capture_pivot.gd](../../../tools/capture/capture_pivot.gd): sprint turnaround (skid, pivot, scramble) per case, with per-frame peg drift, skin depth, head lead and bone pops for animation-audit
-- [tools/capture/encode.sh](../../../tools/capture/encode.sh): GIF, contact sheet, side-by-side
+- [tools/capture/encode.sh](../../../tools/capture/encode.sh): GIF, contact sheet, side-by-side, MP4
 - Older single-purpose captures: `tools/capture_*.gd`

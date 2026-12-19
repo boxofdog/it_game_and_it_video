@@ -3,9 +3,6 @@ extends Resource
 ## Lighting through the day: a LightingPreset at each listed local time
 ## ("HH:MM"), blended in between and round midnight. LightingRig follows the
 ## world clock with it. List one preset at two times to hold it in between.
-##
-## Keep every preset's sun on one side of a toon band edge (see
-## data/lighting/README.md): the blends then never cross one.
 
 @export var keys: Dictionary[String, LightingPreset] = {}
 
@@ -20,6 +17,12 @@ static func minute_of(text: String) -> int:
 	if hour < 0 or hour > 23 or minute < 0 or minute > 59:
 		return -1
 	return hour * 60 + minute
+
+
+## Minutes past midnight as "HH:MM", wrapping round the day.
+static func text_of(minute: int) -> String:
+	minute = posmod(minute, 1440)
+	return "%02d:%02d" % [minute / 60, minute % 60]
 
 
 ## The keys as [minute past midnight, preset], earliest first. A key that

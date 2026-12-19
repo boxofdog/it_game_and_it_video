@@ -1,10 +1,14 @@
 extends "res://tools/capture/capture_base.gd"
-## Ground mist parting round the Imp: he walks a loop through it on the
-## current preset (the range's baseline), the camera following, then stands
+## Ground mist parting round the Imp: he walks a loop through it at night
+## (the world clock set to MIST_TIME), the camera following, then stands
 ## while the trail fills back in. <out>/frame_*.png, 30 fps, real speed.
 ## Needs --rendering-driver vulkan for the true Forward+ look.
 
+const MIST_TIME := "23:00"
+
 func run() -> void:
+	var at := DayCycle.minute_of(MIST_TIME)
+	root.get_node("GameState").clock.set_time(at / 60, at % 60)
 	player.get_node("Controller").process_mode = Node.PROCESS_MODE_DISABLED
 	still_villager()
 	var door: Node3D = main.find_child("FrontDoor", true, false)
