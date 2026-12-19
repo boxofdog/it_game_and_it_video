@@ -68,6 +68,7 @@ Unscheduled proposals and open questions. See [playable scenarios](MILESTONES.md
 - **Wisp form (working name):** dissolve into an amorphous wisp to cross rivers and ascend cliffs before bridges or inclines exist. Functions like a traversal tool without occupying an inventory slot. Limits and visual presentation TBD.
 - **Subjugate:** turn a villager into a mindless puppet, usable once per week (proposed cooldown).
 - **Cleanse:** purchase restoration of a subjugated villager from the patron whenever needed, with a cost per use rather than a weekly limit.
+  - Iceboxed staging: the patron does it from a distance. The camera pans over, an effect hits the villager in the head and knocks it over, and it gets up itself again (the built cleanse animation).
 
 ## Sacrifice and haunting
 - Sacrificed villagers become legless ghosts that float around the clearing at night, frightening nonbelievers. Explore retained personality, memory and reactions from other villagers.
