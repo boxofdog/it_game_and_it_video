@@ -11,6 +11,7 @@ var poses: Dictionary = {}:
 		poses = v
 		_bones = poses.keys()
 		_bones.sort()  # parents before children (as the rig lists them)
+var floor_y := -INF
 var duration := 0.35
 var _t := 0.0
 var _bones: Array = []
@@ -35,3 +36,26 @@ func _process_modification_with_delta(delta: float) -> void:
 		var held: Transform3D = to_skeleton * (poses[b] as Transform3D)
 		var now := sk.get_bone_global_pose(b)
 		sk.set_bone_global_pose(b, now.interpolate_with(held, w))
+	# A wrist can swing below both endpoints as a folded arm opens. Swivel
+	# at the shoulder to skim the floor, keeping the whole arm connected.
+	for side in ["L", "R"]:
+		_clear_hand(sk, side)
+
+
+func _clear_hand(sk: Skeleton3D, side: String) -> void:
+	var hand := sk.find_bone("hand." + side)
+	var arm := sk.find_bone("upper_arm." + side)
+	if hand < 0 or arm < 0:
+		return
+	# The fist is centred halfway down the template's hand bone.
+	var fist := sk.global_transform * (sk.get_bone_global_pose(hand) * (Vector3.UP * 0.072))
+	var height := floor_y + 0.053
+	if fist.y >= height:
+		return
+	var shoulder := sk.global_transform * sk.get_bone_global_pose(arm)
+	var reach := fist - shoulder.origin
+	var y := height - shoulder.origin.y
+	var target := reach.slide(Vector3.UP).normalized() * sqrt(maxf(0.0, reach.length_squared() - y * y))
+	target.y = y
+	shoulder.basis = Basis(Quaternion(reach.normalized(), target.normalized())) * shoulder.basis
+	sk.set_bone_global_pose(arm, sk.global_transform.affine_inverse() * shoulder)

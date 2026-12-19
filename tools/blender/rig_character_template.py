@@ -1530,14 +1530,14 @@ for f in range(STOP_FRAMES + 1):
 # his middle (the turning axis) so it stays planted while the game spins him;
 # the body hangs off it, crouched and leaning away from it, the free leg kicks
 # out to the side as a counterweight, arms fling out and the head whips round first.
-# It starts on the skid's pose and steps onto the peg over the first 0.1 s (no
+# It starts on the skid's pose and steps onto the peg over the first four frames (no
 # cut from the skid; the foot lifts, not slides), and ends on the run's pose with the free foot touching
 # down ahead (pivot_l: run phase 0.5, pivot_r: 0.0; the game picks the run up
 # there), the peg lifting off behind: the first scramble step.
 # pivot_l turns left (planted on the left peg); pivot_r mirrors it.
-PIVOT_FRAMES = 9  # 0.3 s, matching the motor's pivot_time
-PIVOT_IN = 0.3    # of the clip spent stepping from the skid onto the peg
-PIVOT_OUT = 0.62  # where handing into the run starts
+PIVOT_FRAMES = 16  # four frames onto the peg, eight planted, four pushing off
+PIVOT_IN = 0.25   # of the clip spent stepping from the skid onto the peg
+PIVOT_OUT = 0.75  # where handing into the run starts
 def pivot_parts(t, s):
     plant, free = ("L", "R") if s > 0 else ("R", "L")
     e = smooth01(t)
@@ -1556,7 +1556,7 @@ def pivot_parts(t, s):
         rots[f"forearm.{side}"] = [(X, -(15 + 20 * fling))]
         rots[f"hand.{side}"] = [(X, -8 * fling)]
     ankles = {
-        plant: (0.0, 0.0, 0.0, -s * HIP.x),
+        plant: (-HIP.y, 0.0, 0.0, -s * HIP.x),
         free: (lerp(0.04, -0.03, e), 0.12 * kick + 0.01, 30 * kick, -s * 0.19 * kick),
     }
     return rots, pelvis, shift, ankles, {"chest": 1 - 0.05 * crouch}
@@ -2146,94 +2146,122 @@ fidget("wave_both", 172,
         for side in ("L", "R")})
 
 # --- prone get-up and tantrum (owner request; proposal) ----------------------------
-# The skinned body's lowest point at the current frame (world z), so a lying
-# pose can be set down on the floor exactly: no sinking in, no hovering.
-# Get up from lying face down after a ragdoll (the game seeks past the roll if
-# he landed on his front). On his back, he rolls over onto his face; his bum
-# goes up as he picks his little pegs up under him (a wiggle); his tiny arms
-# push his chest up off the floor; then he careens back up past upright, arms
-# flung out, catches himself with a step back, and wobbles to a stand. The
-# game places him so the hips here match the ragdoll's, his head lying the way
-# he faces. Each lying frame is set down on the floor (lowest_point).
-PRONE_ROLL_END = 16   # frames: the roll is over; the game starts here when he's face down
-PRONE_FRAMES = 72
-PRONE_PITCH = 76.0    # face down, his big head holds his body off the floor at this angle
+# The clip starts on the back. Keep the face-down entry and the point where
+# steering can interrupt the catch in sync with Ragdoll (30 frames/s).
+PRONE_ROLL_END = 34
+PRONE_FRAMES = 90
 PRONE_KEYS = dict(
-    roll=[(0, 180), (3, 176), (12, -12), (16, 0)],
-    pitch=[(0, PRONE_PITCH), (16, PRONE_PITCH), (28, PRONE_PITCH + 3),
-           (31, PRONE_PITCH + 1), (42, 56), (48, 18), (53, -24), (58, 9), (63, -4), (67, 1.5), (72, 0)],
-    tuck=[(16, 0), (27, 1)],
-    push=[(26, 0), (31, 0.55), (34, 0.45), (42, 1)],
-    stretch=[(0, 1), (24, 0.94), (31, 0.92), (42, 0.95), (48, 1.16), (53, 1.07), (57, 0.88), (62, 1.03), (66, 0.99), (72, 1)],
-    fling=[(40, 0), (47, 1), (55, 1), (64, 0)],
-    stand=[(40, 0), (50, 1)],
+    roll=[(5, 180), (PRONE_ROLL_END, 0)],
+    pitch=[(0, 80), (18, 82), (34, 80), (46, 81), (49, 77), (60, 56),
+           (66, 18), (71, -24), (76, 9), (81, -4), (85, 1.5), (90, 0)],
+    push=[(44, 0), (49, 0.55), (52, 0.45), (60, 1)],
+    stretch=[(0, 1), (42, 0.94), (49, 0.92), (60, 0.95), (66, 1.16),
+             (71, 1.07), (75, 0.88), (80, 1.03), (84, 0.99), (90, 1)],
+    fling=[(57, 0), (67, 1), (73, 1), (82, 0)],
+    stand=[(58, 0), (68, 1)],
 )
+
+
+def brace_arm(sx, chest, target):
+    """Aim the curved arm at a planted fist. Bend the three elbow segments
+    just enough to take up the slack, then swivel the ball shoulder."""
+    mirror = Vector((sx, 1, 1))
+    reach = chest.inverted() @ target - JOINT * mirror
+    upper = (ELBOW - JOINT) * mirror
+    segment = (WRIST - ELBOW) * mirror / len(FOREARM)
+    hand = (FIST - WRIST) * mirror
+    lo, hi = 0, ELBOW_MAX
+    for _ in range(10):
+        bend = (lo + hi) / 2
+        ray = upper.copy()
+        q = Quaternion()
+        for share in FOREARM_SPLIT.values():
+            q = q @ Quaternion(X, math.radians(-bend * share))
+            ray += q @ segment
+        ray += q @ hand
+        if ray.length > reach.length:
+            lo = bend
+        else:
+            hi = bend
+    return ray.rotation_difference(reach), bend
+
+
 def prone_pose(f, lift):
     k = {n: track(v, f) for n, v in PRONE_KEYS.items()}
-    roll, pitch, tuck, push, fling, stand = k["roll"], k["pitch"], k["tuck"], k["push"], k["fling"], k["stand"]
-    wiggle = math.sin(math.tau * (f - 24) / 6) * env(f, 23, 25, 31, 34)
-    flop = math.sin(math.tau * f / 7) * env(f, 0, 3, 12, 18)
-    # Rolled about his long axis (lying flat), then tipped head-up so his big
-    # head rests on the floor whichever way round he is.
-    pelvis = (Quaternion(X, math.radians(pitch - 90)) @ Quaternion(Y, math.radians(roll)) @ Quaternion(Z, math.radians(9 * wiggle))
-              @ Quaternion(X, math.radians(90)))
-    shift = Vector((0.012 * wiggle, 0.04 * (1 - stand), lift * (1 - stand)))
-    # The head looks up off the floor as he pushes, and is flung back after
-    # the body as he careens up (then nods forward as he catches himself).
-    whip = 0.0 if f < 42 else -0.55 * (track(PRONE_KEYS["pitch"], f - 2.5) - pitch)
+    roll, pitch, push, fling, stand = k["roll"], k["pitch"], k["push"], k["fling"], k["stand"]
+    tuck = smooth01((f - PRONE_ROLL_END) / 12)
+    wiggle = math.sin(math.tau * (f - 42) / 6) * env(f, 41, 43, 49, 52)
+    # Lead with the shoulders, let the hips follow over the lower arm.
+    twist = roll - track(PRONE_KEYS["roll"], f + 4)
+    pelvis = (Quaternion(X, math.radians(pitch - 90)) @ Quaternion(Y, math.radians(roll))
+              @ Quaternion(Z, math.radians(5 * wiggle)) @ Quaternion(X, math.radians(90)))
+    across = track([(0, 0.09), (7, 0.09), (27, -0.055), (46, 0)], f)
+    shift = Vector((across + 0.008 * wiggle, 0.04 * (1 - stand), lift * (1 - stand)))
+    whip = -0.55 * (track(PRONE_KEYS["pitch"], f - 2.5) - pitch) if f >= 60 else 0
+    arch = -6 * push + 4 * (1 - stand) * tuck - 8 * fling * math.sin(math.pi * smooth01((f - 62) / 12))
     rots = {
         "hips": pelvis,
-        "chest": [(X, -6 * push + 4 * (1 - stand) * tuck - 8 * fling * math.sin(math.pi * min(1, (f - 44) / 12)) if f > 44 else -6 * push + 4 * tuck)],
-        "head": [(X, -26 * push * (1 - stand) + max(-38.0, min(38.0, whip))), (Y, 4 * flop)],
+        "chest": [(Z, twist), (X, arch)],
+        "head": [(Z, 0.4 * twist), (X, -26 * push * (1 - stand) + max(-38, min(38, whip)))],
     }
-    mill = math.sin(math.tau * (f - 44) / 9)
+    # Solve the arms from the actual shoulder positions after the spine bends.
+    pose(f, rots, {"hips": tuple(shift)}, {"chest": k["stretch"], "bum": 1 - 0.15 * (1 - stand) * (1 - tuck),
+                                           "belly": 1 - 0.2 * (1 - stand)})
+    scene.frame_set(f)
+    bone = rig.pose.bones["chest"]
+    chest = bone.matrix @ bone.bone.matrix_local.inverted()
+    rots = {}
+    mill = math.sin(math.tau * (f - 62) / 9)
     for side, sx in (("L", 1), ("R", -1)):
-        # Lying: arms by his sides, flopping as he rolls. Pushing: swung
-        # forward (down to the floor), elbows bent, then pressing straight.
-        # Careening: flung out wide and windmilling.
-        bend = lerp(15, lerp(75, 8, smooth01((push - 0.5) / 0.5)), min(1.0, push * 2)) if push > 0 else 15 + 25 * abs(flop)
-        fwd = 82 * min(1.0, push * 1.6) * (1 - stand) + 6 * abs(flop)
-        out = 6 + 8 * abs(flop) + 14 * tuck * (1 - push)  # tucked in as he rolls (or they'd prop him up)
-        rots[f"upper_arm.{side}"] = [(X, -fwd - 50 * fling * mill * sx), (Y, -sx * lerp(out, 95 + 15 * mill, fling))]
-        rots[f"forearm.{side}"] = [(X, -lerp(bend, 30 + 25 * abs(mill), fling))]
-        rots[f"hand.{side}"] = [(X, 25 * push * (1 - stand))]
-    # Legs: straight out behind along his body while lying, then picked up
-    # under him (pegs on the floor) and planted for the rest; the right one
-    # steps back to catch him as he careens past upright, then steps home.
-    hips_head = rig.data.bones["hips"].head_local
+        # Spread, sweep the low arm out from underneath, then hold the
+        # fists beside the ribs as the legs gather and the elbows extend.
+        x = track([(0, -0.30), (8, -0.34), (29, 0.235)], f) if side == "L" else -0.235
+        y = -0.285 + (0.155 * env(f, 10, 19, 21, 30) if side == "L" else 0)
+        target = Vector((x, y, 0.053))
+        if side == "R":
+            swing = chest @ Vector((-0.36, track([(0, 0.14), (9, 0.12), (24, -0.14)], f), 0.48))
+            target = swing.lerp(target, smooth01((f - 18) / 12))
+        arm, bend = brace_arm(sx, chest, target)
+        # Release into the windmill and the original stumbling catch.
+        free = as_quat([(X, -32 * fling * mill * sx), (Y, -sx * lerp(6, 95 + 15 * mill, fling))])
+        release = smooth01((f - 56) / 9)
+        rots[f"upper_arm.{side}"] = arm.slerp(free, release)
+        rots[f"forearm.{side}"] = [(X, -lerp(bend, lerp(8, 30 + 25 * abs(mill), fling), release))]
     ankles = {}
     for side, sx in (("L", 1), ("R", -1)):
         th = rig.data.bones[f"thigh.{side}"].head_local
-        hip = hips_head + shift + pelvis @ (th - hips_head)
-        out_dir = pelvis @ Vector((sx * 0.12, 0.0, -1.0)).normalized()
-        kick = 0.03 * math.sin(math.tau * f / 5 + sx) * env(f, 0, 3, 12, 16)
-        lying = hip + out_dir * (L_LEG * 0.97) + Vector((0, 0, kick))
-        lie = (lying.y - th.y, max(-0.005, lying.z - ANKLE), 70, lying.x - th.x)
-        plant = [0.03 * (1 - stand), 0.0, 0.0, sx * 0.01]
+        hip = HIP.z * Z + shift + pelvis @ (th - HIP.z * Z)
+        # The upper leg crosses first, the other presses off a beat later.
+        stride = 0.23 + 0.16 * env(f, 4, 14, 20, 31)
+        direction = pelvis @ Vector((sx * stride, -0.32 * env(f, 9, 18, 21, 31) if sx < 0 else 0, -1)).normalized()
+        lying = hip + direction * (L_LEG * 0.97)
+        lie = (lying.y - th.y, max(0, lying.z - ANKLE), 70, lying.x - th.x)
+        plant = [0.079 * (1 - stand), 0.0, 0.0, sx * 0.01]
         if side == "R":
-            back = track([(50, 0), (54, 1), (60, 1), (64, 0)], f)
-            plant[0] += 0.075 * back
-            plant[1] = 0.04 * math.sin(math.pi * min(1, max(0, (f - 50) / 4))) + 0.035 * math.sin(math.pi * min(1, max(0, (f - 60) / 4)))
-        t = smooth01(tuck)
-        hop = 0.025 * math.sin(math.pi * t)  # each peg lifts as it comes in
-        ankles[side] = tuple(lerp(a, b, t) for a, b in zip(lie, plant))
-        ankles[side] = (ankles[side][0], ankles[side][1] + hop, ankles[side][2], ankles[side][3])
+            plant[0] += 0.075 * env(f, 68, 72, 78, 82)
+            plant[1] = 0.04 * math.sin(math.pi * smooth01((f - 68) / 4)) + 0.035 * math.sin(math.pi * smooth01((f - 78) / 4))
+        t = smooth01((f - (34 if sx < 0 else 38)) / 10)
+        a = [lerp(u, v, t) for u, v in zip(lie, plant)]
+        a[1] += 0.025 * math.sin(math.pi * t)
+        ankles[side] = a
     legs(rots, pelvis, shift, ankles)
-    pose(f, rots, {"hips": tuple(shift)}, {"chest": k["stretch"], "bum": 1 - 0.15 * (1 - stand) * (1 - tuck),
-                                           "belly": 1 - 0.2 * (1 - stand)})
+    pose(f, rots, {})
 
 new_action("get_up_prone", PRONE_FRAMES)
 lift = 0.0
 PRONE_LIFT = []
 for f in range(PRONE_FRAMES + 1):
-    if f <= 44:
-        for _ in range(3):  # settle it onto the floor (the legs re-solve each time)
+    if f <= 62:
+        # Let the hips sit back onto the heels as the weight comes off
+        # the hands. Correct only for contact, so a planted fist can't
+        # drag the whole character off its feet.
+        lift = track([(0, -0.035), (18, -0.005), (34, -0.025), (44, 0.012),
+                      (49, -0.005), (57, -0.056), (62, -0.087)], f)
+        for _ in range(3):
             prone_pose(f, lift)
-            lift -= lowest_point(f)
-        prone_pose(f, lift)
+            lift -= min(0, lowest_point(f))
         PRONE_LIFT.append(lift)
-    else:
-        prone_pose(f, PRONE_LIFT[-1])
+    prone_pose(f, lift)
 print("get_up_prone: hips lift by frame", ["%.3f" % l for l in PRONE_LIFT[::4]],
       "lowest after", ["%.3f" % lowest_point(f) for f in range(0, PRONE_FRAMES + 1, 6)])
 

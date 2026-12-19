@@ -264,12 +264,22 @@ func _add_screen_outline() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = SCREEN_OUTLINE
 	mat.render_priority = -127  # after the characters' masks (-128), before other see-through things, so they cover it
-	var env := get_world_3d().environment if get_world_3d() else null
-	if env and env.fog_enabled:
-		mat.set_shader_parameter("fog_begin", env.fog_depth_begin)
-		mat.set_shader_parameter("fog_end", env.fog_depth_end)
 	quad.material_override = mat
 	add_child(quad)
+	var env := get_world_3d().environment if get_world_3d() else null
+	if env:
+		sync_fog(env)
+
+
+## Fade the world's outline into the fog as the environment does (LightingRig
+## calls this when it changes the fog).
+func sync_fog(env: Environment) -> void:
+	var quad := get_node_or_null("ScreenOutline") as MeshInstance3D
+	if quad == null or not env.fog_enabled:
+		return
+	var mat := quad.material_override as ShaderMaterial
+	mat.set_shader_parameter("fog_begin", env.fog_depth_begin)
+	mat.set_shader_parameter("fog_end", env.fog_depth_end)
 
 
 ## Where the target is drawn this frame: physics moves it in 60 Hz ticks, and

@@ -7,7 +7,7 @@ extends "res://tools/capture/capture_base.gd"
 ## frames to <out>/<case>/ and prints one line per physics frame from the
 ## reversal on:
 ##   frame, phase, clip, peg drift (cm, the planted foot while pivoting,
-##   from its third frame, once the pivot pose has blended in),
+##   while the support peg is down and the free peg is raised),
 ##   skin depth (cm below the ground, + means under it), head lead (degrees
 ##   the head is turned past the hips, toward the turn), biggest bone jump
 ##   (cm in one frame, in the body's own space: a pop shows here).
@@ -74,7 +74,6 @@ func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vecto
 	who.move_direction = (-left).rotated(Vector3.UP, side * 0.12)
 	var reversed_again := false
 	var peg_start := Vector3.INF
-	var pivot_frames := 0
 	var last := {}
 	var worst := {"drift": 0.0, "depth": -INF, "pop": 0.0, "lead_min": INF, "lead_max": -INF}
 	for i in 75:
@@ -86,11 +85,12 @@ func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vecto
 		if who.pivoting and own.current in [&"pivot_l", &"pivot_r"]:
 			var foot := skel.find_bone("foot.R" if own.current == &"pivot_r" else "foot.L")
 			var p := skel.global_transform * skel.get_bone_global_pose(foot).origin
-			pivot_frames += 1
-			if pivot_frames == 3:  # once blended into the pivot pose, as test_characters
-				peg_start = p
-			if peg_start != Vector3.INF:
-				drift = Vector2(p.x - peg_start.x, p.z - peg_start.z).length()
+			var free := skel.find_bone("foot.L" if own.current == &"pivot_r" else "foot.R")
+			var raised := skel.global_transform * skel.get_bone_global_pose(free).origin
+			if p.y < ground + 0.04 and raised.y > p.y + 0.06:
+				if peg_start == Vector3.INF:
+					peg_start = p
+				drift = (p - peg_start).slide(Vector3.UP).length()
 		var depth := ground - _lowest if _lowest != INF else -INF
 		# Head lead: head yaw past the hips', signed toward the turn.
 		var hips := skel.get_bone_global_pose(skel.find_bone("hips")).basis
@@ -117,7 +117,6 @@ func _turnaround(label: String, who: CharacterMotor, spawn: Vector3, left: Vecto
 			reversed_again = true  # mid-scramble: back the way he came
 			who.move_direction = left.rotated(Vector3.UP, side * 0.12)
 			peg_start = Vector3.INF
-			pivot_frames = 0
 	print("=== %s: peg drift %.1f cm, deepest %.1f cm, head lead %.0f..%.0f deg while pivoting, worst pop %.1f cm" % [label, worst.drift * 100, worst.depth * 100, worst.lead_min, worst.lead_max, worst.pop * 100])
 	who.move_direction = Vector3.ZERO
 	who.sprinting = false

@@ -14,12 +14,12 @@
 ## Look & feel
 
 - Cozy on the surface, sinister underneath. Pressure is social, spiritual and economic. No combat.
-- A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Overcast light, mist, mossy greens, timber cabins and no deciduous trees.
+- A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Mossy greens, timber cabins and no deciduous trees.
+- Light follows the clock: misty and spooky at night with low ground mist, not overwhelming; grey, dewy overcast mornings; beautiful days with sun rays; dusk golden, then orange, pink and purple. The baseline is the pastel diorama (owner's pick): soft lilac shade, faint shadows, creamy fog.
+- A thin, pixelly ground mist parts round whoever walks through it and drifts back in (proposal: amount and refill time).
 - Isometric framing inspired by *A Short Hike*, *Animal Crossing* and *Lil Gator Game*. The world rolls over a tiny-globe horizon while physics stays flat.
-- Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp.
-- The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
-- A bigger screen shows bigger pixels, never more world; wider ones see further to the sides.
-- Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
+- Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp. The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
+- A bigger screen shows bigger pixels, never more world; wider ones see further to the sides. Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
 - Proposed shadows follow the ground beneath each character, including stairs and water. The environment retains sun shadows.
 - No player jump. Ramps and stairs connect elevations. Other crossings remain [open](DEV_IDEAS.md#open-design-questions).
 
@@ -44,21 +44,21 @@ The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smok
 ### Villager and physics proposals for owner review
 
 - A live villager wanders near home, pauses, notices the Imp and turns toward him. The Imp can nudge them aside.
-- After a tumble, roll face down, gather the pegs, push up and catch the overshoot with a step. Review timing and poses in play.
+- After a tumble, spread the arms and roll steadily onto one side, then face down. Brace on both hands, draw the pegs under the body, push up and catch the overshoot with a step.
 - A subjugated villager goes floppy. Its spine sways with starts and stops, bending without folding. Its arms hang slack as it trudges its usual paths. Its eyes stay wide apart, white circles ringed in the Imp’s purple. Only villagers can be subjugated. Sway strength and eye size are proposals.
 - Being subjugated (proposal) hurls the villager back unless static. Its dark eyes splay as it freezes. It rises slowly, facing the Imp. Its limbs wrench, neck snaps back and body convulses. The head spins nine times. Dark streaks turn white with purple rims and settle into circles. It goes limp and sinks.
 - Subjugating (proposal) starts with the Imp planting his feet and twisting into a one-arm shove. He holds, lifts and brings the other arm up. His hair stands up. His gaze follows the lift. He recoils and shakes at the neck snap, pitches forward during the spin and relaxes as it sinks. As it comes down he grins and claps, arms out front, bobbing with each clap, a moment past the landing.
 - Cleansing (proposal) frees a subjugated villager: its head snaps back as if shot and it drops into a ragdoll, arms flopping out. On its back it looks up and blinks twice; behind the second blink its own eyes return. Then it gets up as from any tumble. Debug menu only for now; see [Cleanse](DEV_IDEAS.md#demonic-powers).
 - A subjugated villager twitches: the head snaps to odd cocks and twists on its ball joint, the torso jerks and an arm flicks, and now and then one eye winces half-shut from the bottom (proposal: rates and reach).
-- Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional.
-
-Keep the owner’s prone recovery and grumpy stomp. Review pose and pace using the [ragdoll and animation sources](TECHNICAL.md#characters).
+- Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional. Keep the owner’s prone recovery and grumpy stomp. Review pose and pace using the [ragdoll and animation sources](TECHNICAL.md#characters).
 
 ## World continuity
 
 The village follows local real time. Terrain changes and placed objects persist. Measure absence independently of debug clock adjustments. [Offline consequences remain open](DEV_IDEAS.md#open-design-questions).
 
 **Placement proposal.** The Imp channels a translucent purple preview with trembling hands, narrowed eyes and flaring smoke. He shuffles in place to face it. Blocked tiles turn red. On confirmation the object lands with a thunk and a wobble as he recoils and exhales.
+
+**Interior proposal.** Walking into a door dips to black and opens on a cutaway room: walls facing the camera vanish. Indoors the globe is flat and lit by the room. The doormat leads back out. A [seamless way in](DEV_IDEAS.md#open-design-questions) is open.
 
 **Structure placement proposal.** Houses, bridges and opening structures such as the patron's pond are placed from a map overlook.
 

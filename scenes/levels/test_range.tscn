@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://scenes/props/blank_house.tscn" id="7_house"]
 [ext_resource type="PackedScene" path="res://scenes/characters/test_villager.tscn" id="8_villager"]
 [ext_resource type="Script" path="res://scripts/placement/entity_placer.gd" id="9_placer"]
+[ext_resource type="Script" path="res://scripts/lighting/lighting_rig.gd" id="10_rig"]
+[ext_resource type="Resource" path="res://data/lighting/pastel.tres" id="11_preset"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.52, 0.58, 0.64, 1)
@@ -50,6 +52,12 @@ shadow_bias = 0.05
 shadow_normal_bias = 2.5
 shadow_opacity = 0.75
 directional_shadow_max_distance = 70.0
+
+[node name="LightingRig" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun")]
+script = ExtResource("10_rig")
+world_environment = NodePath("../WorldEnvironment")
+sun = NodePath("../Sun")
+preset = ExtResource("11_preset")
 
 [node name="WorldGrid" type="Node3D" parent="."]
 script = ExtResource("3_grid")

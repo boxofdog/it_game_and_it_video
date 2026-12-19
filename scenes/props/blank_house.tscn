@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/interiors/house_door.gd" id="1_door"]
+
 [sub_resource type="StandardMaterial3D" id="Mat_walls"]
 albedo_color = Color(0.78, 0.76, 0.72, 1)
 
@@ -8,6 +10,9 @@ albedo_color = Color(0.42, 0.4, 0.4, 1)
 
 [sub_resource type="StandardMaterial3D" id="Mat_door"]
 albedo_color = Color(0.3, 0.26, 0.24, 1)
+
+[sub_resource type="BoxShape3D" id="Shape_door"]
+size = Vector3(1.0, 1.5, 0.6)
 
 [node name="BlankHouse" type="Node3D"]
 
@@ -28,3 +33,11 @@ material = SubResource("Mat_roof")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 2.04)
 size = Vector3(0.9, 1.5, 0.1)
 material = SubResource("Mat_door")
+
+[node name="FrontDoor" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.3)
+script = ExtResource("1_door")
+
+[node name="Shape" type="CollisionShape3D" parent="FrontDoor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+shape = SubResource("Shape_door")

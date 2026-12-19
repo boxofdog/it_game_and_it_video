@@ -132,11 +132,43 @@ func _camera() -> IsoCamera:
 	return p.get_viewport().get_camera_3d() as IsoCamera if p else null
 
 
+## Every lighting preset's path, alphabetical.
+static func lighting_presets() -> Array[String]:
+	var found: Array[String] = []
+	for f in DirAccess.get_files_at("res://data/lighting"):
+		if f.ends_with(".tres"):
+			found.append("res://data/lighting/" + f)
+	found.sort()
+	return found
+
+
+func set_lighting(path: String) -> void:
+	var rig := get_tree().get_first_node_in_group(LightingRig.GROUP) as LightingRig
+	if rig:
+		rig.preset = load(path)
+
+
 func teleport(cell: Vector2i) -> void:
 	var grid := _grid()
 	var p := _player()
 	if grid and p:
+		_leave_interior(p)
 		p.teleport(grid.cell_to_world(cell) + Vector3.UP * 0.05)
+
+
+## Through the first house door in the level (see InteriorTransit).
+func go_inside() -> void:
+	var p := _player()
+	var door := get_tree().get_first_node_in_group(HouseDoor.GROUP) as HouseDoor
+	if p and door:
+		set_open(false)
+		InteriorTransit.find_or_make(door).enter(door, p)
+
+
+func _leave_interior(p: CharacterMotor) -> void:
+	var transit := get_tree().get_first_node_in_group(InteriorTransit.GROUP) as InteriorTransit
+	if transit:
+		transit.abandon(p)
 
 
 func play_idle(clip: StringName) -> void:
@@ -566,6 +598,7 @@ func _build() -> void:
 	var grid := _section(box, "Teleport", 3)
 	for st in STATIONS:
 		_button(grid, st[0], teleport.bind(st[1]))
+	_button(grid, "Inside the house", go_inside)
 	grid = _section(box, "Cast", 1, "Drive the villager with the player's controls, or take either one out of the world.")
 	for c in [["Control the villager", "villager", false, set_control_villager], ["Imp in the world", "imp_here", true, set_imp_present], ["Villager in the world", "villager_here", true, set_villager_present]]:
 		var t := _toggle(grid, c[0], c[2], func(on: bool) -> void:
@@ -593,6 +626,10 @@ func _build() -> void:
 	for minutes in [-60, -1, 1, 60]:
 		_button(grid, "%+d min" % minutes, _clock.advance_minutes.bind(minutes))
 	_button(_section(box, "", 1), "Back to local time", _clock.reset)
+	grid = _section(box, "Lighting", 3, "Baseline looks to compare (proposals, data/lighting).")
+	for f in lighting_presets():
+		var preset: LightingPreset = load(f)
+		_button(grid, preset.title, set_lighting.bind(f))
 	grid = _section(box, "Save", 2)
 	_button(grid, "Save now", _save_world)
 	_button(grid, "Load save", _load_world)
