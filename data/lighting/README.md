@@ -10,7 +10,7 @@ Each `.tres` here is a [LightingPreset](../../scripts/lighting/lighting_preset.g
 - `sun_heading` is the compass direction the light comes from: 0 south (+Z), 90 east (+X), -90 west. Morning sun from the east, noon from the south, evening from the west; at night it is the moon.
 - Any `sun_elevation` works: level ground lights as one plane, so a low sun gives long shadows without speckling.
 - Every soft edge (cast shadows, toon band edges, cloud edges, lamp falloff) dithers in pixels in the [toon light](../../shaders/world_curved_body.gdshaderinc); characters are lit by their smooth normals, the world flat per triangle.
-- `clouds` (0..1) is the share of the ground under drifting cloud shadow; the sun lands only in the gaps.
+- `clouds` (0..1) is the share of the ground under drifting cloud shadow; the sun lands only in the gaps. Under cloud the light is grey sky from overhead, with object shadows almost gone; 1 is a full blanket, where the ambient is the main light (the key-over-fill rule then doesn't apply).
 - `practicals` (0..1) lights the lamps ([PracticalLight](../../scripts/lighting/practical_light.gd), e.g. the [lantern](../../scenes/props/lantern.tscn)).
 - `mist` (0..1 of the ground), `mist_color`, `mist_opacity` and `mist_height` set the [ground mist](../../scripts/lighting/ground_mist.gd); `haze` is volumetric fog in the air. Keep fog and haze light.
 - Haze needs Forward+, and the true look does too. Capture keys with `tools/capture/capture_lighting.gd`, a whole day with `tools/capture/capture_day.gd` (encode it as `video`), both with `--rendering-driver vulkan` (in a container, install `mesa-vulkan-drivers` first).

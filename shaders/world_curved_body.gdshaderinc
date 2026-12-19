@@ -34,12 +34,13 @@ global uniform sampler2D cloud_tex : filter_linear, repeat_enable;
 // Metres of ground the cloud texture spans, and the wind (metres a second).
 const float CLOUD_SIZE = 64.0;
 const vec2 CLOUD_DRIFT = vec2(0.5, 0.2);
-// Share of the sun that gets straight through the thickest cloud, how wide a
-// cloud's dithered edge is (in noise), and how much of the sun a cloud holds
-// back it scatters as soft light.
-const float CLOUD_THROUGH = 0.2;
+// Share of the sun that gets straight through a cloud (leaving only a ghost of
+// an object's shadow under it), how wide a cloud's dithered edge is (in
+// noise), and how much of the sun a cloud holds back it scatters as grey sky
+// light. At full cover (a blanket) the scattered light is nearly all there is.
+const float CLOUD_THROUGH = 0.08;
 const float CLOUD_SOFT = 0.03;
-const float CLOUD_GLOW = 0.35;
+const float CLOUD_GLOW = 0.5;
 varying vec2 ground_xz;  // before the bend, so the clouds don't slide with it
 // Facets this close to facing straight up (cosine) light as level ground.
 const float LEVEL_GROUND = 0.996;
@@ -143,10 +144,13 @@ void light() {
 	float shadow = 1.0;   // the sun's cast shadow, dithered across its soft edge
 	if (LIGHT_IS_DIRECTIONAL) {
 		through = sun_through_clouds(ground_xz, TIME, t);
-		// What the clouds hold back they scatter: unshadowed, strongest on
-		// faces turned toward the sun.
-		float wrap = clamp(dot(NORMAL, LIGHT) * 0.5 + 0.5, 0.0, 1.0);
-		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * toon_band(wrap, t) * LIGHT_COLOR / PI;
+		// What the clouds hold back they scatter as grey light from the whole
+		// sky: unshadowed, whatever the sun's colour, strongest on faces
+		// turned up.
+		vec3 sky_up = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
+		float dome = clamp(dot(NORMAL, sky_up) * 0.5 + 0.5, 0.0, 1.0);
+		vec3 grey = vec3(dot(LIGHT_COLOR, vec3(0.2126, 0.7152, 0.0722)));
+		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * toon_band(dome, t) * grey / PI;
 		// Shadows thin out (dithered) where the bend gets steep.
 		float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
 		shadow = max(step(dither, ATTENUATION), step(dither, fade));

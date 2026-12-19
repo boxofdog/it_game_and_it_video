@@ -4,7 +4,8 @@ extends SceneTree
 ## each look on the range's environment, sun and lamps without editing the
 ## level's saved resources; the debug menu's clock drives it. Looks light the
 ## scene (a strong warm or white key over a cool fill) rather than grade it,
-## and keep to the owner's day: overcast from late night until it burns off,
+## and keep to the owner's day: a blanket of cloud from late night to 10:00,
+## burnt off by early afternoon;
 ## mist only at night and early morning, the sun crossing east to west, dusk
 ## from gold to purple, lamps at night.
 
@@ -85,7 +86,8 @@ func _initialize() -> void:
 		check(not env.adjustment_enabled and env.tonemap_mode == saved_env.tonemap_mode, "%s: grading stays neutral" % p.title)
 		var key_light := p.sun_color.get_luminance() * p.sun_energy
 		var fill := p.ambient_color.get_luminance() * p.ambient_energy
-		check(key_light >= 2.0 * fill, "%s: the sun or moon outshines the fill (%.2f to %.2f)" % [p.title, key_light, fill])
+		if p.clouds < 1.0:  # under a full blanket the sky is the light
+			check(key_light >= 2.0 * fill, "%s: where it breaks through, the sun or moon outshines the fill (%.2f to %.2f)" % [p.title, key_light, fill])
 		check(p.ambient_color.b > p.ambient_color.r, "%s: the shade is cool" % p.title)
 		if p.sun_elevation > 45.0 and p.practicals == 0.0:
 			check(p.sun_color.s < 0.1, "%s: a high sun is near white (saturation %.2f)" % [p.title, p.sun_color.s])
@@ -123,7 +125,7 @@ func _initialize() -> void:
 		var p: LightingPreset = at.call(h)
 		if h >= 10.0 and h <= 21.0 and p.mist > 0.0:
 			mist_ok = false
-		if h >= 1.0 and h <= 8.0 and p.clouds < 0.6:
+		if h >= 1.0 and h <= 10.0 and p.clouds < 0.999:
 			overcast_ok = false
 		if h >= 12.5 and h <= 21.0 and p.clouds > 0.2:
 			clear_ok = false
@@ -132,7 +134,7 @@ func _initialize() -> void:
 		if (h >= 6.25 and h <= 10.0 and p.sun_heading <= 0.0) or (h >= 14.0 and h <= 21.0 and p.sun_heading >= 0.0):
 			sun_ok = false
 	check(mist_ok and at.call(2.0).mist > 0.0 and at.call(6.5).mist > 0.0, "ground mist only at night and early morning")
-	check(overcast_ok and clear_ok, "overcast from late night until it burns off by early afternoon")
+	check(overcast_ok and clear_ok, "a blanket of cloud from late night to 10:00, burnt off by early afternoon")
 	check(lamps_ok, "lanterns lit at night, out by day")
 	check(sun_ok, "the sun rises in the east and sets in the west")
 	var dusk := line.filter(func(k: Array) -> bool: return k[0] >= 18 * 60 and k[0] <= 22 * 60)
