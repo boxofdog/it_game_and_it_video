@@ -50,6 +50,45 @@ func _initialize() -> void:
 	var title_row := (panel.get_child(0) as Control).get_combined_minimum_size().x
 	check(widest <= room and title_row <= room and panel.offset_right - panel.offset_left <= DebugMenu.PANEL_WIDTH + 0.5,
 			"every tab fits the panel (widest %.0f px, %s; room %.0f)" % [maxf(widest, title_row), culprit, room])
+	# Each tab's buttons sit clear of the scroll's edges, outline and all.
+	var tabs := menu.find_child("Tabs", true, false) as TabContainer
+	var clipped := ""
+	for t in menu.tab_count():
+		menu.show_tab(t)
+		for i in 2: await process_frame
+		var scroll := tabs.get_current_tab_control() as ScrollContainer
+		var first: Button = menu._tab_first[t]
+		var focus := first.get_theme_stylebox(&"focus") as StyleBoxFlat
+		var reach := 0.0
+		if focus:
+			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				reach = maxf(reach, focus.get_expand_margin(side))
+		# In the scroll's own units (the test window scales the UI down).
+		var at := scroll.get_global_transform().affine_inverse() * first.get_global_transform().origin
+		var outline := Rect2(at, first.size).grow(reach)
+		if outline.position.x < 0.0 or outline.position.y < 0.0 or outline.end.x > scroll.size.x:
+			clipped += "%s (tab %d: %s in %s) " % [first.text, t, outline, scroll.size]
+	check(clipped == "", "focused buttons' outlines aren't cut off at the edges %s" % clipped)
+	# A gamepad: the bumpers flip through the tabs, round and round, onto
+	# each one's first button; A presses it.
+	var pad := func(button: JoyButton) -> void:
+		for down in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = button
+			e.pressed = down
+			Input.parse_input_event(e)
+		for i in 3: await process_frame
+	menu.show_tab(0)
+	await pad.call(JOY_BUTTON_RIGHT_SHOULDER)
+	check(tabs.current_tab == 1 and menu._tab_first[1].has_focus(), "the right bumper goes to the next tab, onto its first button")
+	await pad.call(JOY_BUTTON_LEFT_SHOULDER)
+	await pad.call(JOY_BUTTON_LEFT_SHOULDER)
+	check(tabs.current_tab == menu.tab_count() - 1, "the left bumper goes back, round to the last tab")
+	menu.show_tab(0)
+	menu.teleport(DebugMenu.STATIONS[1][1])
+	menu._tab_first[0].grab_focus()
+	await pad.call(JOY_BUTTON_A)
+	check(grid.world_to_cell(player.global_position) == DebugMenu.STATIONS[0][1] and menu.is_open(), "A presses the focused button (%s)" % menu._tab_first[0].text)
 	menu.show_tab(0)
 
 	for s in DebugMenu.STATIONS:
