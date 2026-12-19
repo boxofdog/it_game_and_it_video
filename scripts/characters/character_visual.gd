@@ -71,7 +71,8 @@ func set_immersion(_depth: float) -> void:
 ## Called by the motor at moments of motion: &"start" / &"start_sprint"
 ## (steering begins), &"stop" / &"hard_stop" (steering ends; hard after a long
 ## sprint), &"skid" (braking hard before a turnaround), &"pivot_left" /
-## &"pivot_right" (turning round on one peg out of a skid), &"hairpin_left" /
+## &"pivot_right" (turning round on one peg out of a skid) and &"ledge_pivot"
+## (already on that peg) pass the full turn duration in seconds as `amount`. &"hairpin_left" /
 ## &"hairpin_right" (spinning round a tight turn on one peg, with a hop), &"scramble"
 ## (pushing off the other way once turned), &"trip" (onto his bottom from
 ## going downhill too fast; he slides), &"get_up" (once the slide stops),

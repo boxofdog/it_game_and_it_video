@@ -967,15 +967,18 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 			# Round a tight turn on one peg with a little hop; the motor then
 			# sends "scramble" as he pushes off.
 			_replace_transition(&"hairpin_l" if event == &"hairpin_left" else &"hairpin_r", 0.06)
-		&"ledge_pivot":
-			if _balance:
+		&"ledge_pivot", &"pivot_left", &"pivot_right":
+			var ledge := event == &"ledge_pivot"
+			if ledge and _balance:
 				_balance.teeter = minf(_balance.teeter, 0.4)
-			_play_transition(&"pivot_l", 0.09)
+			var clip := &"pivot_r" if event == &"pivot_right" else &"pivot_l"
+			var start := CharacterMotor.PIVOT_PLANT if ledge else 0.0
+			if _play_transition(clip, 0.09 if ledge else 0.08, start):
+				animation_player.speed_scale = animation_player.get_animation(clips[clip]).length / maxf(amount, 0.01)
+			elif transition != &"":
+				_end_transition()
 		&"resume_walk":
 			_end_transition()
-		&"pivot_left", &"pivot_right":
-			# Round on one peg; without the clip, straight into the scramble.
-			_replace_transition(&"pivot_l" if event == &"pivot_left" else &"pivot_r", 0.08)
 		&"trip":
 			# Over onto his bottom: a bump of squash, then sliding along sat down.
 			_stretch_vel -= 1.2
@@ -1025,11 +1028,15 @@ func _replace_transition(clip: StringName, blend: float) -> void:
 		_end_transition()
 
 
-func _play_transition(clip: StringName, blend: float) -> bool:
+func _play_transition(clip: StringName, blend: float, start := 0.0) -> bool:
 	if animation_player == null or _action_playing or not has_clip(clip):
 		return false
 	animation_player.speed_scale = 1.0
-	animation_player.play(clips[clip], blend)
+	if start > 0.0:
+		# Enter on the planted peg without a seek publishing an extra pose.
+		animation_player.play_section(clips[clip], start * animation_player.get_animation(clips[clip]).length, -1.0, blend)
+	else:
+		animation_player.play(clips[clip], blend)
 	current = clip
 	transition = clip
 	return true

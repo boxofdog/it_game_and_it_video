@@ -55,7 +55,9 @@ signal motion(event: StringName)
 ## How hard a skid brakes (like acceleration; lower slides further).
 @export var skid_friction: float = 10.0
 ## How long (seconds) turning round on one peg takes after a skid.
-@export var pivot_time: float = 0.3
+@export_range(0.1, 1.0) var pivot_time: float = 0.5
+## Already balanced on the support peg at a ledge. Skip the step onto it.
+const PIVOT_PLANT := 0.25
 ## Speeding back up after easing off (sprint let go and pressed again, or the
 ## stick eased back and pushed again; any mix): once he has dropped
 ## `surge_drop` m/s below his recent pace and is asked for at least
@@ -70,7 +72,8 @@ signal motion(event: StringName)
 ## `turn_spot_rate` degrees a second, only walking off once he's nearly round.
 @export var turn_spot_angle: float = 60.0
 @export var turn_spot_rate: float = 720.0
-@export var turn_spot_speed: float = 0.8
+## Include the first scramble step so reversing again goes straight into a turn.
+@export var turn_spot_speed: float = 1.0
 ## Slopes: speed changes by this fraction per unit of incline (rise over run),
 ## slower uphill and faster down. A starter ramp is about 0.6.
 @export var slope_speed: float = 0.25
@@ -146,6 +149,7 @@ var _was_steering := false
 var incline := 0.0
 var _full_sprint_time := 0.0
 var _pivot_left := 0.0
+var _pivot_duration := 0.0
 var _ledge_pivot := false
 ## Tripped going downhill: sliding on his bottom (or getting up after it).
 var sliding := false
@@ -162,7 +166,6 @@ var _wind_yaw := NAN
 var _shake_left := 0.0
 var _last_steer := Vector3.ZERO
 var _pivot_sign := 1.0
-var _pivot_from := 0.0
 var _pivot_want := 0.0
 ## Seconds since he was last steered, and his speed then (see `reverse_grace`).
 var _since_steer := 0.0
@@ -343,10 +346,10 @@ func _physics_process(delta: float) -> void:
 	var steer_yaw := atan2(-direction.x, -direction.z) if steering else facing_yaw
 	# Moments the visual can react to: setting off, letting go, skidding into
 	# a turnaround, pivoting round on one peg and scrambling off.
-	if steering and not _was_steering:
+	if steering and not _was_steering and not pivoting:
 		if not reversal:  # a reversal goes straight into the skid below
 			_motion_event(&"start_sprint" if sprinting and pace_override <= 0.0 else &"start")
-	elif _was_steering and not steering:
+	elif _was_steering and not steering and not pivoting:
 		if ledge_direction == Vector3.ZERO and not frozen and ground.length() > 1.0 and _faces_drop(Vector3(velocity.x, 0, velocity.z).normalized()):
 			_motion_event(&"teeter")
 			_impact_cooldown = 0.5
@@ -369,54 +372,30 @@ func _physics_process(delta: float) -> void:
 		skidding = false
 	elif skidding and steering and ground.length() < 0.6:
 		skidding = false
-		# Turn round on the peg on the inside of the turn.
-		_pivot_from = facing_yaw
-		_pivot_want = steer_yaw
-		_pivot_sign = 1.0 if angle_difference(facing_yaw, _pivot_want) >= 0.0 else -1.0
-		pivoting = true
-		_pivot_left = pivot_time
-		_motion_event(&"pivot_left" if _pivot_sign > 0.0 else &"pivot_right")
-	# He's already balancing on the left peg. Use the planted turn
-	# directly, skipping the skid and the automatic running scramble.
+		_start_pivot(steer_yaw, false)
 	if ledge_direction != Vector3.ZERO and not _in_turn_maneuver() \
 			and direction.dot(ledge_direction) < -0.35 \
 			and direction.dot(Basis(Vector3.UP, facing_yaw) * Vector3.FORWARD) < -0.35:
-		_ledge_pivot = true
-		pivoting = true
-		_pivot_left = pivot_time
-		_pivot_sign = 1.0
-		_motion_event(&"ledge_pivot")
-	if pivoting and not _ledge_pivot:
-		# Round on the peg: easing in as his weight goes onto it, whipping
-		# through the middle, and round before the end (85%), so he's set
-		# when the scramble takes over. A reversal goes the way it started.
-		_pivot_left -= delta
+		_start_pivot(steer_yaw, true)
+	if pivoting:
+		# Spend the eased turn remaining this frame. Steering can shorten
+		# the arc without winding back the part already played.
+		var remaining := smoothstep(0.0, _pivot_duration, _pivot_left)
+		_pivot_left = maxf(0.0, _pivot_left - delta)
+		var share := 1.0 - smoothstep(0.0, _pivot_duration, _pivot_left) / remaining
 		if steering:
 			_pivot_want = steer_yaw
-		var total := angle_difference(_pivot_from, _pivot_want)
-		if total * _pivot_sign < 0.0 and absf(total) > PI * 0.85:
-			total += _pivot_sign * TAU
-		var k := smoothstep(0.0, 1.0, clampf((1.0 - _pivot_left / pivot_time) / 0.85, 0.0, 1.0))
-		facing_yaw = _pivot_from + total * k
-		if not held:
+		var turn := angle_difference(facing_yaw, _pivot_want)
+		if turn * _pivot_sign < 0.0 and absf(turn) > PI * 0.85:
+			turn += _pivot_sign * TAU
+		var limit := TAU * delta / _pivot_duration
+		facing_yaw += clampf(turn * share, -limit, limit)
+		if not held or (_ledge_pivot and not steering) or is_zero_approx(_pivot_left):
 			pivoting = false
-		elif _pivot_left <= 0.0:
-			pivoting = false
-			_motion_event(&"scramble")
-	elif pivoting:
-		_pivot_left -= delta
-		if steering:
-			var turn := angle_difference(facing_yaw, steer_yaw)
-			var step := PI / pivot_time * delta
-			if absf(turn) > PI * 0.85:
-				facing_yaw += _pivot_sign * step  # keep going the way the pivot started
+			if not steering:
+				_motion_event(&"stop", 0.0)
 			else:
-				facing_yaw = rotate_toward(facing_yaw, steer_yaw, step)
-		if not steering:
-			pivoting = false
-		elif _pivot_left <= 0.0:
-			pivoting = false
-			_motion_event(&"resume_walk")
+				_motion_event(&"resume_walk" if _ledge_pivot else &"scramble")
 	if not pivoting:
 		_ledge_pivot = false
 	_update_surge(ground, Vector2(target.x, target.z), steering)
@@ -481,6 +460,17 @@ func _physics_process(delta: float) -> void:
 		visual.intended_speed = Vector2(target.x, target.z).length()
 
 	_finish_move(on_stairs, delta)
+
+
+func _start_pivot(want: float, ledge: bool) -> void:
+	pivoting = true
+	_ledge_pivot = ledge
+	_pivot_want = want
+	_pivot_sign = 1.0 if ledge or angle_difference(facing_yaw, want) >= 0.0 else -1.0
+	_pivot_duration = pivot_time * (1.0 - PIVOT_PLANT) if ledge else pivot_time
+	_pivot_left = _pivot_duration
+	var event := &"pivot_left" if _pivot_sign > 0.0 else &"pivot_right"
+	_motion_event(&"ledge_pivot" if ledge else event, pivot_time)
 
 
 func _in_turn_maneuver() -> bool:

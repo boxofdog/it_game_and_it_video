@@ -1530,14 +1530,14 @@ for f in range(STOP_FRAMES + 1):
 # his middle (the turning axis) so it stays planted while the game spins him;
 # the body hangs off it, crouched and leaning away from it, the free leg kicks
 # out to the side as a counterweight, arms fling out and the head whips round first.
-# It starts on the skid's pose and steps onto the peg over the first 0.1 s (no
+# It starts on the skid's pose and steps onto the peg over the first four frames (no
 # cut from the skid; the foot lifts, not slides), and ends on the run's pose with the free foot touching
 # down ahead (pivot_l: run phase 0.5, pivot_r: 0.0; the game picks the run up
 # there), the peg lifting off behind: the first scramble step.
 # pivot_l turns left (planted on the left peg); pivot_r mirrors it.
-PIVOT_FRAMES = 9  # 0.3 s, matching the motor's pivot_time
-PIVOT_IN = 0.3    # of the clip spent stepping from the skid onto the peg
-PIVOT_OUT = 0.62  # where handing into the run starts
+PIVOT_FRAMES = 16  # four frames onto the peg, eight planted, four pushing off
+PIVOT_IN = 0.25   # of the clip spent stepping from the skid onto the peg
+PIVOT_OUT = 0.75  # where handing into the run starts
 def pivot_parts(t, s):
     plant, free = ("L", "R") if s > 0 else ("R", "L")
     e = smooth01(t)
@@ -1556,7 +1556,7 @@ def pivot_parts(t, s):
         rots[f"forearm.{side}"] = [(X, -(15 + 20 * fling))]
         rots[f"hand.{side}"] = [(X, -8 * fling)]
     ankles = {
-        plant: (0.0, 0.0, 0.0, -s * HIP.x),
+        plant: (-HIP.y, 0.0, 0.0, -s * HIP.x),
         free: (lerp(0.04, -0.03, e), 0.12 * kick + 0.01, 30 * kick, -s * 0.19 * kick),
     }
     return rots, pelvis, shift, ankles, {"chest": 1 - 0.05 * crouch}

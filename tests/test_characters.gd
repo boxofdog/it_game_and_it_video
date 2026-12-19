@@ -86,8 +86,13 @@ func _initialize() -> void:
 	check(player.skidding and own.current == &"skid", "reversing a sprint skids")
 	check(is_equal_approx(player.facing_yaw, yaw_before), "facing is held through the skid")
 	var pivot_clip: StringName = &""
-	var pivot_feet: Array[Vector3] = []
+	var peg_start := Vector3.INF
+	var foot_drift := 0.0
 	var pivot_speed := 0.0
+	var previous_yaw := yaw_before
+	var largest_step := 0.0
+	var planted_turn := 0.0
+	var on_one_peg := 0
 	var scrambled := 0.0
 	var skel: Skeleton3D = own.find_children("*", "Skeleton3D", true, false).front()
 	for i in 60:
@@ -96,23 +101,24 @@ func _initialize() -> void:
 			pivot_clip = own.current
 			pivot_speed = maxf(pivot_speed, player.velocity.length())
 			var foot := skel.find_bone("foot.R" if pivot_clip == &"pivot_r" else "foot.L")
-			pivot_feet.append(skel.global_transform * skel.get_bone_global_pose(foot).origin)
+			var free := skel.find_bone("foot.L" if pivot_clip == &"pivot_r" else "foot.R")
+			var support := skel.global_transform * skel.get_bone_global_pose(foot).origin
+			var raised := skel.global_transform * skel.get_bone_global_pose(free).origin
+			var yaw_step := absf(rad_to_deg(angle_difference(previous_yaw, player.facing_yaw)))
+			previous_yaw = player.facing_yaw
+			largest_step = maxf(largest_step, yaw_step)
+			if support.y < player.global_position.y + 0.04 and raised.y > support.y + 0.06:
+				if on_one_peg == 0:
+					peg_start = support
+				foot_drift = maxf(foot_drift, (support - peg_start).slide(Vector3.UP).length())
+				on_one_peg += 1
+				planted_turn += yaw_step
 		elif pivot_clip != &"" and own.current == &"run":
 			scrambled = maxf(scrambled, own.animation_player.speed_scale)
-	# While the peg is down: after stepping onto it (the first 0.1 s) and
-	# before it lifts off into the first scramble step.
-	var planted: Array[Vector3] = []
-	var low := INF
-	for p in pivot_feet:
-		low = minf(low, p.y)
-	for p in pivot_feet.slice(6):
-		if p.y < low + 0.01:
-			planted.append(p)
-	var foot_drift := 0.0
-	for p in planted:
-		foot_drift = maxf(foot_drift, Vector2(p.x - planted[0].x, p.z - planted[0].z).length())
 	check(pivot_clip in [&"pivot_l", &"pivot_r"], "then pivots round on one peg (%s)" % pivot_clip)
-	check(planted.size() >= 6 and foot_drift < 0.04, "the pivot peg stays planted (drifts %.1f cm over %d frames down)" % [foot_drift * 100, planted.size()])
+	check(on_one_peg >= 6 and foot_drift < 0.02, "the pivot peg stays planted (drifts %.1f cm over %d frames down)" % [foot_drift * 100, on_one_peg])
+	check(on_one_peg >= 14 and planted_turn >= 105.0, "turn visible on one peg for %.2f s through %.1f degrees" % [on_one_peg / 60.0, planted_turn])
+	check(largest_step < 12.0, "smooth pivot (largest step %.1f degrees at 60 Hz)" % largest_step)
 	check(pivot_speed < 0.7, "he stays on the spot while pivoting (%.2f m/s)" % pivot_speed)
 	check(scrambled > 1.3, "then scrambles off with frantic steps (run at %.1fx)" % scrambled)
 	for i in 20: await physics_frame
@@ -142,11 +148,27 @@ func _initialize() -> void:
 			Input.action_press(case[2])
 		var skid := false
 		var spun: StringName = &""
+		var spin_ticks := 0
+		var backtrack := 0.0
 		for i in 50:
 			await physics_frame
 			skid = skid or player.skidding
 			if player.pivoting and own.current in [&"pivot_l", &"pivot_r"]:
 				spun = own.current
+				spin_ticks += 1
+				if spin_ticks == 8:
+					Input.action_release(case[2])
+				elif spin_ticks == 11:
+					Input.action_press(case[2])
+				elif spin_ticks == 17:
+					Input.action_press("move_forward")  # steer diagonally mid-spin
+				elif spin_ticks > 17:
+					var turned := rad_to_deg(angle_difference(previous_yaw, player.facing_yaw))
+					backtrack = maxf(backtrack, turned if spun == &"pivot_r" else -turned)
+				previous_yaw = player.facing_yaw
+		Input.action_release("move_forward")
+		check(backtrack < 0.5, "%s: retarget without unwinding (%.1f degrees back)" % [case[0], backtrack])
+		check(spin_ticks >= 25, "%s: brief release mid-turn keeps the pivot clip (%d frames)" % [case[0], spin_ticks])
 		check(skid and spun != &"", "%s: skids and pivots (%s)" % [case[0], spun])
 		Input.action_release(case[2])
 		Input.action_release("sprint")
