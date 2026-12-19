@@ -183,7 +183,12 @@ var ragdoll: Ragdoll
 var _shove := Vector3.ZERO
 
 
+## Every character body is in this group (ground mist parts round them).
+const GROUP := &"characters"
+
+
 func _ready() -> void:
+	add_to_group(GROUP)
 	facing_yaw = deg_to_rad(start_facing_degrees)
 	ragdoll = Ragdoll.new()
 	ragdoll.name = "Ragdoll"

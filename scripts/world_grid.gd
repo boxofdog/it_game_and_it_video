@@ -962,6 +962,13 @@ func _get_default_tree_mesh() -> Mesh:
 	return _default_tree_mesh
 
 
+## The ground's mesh (terrain surface first, then water), rebuilt with the
+## grid: things that drape over the ground (the mist) share it.
+func terrain_mesh_instance() -> MeshInstance3D:
+	_ensure_nodes()
+	return _mesh_instance
+
+
 func _ensure_nodes() -> void:
 	if _mesh_instance and is_instance_valid(_mesh_instance):
 		return

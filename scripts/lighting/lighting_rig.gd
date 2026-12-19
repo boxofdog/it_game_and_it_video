@@ -3,9 +3,7 @@ extends Node
 ## Puts a LightingPreset on the level's WorldEnvironment and sun.
 ##
 ## The environment and sky are copied once so presets never edit the level's
-## saved resources. Ground mist is a FogVolume box over the map that the
-## volumetric fog fills, thinning upward (Forward+ only; elsewhere it is
-## skipped and the depth fog carries the look).
+## saved resources. It owns the level's GroundMist.
 
 const GROUP := &"lighting_rig"
 
@@ -16,13 +14,10 @@ const GROUP := &"lighting_rig"
 		preset = value
 		if is_node_ready() and value:
 			apply(value)
-## Size of the ground mist volume (metres), centred on the world origin.
-@export var mist_extent := Vector3(80, 8, 80)
 
 var _env: Environment
 var _sky: ProceduralSkyMaterial
-var _mist: FogVolume
-var _mist_mat: FogMaterial
+var mist: GroundMist
 
 
 func _enter_tree() -> void:
@@ -35,14 +30,9 @@ func _ready() -> void:
 		world_environment.environment = _env
 		if _env.sky and _env.sky.sky_material is ProceduralSkyMaterial:
 			_sky = _env.sky.sky_material
-	_mist_mat = FogMaterial.new()
-	_mist_mat.edge_fade = 0.6
-	_mist = FogVolume.new()
-	_mist.name = "GroundMist"
-	_mist.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-	_mist.size = mist_extent
-	_mist.material = _mist_mat
-	add_child(_mist)
+	mist = GroundMist.new()
+	mist.name = "GroundMist"
+	add_child(mist)
 	if preset:
 		apply(preset)
 
@@ -65,10 +55,10 @@ func apply(p: LightingPreset) -> void:
 		_env.fog_depth_begin = p.fog_begin
 		_env.fog_depth_end = p.fog_end
 		_env.fog_sun_scatter = p.fog_sun_scatter
-		_env.volumetric_fog_enabled = p.mist_density > 0.0 or p.haze > 0.0
+		_env.volumetric_fog_enabled = p.haze > 0.0
 		_env.volumetric_fog_density = p.haze
-		_env.volumetric_fog_albedo = p.mist_color
-		_env.volumetric_fog_anisotropy = p.mist_rays
+		_env.volumetric_fog_albedo = p.fog_color
+		_env.volumetric_fog_anisotropy = p.haze_rays
 		_env.volumetric_fog_length = 64.0
 		_env.tonemap_mode = p.tonemap as Environment.ToneMapper
 		_env.tonemap_exposure = p.exposure
@@ -78,15 +68,11 @@ func apply(p: LightingPreset) -> void:
 		_env.adjustment_saturation = p.saturation
 		_env.glow_intensity = p.glow_intensity
 		_env.glow_bloom = p.glow_bloom
-	if _mist_mat:
-		_mist_mat.density = p.mist_density
-		_mist_mat.albedo = p.mist_color
-		_mist_mat.height_falloff = 1.0 / maxf(p.mist_falloff, 0.05)
-		_mist.visible = p.mist_density > 0.0
-		# The box tops out a falloff above the mist line; the material thins
-		# it upward and fades its edges.
-		_mist.size = Vector3(mist_extent.x, p.mist_height + p.mist_falloff + 2.0, mist_extent.z)
-		_mist.position = Vector3(0, (p.mist_height + p.mist_falloff - 2.0) * 0.5, 0)
+	if mist:
+		mist.amount = p.mist
+		mist.color = p.mist_color
+		mist.opacity = p.mist_opacity
+		mist.height = p.mist_height
 	if sun:
 		sun.light_color = p.sun_color
 		sun.light_energy = p.sun_energy

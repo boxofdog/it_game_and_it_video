@@ -1,6 +1,6 @@
 class_name LightingPreset
 extends Resource
-## One look for the outdoors: sky, ambient, sun, fog, mist and grading,
+## One look for the outdoors: sky, ambient, sun, fog, haze, mist and grading,
 ## applied by LightingRig. Presets live in data/lighting/. Time of day will
 ## blend between them, so every field is a number or colour that blends.
 ##
@@ -44,16 +44,16 @@ extends Resource
 @export var fog_sun_scatter := 0.0
 
 @export_group("Mist")
-## Volumetric fog (Forward+ only): a thin haze in all the air (what catches
-## shafts of sunlight) and a low ground mist.
+## Volumetric haze in all the air (Forward+ only): what catches the sun.
 @export var haze := 0.0
-@export var mist_density := 0.0
-@export var mist_color := Color(0.9, 0.92, 0.95)
-## How strongly the mist lights up toward the sun (0 even, 0.9 strong rays).
-@export_range(0.0, 0.95) var mist_rays := 0.0
-## Mist thins out above this height (metres), over `mist_falloff` metres.
-@export var mist_height := 1.5
-@export var mist_falloff := 2.0
+## How strongly the haze lights up toward the sun (0 even, 0.9 strong rays).
+@export_range(0.0, 0.95) var haze_rays := 0.0
+## Low ground mist (GroundMist): how much of the ground it covers (0..1),
+## its colour and opacity, and how high it reaches (metres).
+@export_range(0.0, 1.0) var mist := 0.0
+@export var mist_color := Color(0.97, 0.94, 0.96)
+@export_range(0.0, 1.0) var mist_opacity := 0.55
+@export var mist_height := 0.35
 
 @export_group("Grading")
 ## How light maps to the screen: AgX (soft, pale highlights), Filmic and ACES
