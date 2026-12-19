@@ -49,41 +49,7 @@ func _initialize() -> void:
 	check(player.global_position.distance_to(door.global_position) > 100.0, "the room is far off the map")
 	check(cam.environment == room.environment, "the camera takes the room's environment")
 	check(not cam.world_curve_enabled, "the world is flat indoors (big flat faces don't sag)")
-	check(sun.visible and not (sun.light_cull_mask & InteriorTransit.INDOOR_LAYER), "the sun stays up outside but skips the indoor layer")
-	check(player.visual.find_children("*", "GeometryInstance3D", true, false).all(func(g: GeometryInstance3D) -> bool: return g.layers == InteriorTransit.INDOOR_LAYER), "the player is drawn on the indoor layer")
-
-	var copy := sun.get_parent().get_node_or_null(NodePath(sun.name + "ForWindows")) as DirectionalLight3D
-	check(sun.layers == InteriorTransit.SUN_LAYER and copy != null and not copy.shadow_enabled and copy.layers & 1,
-			"windows get a shadowless copy of the sun (shadow maps cost a frame per window)")
-
-	print("Windows")
-	var house := door.house()
-	var windows := room.windows()
-	check(windows.size() == 2, "the room has two windows (%d)" % windows.size())
-	for w in windows:
-		var room_local := room.global_transform.affine_inverse() * w.global_position
-		var glass_out := house.global_transform * Vector3(room_local.x, w.view_height, room_local.z)
-		var c := w.camera
-		var near_middle := c.global_transform * Vector3(c.frustum_offset.x, c.frustum_offset.y, -c.near)
-		check(c.projection == Camera3D.PROJECTION_FRUSTUM and near_middle.distance_to(glass_out) < 0.01,
-				"%s: the view's near plane is the glass, laid on the real house %.1f m up" % [w.name, w.view_height])
-		check(absf(c.size - w.size.y) < 0.001, "%s: the near plane is the glass's size" % w.name)
-		var back := house.global_basis * room.global_basis.inverse() * -w.global_basis.z
-		check((-c.global_basis.z).dot(back) > 0.99, "%s looks out through its glass" % w.name)
-		check(not (c.cull_mask & IsoCamera.SCREEN_PASS_LAYER) and not (c.cull_mask & InteriorTransit.INDOOR_LAYER), "%s leaves out the outline pass and the room" % w.name)
-		check(w.viewport.world_3d == null and w.viewport.find_world_3d() == cam.get_world_3d(), "%s sees the same world" % w.name)
-		var before := c.global_position
-		var offset_before := c.frustum_offset
-		w.peek_from(w.eye_for(cam) + cam.global_basis.x * 1.5)
-		check(c.global_position.distance_to(before) > 1.0 and c.frustum_offset.distance_to(offset_before) > 1.0,
-				"%s: moving the eye sideways swings the view (peepshow)" % w.name)
-		var near_after := c.global_transform * Vector3(c.frustum_offset.x, c.frustum_offset.y, -c.near)
-		check(near_after.distance_to(glass_out) < 0.01, "%s: the glass stays put as the eye moves" % w.name)
-		w.peek_from(w.global_position + w.global_basis.z * 0.01)
-		check(c.near >= w.min_eye - 0.001, "%s: the eye never gets nearer the glass than %.1f m" % [w.name, w.min_eye])
-		w.peek_from(w.eye_for(cam))
-	var upstairs := windows.filter(func(w: InteriorWindow) -> bool: return w.view_height > 3.0)
-	check(upstairs.size() == 1, "one is an upstairs window")
+	check(not sun.visible, "the sun is off indoors")
 	check(absf(angle_difference(player.facing_yaw, atan2(out.x, out.z))) < 0.2, "facing into the room")
 	await process_frame
 	var cut := []
@@ -91,8 +57,6 @@ func _initialize() -> void:
 		var w := wall.global_position - room.global_position
 		var toward := Vector2(w.x, w.z).normalized().dot(Vector2(cam.global_basis.z.x, cam.global_basis.z.z).normalized()) > 0.2
 		check(room.is_cut(wall) == toward, "%s wall %s" % [wall.name, "cut away (faces the camera)" if toward else "drawn"])
-		for win: InteriorWindow in wall.find_children("*", "InteriorWindow", true, false):
-			check(win.is_rendering() != toward and win.visible != toward, "its window %s" % ("hidden and not rendering" if toward else "shown and rendering"))
 		if toward: cut.append(wall.name)
 	check(cut.size() == 2, "two walls cut at the corner view (%s)" % ", ".join(cut))
 	for i in 10: await physics_frame
@@ -113,10 +77,7 @@ func _initialize() -> void:
 	check(d.dot(out) > 0.5 and absf(d.dot(side)) < 0.3, "back outside in front of the door (%.2f m out)" % d.dot(out))
 	check(absf(angle_difference(player.facing_yaw, atan2(-out.x, -out.z))) < 0.2, "facing away from the house")
 	check(cam.environment == null, "the camera back on the world's environment")
-	check(cam.world_curve_enabled and sun.light_cull_mask & InteriorTransit.INDOOR_LAYER, "the globe and the sun's full reach are back")
-	check(player.visual.find_children("*", "GeometryInstance3D", true, false).all(func(g: GeometryInstance3D) -> bool: return g.layers != InteriorTransit.INDOOR_LAYER), "the player is back on the world's layers")
-	await process_frame
-	check(sun.layers == 1 and sun.get_parent().get_node_or_null(NodePath(sun.name + "ForWindows")) == null, "the sun is back on its layer, its copy gone")
+	check(cam.world_curve_enabled and sun.visible, "the globe and the sun are back")
 	for i in 60: await physics_frame
 	check(transit.inside == null, "standing there doesn't go straight back in")
 	check(not is_instance_valid(room), "the room is freed")
