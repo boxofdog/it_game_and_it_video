@@ -1,23 +1,39 @@
 class_name LightingRig
 extends Node
-## Puts a LightingPreset on the level's WorldEnvironment and sun.
+## Puts a LightingPreset on the level's WorldEnvironment and sun: the day
+## cycle's look for the world clock's time (updated each minute), or a fixed
+## preset.
 ##
 ## The environment and sky are copied once so presets never edit the level's
 ## saved resources. It owns the level's GroundMist.
 
 const GROUP := &"lighting_rig"
+## Toon band edges for flat ground: sin(sun elevation) at which it changes
+## band (see world_curved_body.gdshaderinc). Near one, the ground's facets
+## speckle between two bands.
+const BAND_EDGES: Array[float] = [0.55, 0.12]
+## How far (in sin of the elevation) a sun is kept from a band edge.
+const BAND_CLEARANCE := 0.04
 
 @export var world_environment: WorldEnvironment
 @export var sun: DirectionalLight3D
+## Lighting through the day, following the world clock.
+@export var day_cycle: DayCycle
+## Off (or with no day cycle): `preset` holds.
+@export var follow_clock := true
 @export var preset: LightingPreset:
 	set(value):
 		preset = value
-		if is_node_ready() and value:
+		if is_node_ready() and value and not following():
 			apply(value)
 
 var _env: Environment
 var _sky: ProceduralSkyMaterial
 var mist: GroundMist
+var clock: WorldClock
+## The look currently shown while following the clock.
+var shown := LightingPreset.new()
+var _minute := -1
 
 
 func _enter_tree() -> void:
@@ -33,8 +49,43 @@ func _ready() -> void:
 	mist = GroundMist.new()
 	mist.name = "GroundMist"
 	add_child(mist)
-	if preset:
+	var game := get_node_or_null(^"/root/GameState")
+	clock = game.clock if game else WorldClock.new()
+	if following():
+		_show_minute(clock_minute())
+	elif preset:
 		apply(preset)
+
+
+func _process(_delta: float) -> void:
+	if following():
+		var minute := clock_minute()
+		if minute != _minute:
+			_show_minute(minute)
+
+
+func following() -> bool:
+	return day_cycle != null and follow_clock
+
+
+## Minutes past local midnight on the world clock.
+func clock_minute() -> int:
+	return posmod(floori(clock.now() / 60.0), 1440)
+
+
+func _show_minute(minute: int) -> void:
+	_minute = minute
+	apply(day_cycle.sample(minute, shown))
+
+
+## `elevation` (degrees) moved just clear of any toon band edge it is near, so
+## flat ground lights in one band instead of speckling.
+static func band_safe(elevation: float) -> float:
+	var lit := sin(deg_to_rad(elevation))
+	for edge in BAND_EDGES:
+		if absf(lit - edge) < BAND_CLEARANCE:
+			lit = edge + (BAND_CLEARANCE if lit >= edge else -BAND_CLEARANCE)
+	return rad_to_deg(asin(clampf(lit, -1.0, 1.0)))
 
 
 func apply(p: LightingPreset) -> void:
@@ -77,7 +128,8 @@ func apply(p: LightingPreset) -> void:
 		sun.light_color = p.sun_color
 		sun.light_energy = p.sun_energy
 		sun.shadow_opacity = p.shadow_opacity
-		sun.rotation = Vector3(deg_to_rad(-p.sun_elevation), deg_to_rad(p.sun_heading), 0.0)
+		sun.rotation = Vector3(deg_to_rad(-band_safe(p.sun_elevation)), deg_to_rad(p.sun_heading), 0.0)
+	# Indoors the camera has the room's environment: leave its outline be.
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam and cam.has_method("sync_fog") and _env:
+	if cam and cam.has_method("sync_fog") and _env and cam.environment == null:
 		cam.sync_fog(_env)

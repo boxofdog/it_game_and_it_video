@@ -1,8 +1,9 @@
 class_name LightingPreset
 extends Resource
 ## One look for the outdoors: sky, ambient, sun, fog, haze, mist and grading,
-## applied by LightingRig. Presets live in data/lighting/. Time of day will
-## blend between them, so every field is a number or colour that blends.
+## applied by LightingRig. Presets live in data/lighting/. A DayCycle blends
+## between them through the day, so every field is a number or colour that
+## blends.
 ##
 ## In the toon shading the ambient light is the colour of the shade, and the
 ## sun only lifts lit faces into the two brighter bands.
@@ -65,3 +66,20 @@ extends Resource
 @export var saturation := 1.0
 @export var glow_intensity := 0.8
 @export var glow_bloom := 0.0
+
+## The fields `blend` mixes: every exported number and colour.
+static var _blended: Array[Dictionary] = []
+
+
+## Become `a` mixed `t` of the way (0..1) to `b`: numbers and colours blend,
+## the tonemap switches halfway. Returns itself.
+func blend(a: LightingPreset, b: LightingPreset, t: float) -> LightingPreset:
+	if _blended.is_empty():
+		for prop in get_property_list():
+			if prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and prop.type in [TYPE_FLOAT, TYPE_COLOR, TYPE_INT]:
+				_blended.append(prop)
+	for prop in _blended:
+		var from: Variant = a.get(prop.name)
+		var to: Variant = b.get(prop.name)
+		set(prop.name, (from if t < 0.5 else to) if prop.type == TYPE_INT else lerp(from, to, t))
+	return self
