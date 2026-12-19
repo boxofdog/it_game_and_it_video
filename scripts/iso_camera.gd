@@ -10,6 +10,9 @@ extends Camera3D
 ## PixelDisplay applies the remaining fraction to the upscaled image.
 
 const SCREEN_OUTLINE := preload("res://shaders/screen_outline.gdshader")
+## Render layer of the full-screen outline quad, so other cameras (interior
+## windows) can leave it out: it would draw over their picture too.
+const SCREEN_PASS_LAYER := 1 << 19
 
 @export var target: Node3D
 @export var follow_speed: float = 6.0
@@ -261,6 +264,7 @@ func _add_screen_outline() -> void:
 	quad.extra_cull_margin = 16384.0  # it covers the screen wherever it is
 	quad.position = Vector3(0, 0, -distance)
 	quad.set_meta("no_curve", true)
+	quad.layers = SCREEN_PASS_LAYER
 	var mat := ShaderMaterial.new()
 	mat.shader = SCREEN_OUTLINE
 	mat.render_priority = -127  # after the characters' masks (-128), before other see-through things, so they cover it

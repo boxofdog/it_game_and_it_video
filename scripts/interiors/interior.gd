@@ -7,7 +7,9 @@ extends Node3D
 ##  - Exit: an Area3D the player walks into to leave; its +Z points out.
 ##  - Walls: any wall pieces. A wall whose outward side faces the camera
 ##    stops drawing (it still casts shadows and blocks), so the room reads
-##    as a cutaway from any camera turn.
+##    as a cutaway from any camera turn. Windows (InteriorWindow) on a wall
+##    go with it, and stop rendering while it's cut.
+## Everything drawn here sits on InteriorTransit.INDOOR_LAYER, out of the sun.
 
 ## The camera uses this while the player is inside (black surround, no fog).
 @export var environment: Environment
@@ -18,6 +20,24 @@ extends Node3D
 
 @onready var _exit: Area3D = $Exit
 @onready var _walls: Node3D = $Walls
+
+
+func _ready() -> void:
+	for geo: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		geo.layers = InteriorTransit.INDOOR_LAYER
+
+
+## Point every window's view out from the matching spot on `house`.
+func view_from(house: Node3D) -> void:
+	for w: InteriorWindow in windows():
+		w.look_from(house.global_transform, global_transform)
+
+
+func windows() -> Array[InteriorWindow]:
+	var found: Array[InteriorWindow] = []
+	for n in find_children("*", "InteriorWindow", true, false):
+		found.append(n)
+	return found
 
 
 func entry_transform() -> Transform3D:
@@ -41,6 +61,9 @@ func cut_walls(camera_back: Vector3) -> void:
 		out.y = 0.0
 		var facing := out.normalized().dot(back) > cut_facing
 		geo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if facing else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for w: InteriorWindow in geo.find_children("*", "InteriorWindow", true, false):
+			if w.visible == facing:
+				w.set_shown(not facing)
 
 
 ## Whether a wall is cut away now.

@@ -37,6 +37,12 @@ func pushing_in(motor: CharacterMotor) -> bool:
 	return motor.move_direction.dot(into.normalized()) > push_needed
 
 
+## The house this door belongs to (its parent): interior windows look out
+## from it.
+func house() -> Node3D:
+	return get_parent() as Node3D
+
+
 ## Where the player stands on coming back out: in front of the door, facing out.
 func outside_transform() -> Transform3D:
 	var out := global_basis.z

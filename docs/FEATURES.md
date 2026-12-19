@@ -35,7 +35,7 @@ Read **Requires** as direct prerequisites. Independent work can overlap. Dash me
 | ○ | `SLICE-02` | SLICE-01, TEXT-01, TEXT-02 | Present a line and choices, remember a response once and resume control. An optional emote can be skipped. |
 | ○ | `SOC-03` | SOC-01 | Define directional opinions, loyalty and fear over existing persistent relationships. Recall a positive interaction or grievance after return. |
 | ✓ | `WORLD-07` | TECH-02 | Place, rotate and remove persistent tile footprints. Restore blocked cells and collision from stable object IDs. |
-| ○ | `WORLD-08` | — | Walk through a house door into its cutaway interior and back out by the doormat, with a dip to black. Basic room built and tested. Furniture, per-house rooms, saves and owner review remain. |
+| ○ | `WORLD-08` | — | Walk through a house door into its cutaway interior and back out by the doormat, with a dip to black. Windows show the live outside with peepshow parallax. Basic room with a ground-floor and an upstairs window built and tested. Furniture, per-house rooms, saves and owner review remain. |
 | ○ | `HOME-01` | TECH-02, WORLD-08 | Move an existing resident, replace or upgrade their house and edit its interior without resetting history or requiring departure. |
 | ✓ | `VILL-01` | — | Read local time and date, adjust time through the debug menu and measure absence from UTC logout or the last checkpoint. |
 | ○ | `SOC-02` | VILL-01, BASE-06, TECH-01 | Follow a daily schedule, navigate around obstacles and recover when a route changes. |
