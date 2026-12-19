@@ -88,6 +88,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("debug_menu") or (is_open() and event.is_action_pressed("ui_cancel")):
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif is_open() and (event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next")):
+		# The bumpers (or Page Up / Down) flip through the tabs, round and round.
+		var step := -1 if event.is_action_pressed("ui_tab_prev") else 1
+		_tabs.current_tab = posmod(_tabs.current_tab + step, _tabs.get_tab_count())
+		_focus_tab(true)
+		get_viewport().set_input_as_handled()
 
 
 func _process(_delta: float) -> void:
@@ -547,7 +553,7 @@ func _build() -> void:
 	version.text = version_text()
 	version.add_theme_color_override("font_color", Color(0.7, 0.7, 0.75))
 	outer.add_child(version)
-	outer.add_child(_hint("F1 / Back / Esc closes. Up from the first button reaches the tabs; left and right switch them."))
+	outer.add_child(_hint("F1 / Back / B / Esc closes. Bumpers (or Page Up / Down) switch tabs; A (or Enter) presses."))
 
 	_tabs = TabContainer.new()
 	_tabs.name = "Tabs"
@@ -661,10 +667,17 @@ func _tab(title: String) -> VBoxContainer:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	_tabs.add_child(scroll)
+	# A little room all round, so a focused button's outline (drawn just
+	# outside it) isn't cut off by the scroll's edge.
+	var room := MarginContainer.new()
+	room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		room.add_theme_constant_override("margin_" + side, _focus_room())
+	scroll.add_child(room)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 6)
-	scroll.add_child(box)
+	room.add_child(box)
 	_tab_first.append(null)
 	return box
 
@@ -677,10 +690,23 @@ func show_tab(index: int) -> void:
 	_tabs.current_tab = index
 
 
-func _focus_tab() -> void:
+func _focus_tab(even_from_tabs := false) -> void:
 	var first: Button = _tab_first[_tabs.current_tab] if _tabs.current_tab < _tab_first.size() else null
-	if is_open() and first and not _tabs.get_tab_bar().has_focus():
+	if is_open() and first and (even_from_tabs or not _tabs.get_tab_bar().has_focus()):
 		first.grab_focus()
+
+
+## How far a focused button's outline reaches outside it (the theme's focus
+## box's widest expand margin and border), plus a pixel to spare.
+static func _focus_room() -> int:
+	var theme := ThemeDB.get_project_theme() if ThemeDB.get_project_theme() else ThemeDB.get_default_theme()
+	var box := theme.get_stylebox(&"focus", &"Button") if theme.has_stylebox(&"focus", &"Button") else ThemeDB.get_default_theme().get_stylebox(&"focus", &"Button")
+	var reach := 0.0
+	if box is StyleBoxFlat:
+		var flat := box as StyleBoxFlat
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			reach = maxf(reach, flat.get_expand_margin(side))
+	return ceili(reach) + 2
 
 
 ## A small grey line of help that wraps to the panel.
