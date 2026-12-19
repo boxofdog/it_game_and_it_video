@@ -680,6 +680,11 @@ SUB_SEGS = 24
 # moves the subjugated disks, on top of the "subjugated" key; the game
 # (Blinker.wince) flicks it now and then.
 SUB_WINCE = 0.0
+# A shape key "sub_blink": both subjugated eyes shut, the white flattened to
+# nothing along its middle and the purple outline squeezed to a slit
+# `SUB_SHUT` of its width above and below it (the Blinker blinks with it while
+# the eyes are subjugated).
+SUB_SHUT = 0.3
 SUB_WHITE = (1.0, 1.0, 1.0, 1)
 SUB_WHITE_GLOW = 12.0  # past the game's tonemapper (AgX), so it reads stark pure white
 def srgb(c):
@@ -784,6 +789,13 @@ def sub_eye_disks(mesh):
                 trail = 0.5 * (1 - f * math.cos(a))
                 arc = Quaternion(Vector((0, 0, 1)), -0.38 * trail)
                 v[shapes["spin_ring"]] = ball + (arc @ out) * (shell + 1.6 * lift)
+                # Shut: everything above and below the slit comes onto it, round the ball.
+                x_, u_ = shell * ang * math.cos(a), shell * ang * math.sin(a)
+                slit = (radius - r) * SUB_SHUT
+                u_ = max(-slit, min(slit, u_))
+                ang2, a2 = math.hypot(x_, u_) / shell, math.atan2(u_, x_)
+                shut = d * math.cos(ang2) + (t1 * math.cos(a2) + t2 * math.sin(a2)) * math.sin(ang2)
+                v[shapes["sub_blink"]] = v.co + (ball + shut * (shell + lift) - v[shapes["subjugated"]])
                 if winces:
                     # The lid: anything below the line comes up onto it, round the ball.
                     x_, u_ = shell * ang * math.cos(a), shell * ang * math.sin(a)
@@ -812,6 +824,7 @@ def sub_eye_disks(mesh):
     mesh.update()
     return made
 body.shape_key_add(name="sub_wince", from_mix=False).value = 0.0
+body.shape_key_add(name="sub_blink", from_mix=False).value = 0.0
 print("subjugated eyes: %d disks" % sub_eye_disks(me))
 
 # --- priest's collar (owner request) -------------------------------------------------

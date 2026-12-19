@@ -22,6 +22,7 @@ const ANNOYED_SHAPE := &"annoyed"
 const SUBJUGATED_SHAPE := &"subjugated"
 const SPIN_SHAPE := &"spin_smear"
 const WINCE_SHAPE := &"sub_wince"
+const SUB_BLINK_SHAPE := &"sub_blink"  # the subjugated eyes shut
 
 ## How far the eyes trail around the ball during a forced spin (0 .. 1).
 var spin_smear := 0.0
@@ -95,7 +96,7 @@ func refresh() -> void:
 				mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE),
 				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE),
 				mesh.find_blend_shape_by_name(WINCE_SHAPE), mesh.find_blend_shape_by_name(&"splay"),
-				mesh.find_blend_shape_by_name(&"spin_ring")])
+				mesh.find_blend_shape_by_name(&"spin_ring"), mesh.find_blend_shape_by_name(SUB_BLINK_SHAPE)])
 
 
 ## Hold off natural blinks during expressions and forced eye smears.
@@ -108,9 +109,10 @@ func can_blink() -> bool:
 	return not _meshes.is_empty()
 
 
-## Blink now (unless already mid-blink, or emoting).
-func blink() -> void:
-	if _t < 0.0 and not emoting():
+## Blink now (unless already mid-blink, or emoting and not `forced`). The
+## subjugated eyes blink too (sub_blink), but only when forced.
+func blink(forced := false) -> void:
+	if _t < 0.0 and (forced or not emoting()):
 		_t = 0.0
 		count += 1
 
@@ -203,3 +205,5 @@ func _apply() -> void:
 				mesh.set_blend_shape_value(entry[8], splay * (1.0 - spin_smear))
 			if entry[9] >= 0:
 				mesh.set_blend_shape_value(entry[9], spin_smear * subjugated)
+			if entry[10] >= 0:
+				mesh.set_blend_shape_value(entry[10], amount * subjugated * (1.0 - spin_smear))

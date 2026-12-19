@@ -305,6 +305,14 @@ func subjugate_villagers() -> void:
 		(b as VillagerBrain).subjugate(_player())
 
 
+## Every subjugated villager is cleansed back to itself (shot back, down,
+## blinking its own eyes back, up again).
+func cleanse_villagers() -> void:
+	set_open(false)
+	for b in _brains():
+		(b as VillagerBrain).cleanse()
+
+
 ## Villagers bow over and trudge (subjugated_walk, subjugated_idle) until
 ## switched off; a Testing villager strolls off to show it.
 func set_villager_subjugated(on: bool) -> void:
@@ -613,9 +621,10 @@ func _build() -> void:
 	grid = _section(box, "Animations", 3, "Closes the menu.")
 	for c in VILLAGER_ANIMS:
 		_button(grid, c[0], play_villagers.bind(c[1]))
-	grid = _section(box, "Moods", 1, "Subjugate plays the whole thing (closes the menu) and leaves them subjugated. Subjugated stays on until switched off; a Testing villager sets off on a stroll to show it.")
+	grid = _section(box, "Moods", 1, "Subjugate plays the whole thing (closes the menu) and leaves them subjugated; Cleanse brings subjugated ones back. Subjugated stays on until switched off; a Testing villager sets off on a stroll to show it.")
 	_button(grid, "Grumpy: stomp about for 10 s", grumpy_villagers)
 	_button(grid, "Subjugate: the whole sequence", subjugate_villagers)
+	_button(grid, "Cleanse: shot back to itself", cleanse_villagers)
 	_toggle(grid, "Subjugated: bowed, trudging", false, set_villager_subjugated)
 	grid = _section(box, "Face", 2)
 	_toggle(grid, "Scowl", false, set_villager_scowl)

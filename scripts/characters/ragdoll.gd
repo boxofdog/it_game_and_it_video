@@ -71,6 +71,9 @@ const PRONE_HIPS_BEHIND := 0.04
 @export var angular_damp := 2.5
 ## Seconds to blend from the pose they lay in into the get-up clip.
 @export var get_up_blend := 0.35
+## Going limp, the arms are flung out from the body this fast (m/s), so they
+## flop away and lie loose instead of staying tucked at its sides.
+@export var arm_fling := 2.5
 ## The player's tumble that ends in a tantrum (0 = never), counting those
 ## within `tantrum_window` seconds (proposal, awaiting owner review).
 @export var tantrum_after := 3
@@ -80,6 +83,8 @@ const PRONE_HIPS_BEHIND := 0.04
 @export var grumpy_time := 10.0
 
 var limp := false
+## Kept down (CleanseSequence): no getting up by itself or by steering.
+var hold_down := false
 ## Seconds since going limp (for tests and the debug menu).
 var limp_time := 0.0
 ## Getting up (the clip, and any tantrum after it, still playing).
@@ -119,8 +124,10 @@ func can_go_limp() -> bool:
 	return sk != null and sk.find_bone("hips") >= 0 and sk.find_bone("head") >= 0
 
 
-## Go limp, keeping the body's momentum plus `push` (m/s).
-func go_limp(push := Vector3.ZERO) -> bool:
+## Go limp, keeping the body's momentum plus `push` (m/s), and the head
+## flung `head_push` more: the chest a share of it and the legs a little the
+## other way, so the body whips over after it, feet out from under it.
+func go_limp(push := Vector3.ZERO, head_push := Vector3.ZERO) -> bool:
 	if limp or not can_go_limp():
 		return false
 	var sk := _skeleton()
@@ -129,8 +136,14 @@ func go_limp(push := Vector3.ZERO) -> bool:
 	_build(sk)
 	_set_motor_active(false)
 	_sim.physical_bones_start_simulation()
+	var chest := _body("midsection")
 	for b in _bones:
-		b.linear_velocity = momentum
+		var part := String(b.bone_name).get_slice(".", 0)
+		var share: float = {"head": 1.0, "midsection": 0.4, "hips": -0.1, "thigh": -0.25, "shin": -0.35}.get(part, 0.0)
+		b.linear_velocity = momentum + head_push * share
+		if chest and part in ["upper_arm", "forearm"]:
+			var out := (b.global_position - chest.global_position).slide(Vector3.UP).normalized()
+			b.linear_velocity += (out + Vector3.UP * 0.4) * arm_fling * (1.0 if part == "forearm" else 0.6)
 	limp = true
 	limp_time = 0.0
 	_still_time = 0.0
@@ -175,6 +188,7 @@ func get_up(animate := true) -> void:
 	_sim = null
 	_bones.clear()
 	limp = false
+	hold_down = false
 	# The clip's head lies the way he faces, its hips a touch behind the root.
 	var ahead := along.normalized() if along.length() > 0.05 else Vector3.ZERO
 	var spot := hips + ahead * PRONE_HIPS_BEHIND
@@ -224,6 +238,72 @@ func cancel_rising() -> void:
 	if _motor.visual:
 		_motor.visual.stop_action()
 	_finish_rising()
+
+
+## How far each arm lies out from the body (degrees between the upper arm,
+## shoulder to elbow, and the line from the head down to the hips).
+func arm_spread() -> Vector2:
+	var head := _body("head")
+	var sk := _skeleton()
+	if head == null or sk == null:
+		return Vector2.ZERO
+	var down := (hips_position() - head.global_position).normalized()
+	var out := Vector2.ZERO
+	for k in 2:
+		var side := "L" if k == 0 else "R"
+		var shoulder := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("upper_arm." + side)).origin
+		var elbow := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("forearm." + side)).origin
+		out[k] = rad_to_deg((elbow - shoulder).angle_to(down))
+	return out
+
+
+## Which way a body's front faces (world): the model's front (+Z) carried
+## into the bone's own frame through its rest pose, so any bone roll works.
+func _face_of(body: PhysicalBone3D) -> Vector3:
+	var sk := _skeleton()
+	var rest := sk.get_bone_global_rest(sk.find_bone(body.bone_name)).basis.orthonormalized() if sk else Basis()
+	return (body.global_transform.basis.orthonormalized() * (rest.inverse() * Vector3.BACK)).normalized()
+
+
+## Lying on its back, roll the head round so its face looks up at the sky,
+## steering the head body within its neck's reach. True once it does.
+func face_up(strength := 6.0) -> bool:
+	var head := _body("head")
+	if head == null:
+		return true
+	var face := _face_of(head)
+	head.angular_velocity = head.angular_velocity.lerp(face.cross(Vector3.UP) * strength, 0.3)
+	return face.y > 0.9
+
+
+## Lying on its back (its front facing up), as far as the chest shows.
+func on_back() -> bool:
+	return limp and _front().y > 0.5
+
+
+## Lying still (nothing moving faster than a crawl) for `seconds`.
+func still_for(seconds: float) -> bool:
+	return limp and _still_time >= seconds
+
+
+## Roll the limp body over about its length (head to hips), a half turn's
+## worth of spin to whichever side its front is already tipped, plus a hop.
+func roll_over() -> void:
+	if not limp:
+		return
+	var hips := hips_position()
+	var head := _body("head")
+	var along := (head.global_position - hips) if head else Vector3.RIGHT
+	along.y = 0.0
+	if along.length() < 0.05:
+		return
+	along = along.normalized()
+	var side := Vector3.UP.cross(along)
+	var spin := along * (7.0 if _front().dot(side) < 0.0 else -7.0)
+	for b in _bones:
+		b.angular_velocity = spin
+		b.linear_velocity = spin.cross(b.global_position - hips) + Vector3.UP * 1.2
+	_still_time = 0.0
 
 
 ## Which way the body's front faces (world), from the chest body: +Z of the
@@ -335,8 +415,11 @@ func _physics_process(delta: float) -> void:
 	limp_time += delta
 	var moving := 0.0
 	for b in _bones:
-		moving = maxf(moving, b.linear_velocity.length())
+		if not String(b.bone_name).contains("arm"):  # loose arms may keep twitching
+			moving = maxf(moving, b.linear_velocity.length())
 	_still_time = _still_time + delta if moving < 0.15 else 0.0
+	if hold_down:
+		return
 	if _motor.is_in_group("player"):
 		var steer := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		if limp_time >= player_min_time and steer.length() > 0.3:

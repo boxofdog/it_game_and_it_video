@@ -619,5 +619,72 @@ func _initialize() -> void:
 	check(player.visual.channel_recoil > 0.9 and player.visual.channel_strain > 0.9,
 		"the Imp recoils on the delayed snap")
 
+	print("Cleansed")
+	ap.speed_scale = 1.0
+	for i in 60 * 15:
+		if not brain.is_being_subjugated():
+			break
+		await physics_frame
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
+	villager.visual.subjugated = false
+	await frames(10)
+	check(not brain.cleanse(), "a villager that isn't subjugated can't be cleansed")
+	villager.visual.subjugated = true
+	await frames(40)
+	var vf: FollowThrough = villager.visual.get(&"_follow")
+	var vbl := villager.visual.blinker
+	var rag := villager.ragdoll
+	var back := Vector3(sin(villager.facing_yaw), 0.0, cos(villager.facing_yaw))
+	var stood_at := villager.global_position
+	check(brain.cleanse(), "a subjugated villager can be cleansed")
+	var snap := 0.0
+	var limp_at := -1.0
+	var fell := 0.0
+	var on_back_then := false
+	var arms_then := Vector2.ZERO
+	var face_then := -1.0
+	var shut_subjugated := 0  # times the white eyes blink shut
+	var was_shut := false
+	var swapped_shut := false
+	var swapped := false
+	var rose_from := -1.0
+	var seq: CleanseSequence = brain._cleanse
+	for i in 60 * 15:
+		await physics_frame
+		var secs := i / 60.0
+		if not rag.limp and limp_at < 0.0:
+			snap = maxf(snap, vf.head_throw)
+		if rag.limp and limp_at < 0.0:
+			limp_at = secs
+		if limp_at > 0.0 and absf(secs - limp_at - 0.5) < 0.5 / 60.0:
+			fell = (rag.hips_position() - stood_at).dot(back)
+		if seq.stage == CleanseSequence.Stage.BLINK and seq.blinks == 1 and face_then < 0.0:
+			on_back_then = rag.on_back()
+			arms_then = rag.arm_spread()
+			face_then = rag._face_of(rag._body("head")).y
+		var shut := vbl.amount >= 0.99
+		if shut and not was_shut and vbl.subjugated > 0.99:
+			shut_subjugated += 1
+		if not swapped and not villager.visual.subjugated:
+			swapped = true
+			swapped_shut = vbl.amount >= 0.99 and shut_subjugated == 2
+		was_shut = shut
+		if rag.rising and rose_from < 0.0:
+			rose_from = villager.visual.animation_player.current_animation_position
+		if not brain.is_being_cleansed():
+			break
+	check(snap > deg_to_rad(55.0) and limp_at > 0.0 and limp_at < 0.2,
+		"its head snaps back (%.0f deg) and it goes down at once (limp after %.2f s)" % [rad_to_deg(snap), limp_at])
+	check(fell > 0.12, "knocked over backwards (hips %.2f m back; the head lands much further)" % fell)
+	check(on_back_then, "lying on its back for the blinks")
+	check(arms_then.x > 45.0 and arms_then.y > 45.0, "arms flopped out from its sides, no nugget (%.0f, %.0f deg)" % [arms_then.x, arms_then.y])
+	check(face_then > 0.85, "looking up at the sky as it blinks (face %.2f up)" % face_then)
+	check(swapped and swapped_shut, "blinks twice, its own eyes back behind the second blink (%d white blinks)" % shut_subjugated)
+	check(rose_from >= 0.0 and rose_from < 0.1, "then rolls onto its belly and gets up (get-up from %.2f s, the roll)" % rose_from)
+	await frames(10)
+	check(not rag.limp and not rag.rising and not villager.frozen and not villager.visual.subjugated and vbl.subjugated == 0.0,
+		"up again, itself, free to go")
+	check(villager.visual.twitch.amount == 0.0, "and done twitching")
+
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)

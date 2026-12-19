@@ -74,6 +74,8 @@ var _motor: CharacterMotor
 var _goal := Vector3.ZERO
 var _walking := false
 var _performing := false  # playing a clip from the debug menu, held still
+## Being cleansed (see CleanseSequence), while it's under way.
+var _cleanse: CleanseSequence = null
 ## Being subjugated: by whom (it turns to face them as it rises), and seconds in.
 var _subjugator: Node3D = null
 var _subjugated_for := 0.0
@@ -157,6 +159,10 @@ func _enter_mode() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _cleanse:
+		if _cleanse.step(delta):
+			return
+		_cleanse = null
 	if _performing and _motor and not (_motor.ragdoll and _motor.ragdoll.limp):
 		if _motor.visual and _motor.visual.is_playing_action():
 			_face_subjugator(delta)
@@ -303,6 +309,26 @@ func _end_channel(released := false) -> void:
 	if _channel:
 		_channel.finish(released)
 		_channel = null
+
+
+## Cleanse a subjugated villager back to itself: its head snaps back as if
+## shot, it falls into a ragdoll, rolls onto its back, blinks its own eyes
+## back and gets up (see CleanseSequence). False if it isn't subjugated, is
+## limp, or is already being cleansed or subjugated.
+func cleanse() -> bool:
+	if _motor == null or _motor.visual == null or not _motor.visual.get(&"subjugated") or _cleanse != null:
+		return false
+	if _subjugator_active() or _motor.ragdoll == null or _motor.ragdoll.limp or _motor.ragdoll.rising:
+		return false
+	_performing = false
+	_walking = false
+	_cleanse = CleanseSequence.new(_motor)
+	return true
+
+
+## Whether it's being cleansed right now.
+func is_being_cleansed() -> bool:
+	return _cleanse != null
 
 
 ## Whether it's being subjugated right now (the sequence under way).

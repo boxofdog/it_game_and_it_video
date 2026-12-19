@@ -49,6 +49,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 | `spin_smear` · `spin_ring` | Skull compression stretches the dark pills, then the purple and white disks. Swap halfway through the spin as the face turns away. |
 | `subjugated` | Eyes become perfect circles, stark white (`Char_SubEye`, glowing past the tonemapper) ringed in the Imp's purple (`Char_SubEyeRing`), far apart toward the sides of the head; the dark pills sink out of sight. Villagers only, after the spin |
 | `sub_wince` | On top of `subjugated`: the right eye's white and ring squeeze half-shut from the bottom, a flat lid edge across the middle. The Blinker flicks it on at random every 3–8 s, once the eyes are fully subjugated |
+| `sub_blink` | The subjugated eyes shut: the whites flatten to nothing and the purple rings squeeze to a slit. The Blinker blinks with it only when forced (cleansing) |
 
 Check both templates with [body and clip parity](../../tests/test_template_bodies.gd) and [expression tests](../../tests/test_face_keys.gd).
 

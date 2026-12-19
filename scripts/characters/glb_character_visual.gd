@@ -317,6 +317,10 @@ var channel_strain := 1.0
 ## How much of the channel pose he holds (0..1): subjugating eases it out as
 ## the villager sinks, so he's back to neutral when it lands.
 var channel_hold := 1.0
+## Cleansed (CleanseSequence): the head snapped back `snap_throw` degrees,
+## `snap_back` of the way (0..1), as if shot.
+@export var snap_throw := 70.0
+var snap_back := 0.0
 ## Celebrating now (see clap_hz), and seconds left of it after the villager lands.
 var celebrate := 0.0
 var celebrate_left := 0.0
@@ -832,7 +836,7 @@ func _update_subjugating(delta: float) -> void:
 		_follow.reach_raise = deg_to_rad(lerpf(raise, 0.0, push))  # the shove goes straight at it
 	else:
 		_follow.reach_raise = _held_raise
-	_follow.head_throw = deg_to_rad(recoil_throw) * _recoil
+	_follow.head_throw = deg_to_rad(recoil_throw) * _recoil + deg_to_rad(snap_throw) * snap_back
 	_follow.head_tremble = deg_to_rad(recoil_tremble) * clampf(_recoil, 0.0, 1.0) * _strain
 	# Steady arms are held dead straight; straining, the forearms give a little.
 	if is_nan(_held_straight):

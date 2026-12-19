@@ -123,6 +123,38 @@ func _wince(mi: MeshInstance3D, mat_name: String, cam: Camera3D) -> Vector3:
 	return Vector3(-1, -1, -1)
 
 
+## Under the "sub_blink" key, how tall each eye's `mat_name` disk is next to
+## open (subjugated), the taller of the two eyes (screen up, as in _wince).
+func _shut_share(mi: MeshInstance3D, mat_name: String, cam: Camera3D) -> float:
+	var mesh := mi.mesh as ArrayMesh
+	var ks: int = mi.find_blend_shape_by_name(&"subjugated")
+	var kb: int = mi.find_blend_shape_by_name(&"sub_blink")
+	if ks < 0 or kb < 0:
+		return -1.0
+	var pitch := asin(clampf(cam.global_basis.z.y, -1.0, 1.0))
+	var up := Vector3(0, cos(pitch), -sin(pitch))
+	var worst := 0.0
+	for s in mesh.get_surface_count():
+		var m := mesh.surface_get_material(s)
+		if m == null or m.resource_name != mat_name:
+			continue
+		var base: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var open: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[ks][Mesh.ARRAY_VERTEX]
+		var shut: PackedVector3Array = mesh.surface_get_blend_shape_arrays(s)[kb][Mesh.ARRAY_VERTEX]
+		for side in 2:
+			var o := Vector2(INF, -INF)
+			var c := Vector2(INF, -INF)
+			for i in base.size():
+				if (open[i].x > 0.0) != (side == 1):
+					continue
+				var h := open[i].dot(up)
+				var hs := (open[i] + shut[i] - base[i]).dot(up)
+				o = Vector2(minf(o.x, h), maxf(o.y, h))
+				c = Vector2(minf(c.x, hs), maxf(c.y, hs))
+			worst = maxf(worst, (c.y - c.x) / (o.y - o.x))
+	return worst
+
+
 func _bounds(pts: PackedVector2Array) -> Rect2:
 	var r := Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
@@ -352,6 +384,10 @@ func _initialize() -> void:
 		print("    wince: one eye's white rises %.0f%% from the bottom (other %.0f%%), the outline still %.0f%% of the white below it" % [w.x * 100.0, w.y * 100.0, (w.z - wr.z) * 100.0])
 		check(w.x > 0.4 and w.x < 0.6 and w.y < 0.01, "one eye twitches half-closed from the bottom, the other doesn't (%.0f%%, %.0f%%)" % [w.x * 100.0, w.y * 100.0])
 		check(wr.z < w.z - 0.05, "its lid keeps a purple edge")
+		var white_shut := _shut_share(mi, "Char_SubEye", cam)
+		var ring_shut := _shut_share(mi, "Char_SubEyeRing", cam)
+		check(white_shut >= 0.0 and white_shut < 0.05 and ring_shut > 0.05 and ring_shut < 0.3,
+			"they blink shut: the white gone (%.0f%% of its height), a purple slit left (%.0f%%)" % [white_shut * 100.0, ring_shut * 100.0])
 	check(found, "the villager has the subjugated eyes")
 
 	print("No blinking during an emotion")

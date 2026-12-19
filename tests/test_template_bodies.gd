@@ -23,7 +23,7 @@ func _initialize() -> void:
 	var imp_keys := _face_keys(load("res://assets/models/character_template/character_template.glb"))
 	print("Villager face keys: ", keys, "; the Imp's: ", imp_keys)
 	var ok := mismatches == 0 and not player.is_empty() and missing.is_empty() and imp_clips.has("stomp_walk")
-	for k in ["blink", "scowl", "cheery", "annoyed", "subjugated", "spin_smear", "splay", "spin_ring", "sub_wince"]:
+	for k in ["blink", "scowl", "cheery", "annoyed", "subjugated", "spin_smear", "splay", "spin_ring", "sub_wince", "sub_blink"]:
 		ok = ok and keys.has(k) and imp_keys.has(k)
 	# Subjugated arms are slack (owner: totally loose, not held plumb): hanging
 	# down at its sides, lower than the rest pose's A, the game's loose springs
