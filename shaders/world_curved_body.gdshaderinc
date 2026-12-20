@@ -31,6 +31,8 @@ uniform float shadow_fade_end = 0.3;
 // clear sky).
 global uniform float cloud_edge;
 global uniform sampler2D cloud_tex : filter_linear, repeat_enable;
+// The colour of the light the clouds scatter (LightingPreset.cloud_color).
+global uniform vec4 cloud_color : source_color;
 // Metres of ground the cloud texture spans, and the wind (metres a second).
 const float CLOUD_SIZE = 64.0;
 const vec2 CLOUD_DRIFT = vec2(0.5, 0.2);
@@ -42,6 +44,19 @@ const float CLOUD_THROUGH = 0.08;
 const float CLOUD_SOFT = 0.03;
 const float CLOUD_GLOW = 0.5;
 varying vec2 ground_xz;  // before the bend, so the clouds don't slide with it
+// Below this roughness a surface is shiny: it glints in the sun, and dew
+// doesn't bead on it (water already mirrors the sky).
+const float SHINY = 0.4;
+// Dew (0..1, LightingPreset.dew) on matte ground facing up within DEW_LEVEL
+// (cosine): at full dew DEW_SHARE of its pixels catch the sky's light at
+// DEW_BRIGHT, each lit DEW_ON of the time, blinking every 1 / DEW_RATE seconds.
+global uniform float dew;
+const float DEW_LEVEL = 0.9;
+const float DEW_SHARE = 0.009;
+const float DEW_BRIGHT = 0.8;
+const float DEW_ON = 0.6;
+const float DEW_RATE = 0.35;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 // Facets this close to facing straight up (cosine) light as level ground.
 const float LEVEL_GROUND = 0.996;
 // Half the width (in lambert) over which a toon band edge dithers.
@@ -122,6 +137,14 @@ vec2 dither_pixel(vec3 pos, mat4 inv_view, vec2 frag) {
 #endif
 }
 
+// A steady random number (0..1) for a pixel cell (hash without sine, so it
+// holds up far from the origin).
+float cell_hash(vec2 cell) {
+	vec3 p = fract(vec3(cell.xyx) * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
 // Three hard toon bands of the light: full, half, none (so shade and shadow
 // are the ambient's colour alone). Each edge dithers between its two bands
 // over BAND_DITHER of lambert (`t`: this pixel's threshold, -1..1), so a
@@ -144,13 +167,22 @@ void light() {
 	float shadow = 1.0;   // the sun's cast shadow, dithered across its soft edge
 	if (LIGHT_IS_DIRECTIONAL) {
 		through = sun_through_clouds(ground_xz, TIME, t);
-		// What the clouds hold back they scatter as grey light from the whole
-		// sky: unshadowed, whatever the sun's colour, strongest on faces
-		// turned up.
+		// What the clouds hold back they scatter as light from the whole sky,
+		// in the clouds' colour whatever the sun's: unshadowed, strongest on
+		// faces turned up.
 		vec3 sky_up = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
-		float dome = clamp(dot(NORMAL, sky_up) * 0.5 + 0.5, 0.0, 1.0);
-		vec3 grey = vec3(dot(LIGHT_COLOR, vec3(0.2126, 0.7152, 0.0722)));
-		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * toon_band(dome, t) * grey / PI;
+		float up = dot(NORMAL, sky_up);
+		vec3 sky_light = dot(LIGHT_COLOR, LUMA) * cloud_color.rgb;
+		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * toon_band(clamp(up * 0.5 + 0.5, 0.0, 1.0), t) * sky_light / PI;
+#ifndef SMOOTH_SHADING
+		// Dew: a few pixels of level ground mirror the sky, each blinking on
+		// its own beat.
+		if (dew > 0.0 && up > DEW_LEVEL && ROUGHNESS >= SHINY) {
+			float seed = cell_hash(floor(dither_pixel(world_pos, INV_VIEW_MATRIX, FRAGCOORD.xy)));
+			float glint = step(1.0 - DEW_SHARE * dew, seed) * step(1.0 - DEW_ON, fract(TIME * DEW_RATE + seed * 97.0));
+			SPECULAR_LIGHT += glint * DEW_BRIGHT * sky_light / PI;
+		}
+#endif
 		// Shadows thin out (dithered) where the bend gets steep.
 		float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
 		shadow = max(step(dither, ATTENUATION), step(dither, fade));
@@ -159,7 +191,7 @@ void light() {
 	}
 	float d = toon_band(lambert * falloff, t) * shadow * through;
 	DIFFUSE_LIGHT += d * LIGHT_COLOR / PI;
-	if (ROUGHNESS < 0.4) {
+	if (ROUGHNESS < SHINY) {
 		float glint = pow(clamp(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0, 1.0), 2.0 / max(ROUGHNESS * ROUGHNESS, 0.002));
 		SPECULAR_LIGHT += step(0.5, glint * shadow * through) * LIGHT_COLOR * SPECULAR_AMOUNT * 0.5;
 	}

@@ -63,6 +63,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_edge", -1.0)
+	RenderingServer.global_shader_parameter_set(&"cloud_color", Color.WHITE)
+	RenderingServer.global_shader_parameter_set(&"dew", 0.0)
 
 
 ## The noise the cloud shadows are cut from, and how much of it lies at or
@@ -156,6 +158,8 @@ func apply(p: LightingPreset) -> void:
 		sun.rotation = Vector3(deg_to_rad(-p.sun_elevation), deg_to_rad(p.sun_heading), 0.0)
 	clouds = p.clouds
 	RenderingServer.global_shader_parameter_set(&"cloud_edge", cloud_edge(clouds))
+	RenderingServer.global_shader_parameter_set(&"cloud_color", p.cloud_color)
+	RenderingServer.global_shader_parameter_set(&"dew", p.dew)
 	lamps = p.practicals
 	if is_inside_tree():
 		get_tree().call_group(PracticalLight.GROUP, &"set_lit", lamps)

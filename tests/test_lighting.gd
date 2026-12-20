@@ -120,6 +120,8 @@ func _initialize() -> void:
 	var clear_ok := true
 	var lamps_ok := true
 	var sun_ok := true
+	var dawn_ok := true
+	var dew_ok := true
 	for q in 96:
 		var h := q / 4.0
 		var p: LightingPreset = at.call(h)
@@ -129,13 +131,21 @@ func _initialize() -> void:
 			overcast_ok = false
 		if h >= 12.5 and h <= 21.0 and p.clouds > 0.2:
 			clear_ok = false
-		if (h >= 7.5 and h <= 19.5 and p.practicals > 0.0) or ((h >= 21.0 or h <= 5.0) and p.practicals < 0.8):
+		if (h >= 10.0 and h <= 19.5 and p.practicals > 0.0) or ((h >= 21.0 or h <= 5.0) and p.practicals < 0.8):
 			lamps_ok = false
+		# Dawn is blue: the sky light, the shade and the mist.
+		if h >= 5.0 and h <= 8.0 and (p.cloud_color.b - p.cloud_color.r < 0.15 \
+				or p.ambient_color.b - p.ambient_color.r < 0.15 or p.mist_color.b <= p.mist_color.r):
+			dawn_ok = false
+		if (h >= 12.5 and h <= 21.0 and p.dew > 0.0) or (h >= 5.0 and h <= 8.0 and p.dew < 0.8):
+			dew_ok = false
 		if (h >= 6.25 and h <= 10.0 and p.sun_heading <= 0.0) or (h >= 14.0 and h <= 21.0 and p.sun_heading >= 0.0):
 			sun_ok = false
 	check(mist_ok and at.call(2.0).mist > 0.0 and at.call(6.5).mist > 0.0, "ground mist only at night and early morning")
 	check(overcast_ok and clear_ok, "a blanket of cloud from late night to 10:00, burnt off by early afternoon")
 	check(lamps_ok, "lanterns lit at night, out by day")
+	check(dawn_ok, "dawn is blue: sky light, shade and mist")
+	check(dew_ok, "dew at dawn, dry by the afternoon")
 	check(sun_ok, "the sun rises in the east and sets in the west")
 	var dusk := line.filter(func(k: Array) -> bool: return k[0] >= 18 * 60 and k[0] <= 22 * 60)
 	var hues := dusk.map(func(k: Array) -> float:

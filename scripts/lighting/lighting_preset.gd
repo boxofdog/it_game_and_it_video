@@ -22,6 +22,9 @@ extends Resource
 ## How much of the sky is cloud (0..1): cloud shadows drift over the ground
 ## and the sun only lands in the gaps.
 @export_range(0.0, 1.0) var clouds := 0.0
+## The colour of the light the clouds scatter from overhead (white: the sun's
+## own brightness in grey). Blue at dawn, when the sky is the light.
+@export var cloud_color := Color.WHITE
 
 @export_group("Ambient")
 ## 0 takes the shade's colour from the sky, 1 from `ambient_color`.
@@ -60,6 +63,9 @@ extends Resource
 @export var mist_color := Color(0.97, 0.94, 0.96)
 @export_range(0.0, 1.0) var mist_opacity := 0.55
 @export var mist_height := 0.35
+## Dew on level ground (0..1): scattered pixels that catch the sky's light and
+## blink.
+@export_range(0.0, 1.0) var dew := 0.0
 
 @export_group("Lamps")
 ## How lit the lamps are (PracticalLight: lanterns, lit windows), 0 off .. 1.
