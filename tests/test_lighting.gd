@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_lighting.gd.
 ## Replace --headless with --rendering-driver vulkan --disable-render-loop
-## to check the rendered toon transitions as well.
+## to check the rendered toon transitions and foot shadows as well.
 ## The lighting rig follows the world clock through the day cycle, putting
 ## each look on the range's environment, sun and lamps without editing the
 ## level's saved resources; the debug menu's clock drives it. Looks light the
@@ -58,6 +58,35 @@ func _flat_sun() -> void:
 		check(hi - lo <= 2 and lo > previous, "sun at %d degrees lights the plane evenly (%d..%d)" % [angle, lo, hi])
 		previous = hi
 	view.queue_free()
+
+
+# Toggle only the body caster, keeping the coat, terrain and pose identical.
+# The lower-detail shadow mesh can lose both legs while still casting a head.
+func _peg_shadows(player: CharacterMotor, cam: Camera3D, clock: WorldClock) -> void:
+	var body := player.visual.find_child("Body", true, false) as MeshInstance3D
+	var skel := body.get_parent() as Skeleton3D
+	var view := cam.get_viewport()
+	var casting := body.cast_shadow
+	for minute in [1000, 1110]:
+		clock.set_time(minute / 60, minute % 60)
+		for i in 5: await process_frame
+		RenderingServer.force_draw(false)
+		var shadowed := view.get_texture().get_image()
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		RenderingServer.force_draw(false)
+		var lit := view.get_texture().get_image()
+		body.cast_shadow = casting
+		var pixels_per_m := shadowed.get_height() / cam.size
+		for foot in ["foot.L", "foot.R"]:
+			var peg := skel.global_transform * skel.get_bone_global_pose(skel.find_bone(foot)).origin
+			peg.y = player.global_position.y
+			var at := cam.unproject_position(peg)
+			var gap := INF
+			for y in range(int(at.y) - 10, int(at.y) + 11):
+				for x in range(int(at.x) - 10, int(at.x) + 11):
+					if lit.get_pixel(x, y).r8 - shadowed.get_pixel(x, y).r8 > 15:
+						gap = minf(gap, at.distance_to(Vector2(x + 0.5, y + 0.5)))
+			check(gap <= pixels_per_m * 0.06, "%s: shadow reaches %s (%.1f pixels)" % [DayCycle.text_of(minute), foot, gap])
 
 
 func _initialize() -> void:
@@ -212,6 +241,8 @@ func _initialize() -> void:
 	for i in range(1, hues.size()):
 		falling = falling and hues[i] < hues[i - 1]
 	check(falling, "dusk goes gold, orange, pink, purple (sun hues %s)" % str(hues.map(func(h: float) -> int: return roundi(h * 360.0))))
+	if DisplayServer.get_name() != "headless":
+		await _peg_shadows(player, cam, clock)
 	clock.reset()
 	var edges := [0.0, 0.2, 0.5, 0.7, 1.0].map(func(c: float) -> float: return rig.cloud_edge(c))
 	check(edges[0] < 0.0 and edges[4] > 1.0 and edges[1] > 0.0 and edges[1] < edges[2] and edges[2] < edges[3] and edges[3] < 1.0,

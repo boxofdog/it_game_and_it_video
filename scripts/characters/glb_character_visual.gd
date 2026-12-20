@@ -346,6 +346,11 @@ static func wrap(model: Node) -> GlbCharacterVisual:
 
 
 func _ready() -> void:
+	# The shadow pass picks a coarser LOD than the camera. Keep the thin pegs
+	# and hands in the silhouette, even in the low sun's shadow map.
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mesh.skin:
+			mesh.lod_bias = maxf(mesh.lod_bias, 16.0)
 	for child in get_children():
 		if child is Node3D:
 			child.rotation.y += deg_to_rad(facing_offset_degrees)
