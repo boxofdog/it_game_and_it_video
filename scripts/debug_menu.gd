@@ -39,6 +39,7 @@ const VILLAGER_ANIMS := [
 	["Tantrum", &"tantrum"],
 ]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]
+const STICK_SCENE := "res://scenes/items/stick.tscn"
 ## Idle rhythm with "quick idles" on, in seconds (first wait and gap).
 const QUICK_IDLE := 3.0
 
@@ -411,6 +412,31 @@ func set_imp_annoyed(on: bool) -> void:
 	_set_imp_visual(&"annoyed_hold", on)
 
 
+## A fresh stick on the ground just ahead of whoever the controls drive.
+func spawn_stick() -> Stick:
+	var controller := _controller()
+	var who: CharacterMotor = controller.motor if controller else _player()
+	if who == null:
+		return null
+	var stick := (load(STICK_SCENE) as PackedScene).instantiate() as Stick
+	who.get_parent().add_child(stick)
+	stick.global_position = who.global_position + who.hands.facing() * 0.6 + Vector3.UP * 0.3
+	stick.rotation.y = who.facing_yaw + PI * 0.5  # lying across his path
+	return stick
+
+
+## Every villager picks up what's in reach, or drops what it holds.
+func villagers_pick_up_or_drop() -> void:
+	for b in _brains():
+		(b.get_parent() as CharacterMotor).hands.pick_up_or_drop()
+
+
+## Every villager uses what it holds (a stick pokes).
+func villagers_use_item() -> void:
+	for b in _brains():
+		(b.get_parent() as CharacterMotor).hands.use()
+
+
 func ragdoll_villagers() -> void:
 	set_open(false)
 	for b in _brains():
@@ -610,6 +636,10 @@ func _build() -> void:
 			_sync_cast())
 		t.set_meta("cast", c[1])
 		_cast_buttons.append(t)
+	grid = _section(box, "Items", 3, "The pick-up button picks up and drops; the action button uses what's held (a stick pokes).")
+	_button(grid, "A stick here", spawn_stick)
+	_button(grid, "Villager: pick up/drop", villagers_pick_up_or_drop)
+	_button(grid, "Villager: use it", villagers_use_item)
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()
 	for sp in SPEEDS:

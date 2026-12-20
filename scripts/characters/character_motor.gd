@@ -12,6 +12,8 @@ signal visual_changed(visual: CharacterVisual)
 ## A transition happened (start, hard_stop, pivot_left, trip, shake_off, ...;
 ## see CharacterVisual.motion_event). Sent after the visual has been told.
 signal motion(event: StringName)
+## Poked by `by` (a stick; see get_poked).
+signal poked(by: CharacterMotor)
 
 ## Which way the character faces when the scene starts, in degrees around Y
 ## (0 = facing -Z, away from the default camera; 180 = toward it). Turn this,
@@ -103,6 +105,8 @@ const PIVOT_PLANT := 0.25
 @export var shake_time: float = 1.2
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
+## Poked (get_poked): how fast it jolts up off the ground (m/s).
+@export var poke_hop: float = 1.4
 
 @export_group("Appearance")
 ## Any CharacterVisual scene, or an imported .glb (wrapped automatically).
@@ -178,6 +182,8 @@ var _ledge_push := 0.0
 @onready var _visual_slot: Node3D = $Visual
 ## Goes limp and gets back up (see Ragdoll); every character has one.
 var ragdoll: Ragdoll
+## Picks up, carries and uses items (see ItemHolder); every character has one.
+var hands: ItemHolder
 ## Being shoved by someone walking into it (m/s, horizontal), kept apart from
 ## its own steering so its feet don't think they chose it. Dies away quickly.
 var _shove := Vector3.ZERO
@@ -193,6 +199,9 @@ func _ready() -> void:
 	ragdoll = Ragdoll.new()
 	ragdoll.name = "Ragdoll"
 	add_child(ragdoll)
+	hands = ItemHolder.new()
+	hands.name = "Hands"
+	add_child(hands)
 	if visual_scene:
 		set_visual(visual_scene)
 	else:
@@ -255,6 +264,31 @@ var present := true:
 			if not node.get_parent() is Node3D:
 				(node as Node3D).visible = on
 var _present_layers := Vector2i.ZERO
+
+
+## How far its body reaches out from its middle (metres): its collision
+## shape's radius.
+func girth() -> float:
+	for child in get_children():
+		var col := child as CollisionShape3D
+		if col and col.shape and "radius" in col.shape:
+			return col.shape.radius
+	return 0.3
+
+
+## Poked by `by` (Stick): a startled jolt up and a nudge along `push` (m/s),
+## then `poked` for whoever minds (VillagerBrain turns to look). Not while
+## limp or getting up.
+func get_poked(by: CharacterMotor, push: Vector3) -> void:
+	if ragdoll and (ragdoll.limp or ragdoll.rising):
+		return
+	if not frozen:
+		velocity += Vector3(push.x, 0.0, push.z)
+		if is_on_floor():
+			velocity.y = poke_hop
+	if visual:
+		visual.motion_event(&"startle", 0.6)
+	poked.emit(by)
 
 
 func teleport(pos: Vector3) -> void:

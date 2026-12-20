@@ -219,5 +219,23 @@ func _initialize() -> void:
 	check(villager.present and villager.collision_layer != 0 and brain.process_mode != Node.PROCESS_MODE_DISABLED, "and back in, its brain awake")
 	controller.process_mode = Node.PROCESS_MODE_DISABLED
 
+	print("Items")
+	var stick := menu.spawn_stick()
+	for i in 90:
+		await physics_frame
+		if stick.freeze:
+			break
+	check(stick != null and stick.freeze and stick.global_position.distance_to(player.global_position) < 1.0, "A stick here: one lands at the Imp's feet")
+	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)  # a static one pops home when moved
+	villager.teleport(stick.global_position + Vector3(0.3, 0.05, 0.0))
+	for i in 5: await physics_frame
+	menu.villagers_pick_up_or_drop()
+	check(villager.hands.held == stick, "Villager: pick up/drop picks it up")
+	menu.villagers_use_item()
+	check(stick.poking(), "Villager: use it pokes")
+	menu.villagers_pick_up_or_drop()
+	check(villager.hands.held == null, "and pick up/drop drops it")
+	brain.set_mode(VillagerBrain.Mode.STATIC)
+
 	print("ALL PASSED" if failures == 0 else "FAILED: %d" % failures)
 	quit(failures)

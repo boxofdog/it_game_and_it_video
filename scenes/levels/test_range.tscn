@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/lighting/lighting_rig.gd" id="10_rig"]
 [ext_resource type="Resource" path="res://data/lighting/noon.tres" id="11_preset"]
 [ext_resource type="Resource" path="res://data/lighting/day_cycle.tres" id="12_cycle"]
+[ext_resource type="PackedScene" path="res://scenes/items/stick.tscn" id="13_stick"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.52, 0.58, 0.64, 1)
@@ -80,6 +81,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.0, 0, 7.0)
 [node name="TestVillager" parent="Props" instance=ExtResource("8_villager")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0, 4.5)
 start_facing_degrees = 180.0
+
+[node name="Stick" parent="Props" instance=ExtResource("13_stick")]
+transform = Transform3D(0.866, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866, 3.4, 0.3, -1.4)
 
 [node name="EntityPlacer" type="Node3D" parent="."]
 script = ExtResource("9_placer")

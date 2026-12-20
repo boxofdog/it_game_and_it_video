@@ -221,6 +221,15 @@ var _spin_phase := 0.0
 @export var clap_out := 0.3
 @export var clap_nod := 7.0
 @export var clap_bob := 0.05
+@export_group("Items")
+## Poking with a held stick (poke): the right arm thrusts straight at the spot
+## over `poke_thrust` seconds, holds `poke_hold` and draws back over
+## `poke_back`, the shoulder lunging in by `poke_lunge` of the shove's twist,
+## lean and tilt (push_*), the other arm swinging back (proposal).
+@export var poke_thrust := 0.08
+@export var poke_hold := 0.06
+@export var poke_back := 0.25
+@export_range(0.0, 1.0) var poke_lunge := 0.6
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -330,6 +339,9 @@ var _clap := 0.0
 var _clap_beat := 0.5  # claps so far (the fists meet on whole numbers)
 var _strain := 1.0
 var _recoil := 0.0
+## Seconds into a poke (-1: not poking), and the spot it thrusts at.
+var _poke_t := -1.0
+var _poke_target := Vector3.ZERO
 var _recoil_vel := 0.0
 var _held_raise := NAN
 var _held_straight := NAN
@@ -768,6 +780,7 @@ func _update_follow(delta: float) -> void:
 	# Steadied at once, strain eased in.
 	_strain = channel_strain if channel_strain < _strain else move_toward(_strain, channel_strain, delta / strain_in)
 	_update_subjugating(delta)
+	_update_poke(delta)
 	var smack := clap_smack()
 	_follow.clap = smoothstep(0.0, 1.0, _clap)
 	_follow.clap_open = (1.0 - smack) * clap_reach
@@ -839,6 +852,42 @@ func _update_subjugating(delta: float) -> void:
 	if is_nan(_held_straight):
 		_held_straight = _follow.reach_straight
 	_follow.reach_straight = lerpf(1.0, _held_straight, _strain)
+
+
+func poke(target: Vector3) -> void:
+	_poke_t = 0.0
+	_poke_target = target
+
+
+## How far into a poke the arm is: 0 at rest .. 1 at full stretch.
+func poke_amount() -> float:
+	if _poke_t < 0.0:
+		return 0.0
+	if _poke_t < poke_thrust:
+		var t := _poke_t / poke_thrust
+		return 1.0 - (1.0 - t) * (1.0 - t)  # snaps out, easing into the stretch
+	return 1.0 - smoothstep(0.0, 1.0, (_poke_t - poke_thrust - poke_hold) / poke_back)
+
+
+## The poke takes the one-armed reach (FollowThrough.reach_one) unless his
+## powers have his arms.
+func _update_poke(delta: float) -> void:
+	if _poke_t < 0.0:
+		return
+	_poke_t += delta
+	if _poke_t >= poke_thrust + poke_hold + poke_back:
+		_poke_t = -1.0
+		return
+	if channel > 0.0 or channel_push > 0.0:
+		return
+	var e := poke_amount()
+	_follow.reach = e
+	_follow.reach_target = _poke_target
+	_follow.reach_one = 1.0
+	_follow.reach_raise = 0.0
+	_follow.reach_straight = 1.0
+	_follow.lunge = e * poke_lunge
+	_follow.lunge_angles = Vector3(deg_to_rad(push_twist), deg_to_rad(push_lean), deg_to_rad(push_tilt))
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while

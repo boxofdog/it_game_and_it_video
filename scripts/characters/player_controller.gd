@@ -3,7 +3,9 @@ extends Node
 ## the camera, so "up" always means up the screen. Input bindings live in
 ## project.godot. He looks where you point, independent of where he goes:
 ## at whatever is under the mouse, or along the right stick (whichever was
-## used last). Also handles what happens when the player drowns.
+## used last). The pick-up button picks up or drops an item and the action
+## button uses the one held (ItemHolder). Also handles what happens when the
+## player drowns.
 
 ## PLACEHOLDER TEXT: shown on the death screen. Replace with the real reason!
 const DROWN_MESSAGE := "You went too deep..."
@@ -110,6 +112,19 @@ func _input(event: InputEvent) -> void:
 		_mouse_inside = true
 		if mouse_look:
 			_stick_last = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var pick := event.is_action_pressed(&"pick_up")
+	var use := event.is_action_pressed(&"use_item")
+	if not (pick or use) or get_tree().paused:
+		return
+	var placer := get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
+	if placer and placer.is_placing():
+		return  # those buttons place and cancel
+	var acted := motor.hands.pick_up_or_drop() if pick else motor.hands.use()
+	if acted:
+		get_viewport().set_input_as_handled()
 
 
 func _heading_lead_deg() -> float:

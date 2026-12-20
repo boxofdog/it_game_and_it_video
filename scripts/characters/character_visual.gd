@@ -83,6 +83,12 @@ func motion_event(_event: StringName, _amount := 1.0) -> void:
 	pass
 
 
+## Thrust a held item at `target` (a world point): a poke (see Stick). Only
+## rigged visuals show it.
+func poke(_target: Vector3) -> void:
+	pass
+
+
 ## Point the head on its gimbal (within its limits), in degrees: + pitch looks
 ## down, + yaw to his left, + roll tips his head to his left. Zeros: ahead.
 func set_head_look(_pitch_deg := 0.0, _yaw_deg := 0.0, _roll_deg := 0.0) -> void:

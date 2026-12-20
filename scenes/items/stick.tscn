@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/items/stick.gd" id="1_stick"]
+
+[sub_resource type="PhysicsMaterial" id="Phys_stick"]
+friction = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_stick"]
+albedo_color = Color(0.45, 0.3, 0.18, 1)
+
+[sub_resource type="CylinderMesh" id="Mesh_stick"]
+material = SubResource("Mat_stick")
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.85
+radial_segments = 8
+rings = 1
+
+[sub_resource type="BoxShape3D" id="Shape_stick"]
+size = Vector3(0.06, 0.06, 0.85)
+
+[node name="Stick" type="RigidBody3D"]
+mass = 0.3
+physics_material_override = SubResource("Phys_stick")
+continuous_cd = true
+angular_damp = 2.0
+script = ExtResource("1_stick")
+grip = Vector3(0, 0, 0.22)
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0)
+mesh = SubResource("Mesh_stick")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_stick")

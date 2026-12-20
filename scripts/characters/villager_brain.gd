@@ -21,6 +21,10 @@ extends Node
 ## a sprint to the nearest open spot clear of the building site (proposal,
 ## awaiting owner review). STATIC stands its ground.
 ##
+## Poked (CharacterMotor.poked, a stick): in TESTING or MOTIONLESS it stops
+## and whips round to stare at whoever did it for `poked_stare` seconds
+## (proposal). STATIC stands its ground.
+##
 ## In build mode (the map overlook up, IsoCamera.overlook) TESTING and
 ## MOTIONLESS villagers carry on but keep their eyes up on the high camera,
 ## like Miis looking up at you (owner request): stood still they turn to face
@@ -61,6 +65,9 @@ enum Mode { TESTING, STATIC, MOTIONLESS }
 @export var look_up_distance := 30.0
 ## Startled, how fast it whips round to face the camera (radians a second).
 @export var startle_turn_rate := 16.0
+@export_group("Poked")
+## How long it stares at whoever poked it.
+@export var poked_stare := 1.5
 @export_group("Motionless")
 ## Seconds after it was last moved before it pops back to its spot.
 @export var return_after := 10.0
@@ -101,6 +108,9 @@ var scurrying := false
 var _hop_left := 0.0
 var _scurry_left := 0.0
 var _scurry_goal := Vector3.ZERO
+## Poked: who by, and seconds left of staring at them.
+var _poked_by: CharacterMotor = null
+var _stare_left := 0.0
 
 
 func _ready() -> void:
@@ -121,6 +131,7 @@ func _setup() -> void:
 	home_facing = deg_to_rad(_motor.start_facing_degrees)
 	_motor.drowned.connect(_on_drowned)
 	_motor.ragdoll.stood_up.connect(_on_got_up)
+	_motor.poked.connect(_on_poked)
 	_enter_mode()
 
 
@@ -179,6 +190,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if scurrying:
 		_scurry(delta)
+		return
+	if _stare_left > 0.0:
+		_stare(delta)
 		return
 	match mode:
 		Mode.STATIC:
@@ -500,6 +514,31 @@ func _count_back(delta: float) -> void:
 			return_in = -1.0
 			return
 		go_home()
+
+
+func _on_poked(by: CharacterMotor) -> void:
+	if mode == Mode.STATIC or by == null:
+		return
+	_poked_by = by
+	_stare_left = poked_stare
+	_walking = false
+	_turning = false
+
+
+## Poked: stopped, whipping round to stare at whoever did it.
+func _stare(delta: float) -> void:
+	_stare_left -= delta
+	_motor.move_direction = Vector3.ZERO
+	if not is_instance_valid(_poked_by):
+		_stare_left = 0.0
+		return
+	var to := _poked_by.global_position - _motor.global_position
+	if Vector2(to.x, to.z).length() > 0.05:
+		_motor.facing_yaw = rotate_toward(_motor.facing_yaw, atan2(-to.x, -to.z), startle_turn_rate * delta)
+	if _motor.visual and _poked_by.visual:
+		_motor.visual.look_at_point(_poked_by.visual.get_eye_position())
+	if _stare_left <= 0.0:
+		_pause = randf_range(0.5, 1.5)
 
 
 func _on_drowned() -> void:
