@@ -177,6 +177,13 @@ func _initialize() -> void:
 	menu.set_villager_annoyed(false)
 	for i in 30: await physics_frame
 	check(annoyed_idx >= 0 and scowl_mesh.get_blend_shape_value(annoyed_idx) == 0.0, "and back out")
+	menu.set_villager_annoyed_mood(true)
+	for i in 30: await physics_frame
+	check(brain.is_annoyed() and villager.swats_pokes and annoyed_idx >= 0 and scowl_mesh.get_blend_shape_value(annoyed_idx) > 0.99,
+		"Annoyed (mood): brow furrowed and swatting pokes")
+	menu.set_villager_annoyed_mood(false)
+	for i in 30: await physics_frame
+	check(not brain.is_annoyed() and not villager.swats_pokes and scowl_mesh.get_blend_shape_value(annoyed_idx) == 0.0, "and calmed")
 	brain.set_mode(VillagerBrain.Mode.TESTING)
 	menu.grumpy_villagers()
 	var stomped := false

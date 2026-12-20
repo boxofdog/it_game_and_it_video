@@ -43,7 +43,7 @@ Read **Requires** as direct prerequisites. Independent work can overlap. Dash me
 | ○ | `PLACE-01` | WORLD-07, TECH-01 | Confirm or cancel a tile preview with blocked feedback and the Imp’s channel pose. Cube tested. Rotation, controller aim and owner review remain. |
 | ○ | `PLACE-02` | PLACE-01, BASE-03 | Place structures from a pannable, tiltable map overlook with the Imp hidden. Sunken structures cut persistent terrain holes. Clicking shoos villagers off the site. Test pond tested. Rotation, controller cursor and owner review remain. |
 | ○ | `ITEM-01` | — | Register item IDs, names and variants. Add, inspect, transfer and save inventory without duplicating items. |
-| ○ | `ITEM-02` | CHAR-02 | Pick up, carry and drop an item in the right hand (pick-up button) and use it (action button). Placeholder stick built: it pokes, jolting whoever it lands on, who turns to stare (proposal). Not saved yet. |
+| ○ | `ITEM-02` | CHAR-02 | Hold, drop and use an item (pick-up and action buttons). Placeholder stick pokes: the villager jolts, stares and is annoyed for 10 s, swatting the next poke it sees out of the hand (proposal). Not saved yet. |
 | ○ | `VILL-02` | ITEM-01, SLICE-02, SOC-01 | Give and receive gifts with preference reactions. Showing an item leaves ownership unchanged. |
 | ○ | `VILL-03` | CHAR-02, ITEM-01 | Equip, swap and restore compatible placeholder clothing through attachments. |
 | ○ | `FURN-01` | ITEM-01, HOME-01, WORLD-07, UI-01, PLACE-01 | Place, rotate, use and remove furniture. Check footprints and restore the same layout after loading. |

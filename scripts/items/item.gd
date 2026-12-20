@@ -45,6 +45,11 @@ func front_reach() -> float:
 	return front
 
 
+## Where its front end is now (world).
+func tip() -> Vector3:
+	return global_transform * Vector3(0.0, 0.0, grip.z - front_reach())
+
+
 ## Taken into `hand` by `by`: no longer a body in the world.
 func take(by: ItemHolder, hand: Node3D) -> void:
 	holder = by

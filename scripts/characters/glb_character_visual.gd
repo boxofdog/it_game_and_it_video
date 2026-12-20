@@ -233,6 +233,16 @@ var _spin_phase := 0.0
 @export var poke_hold := 0.06
 @export var poke_back := 0.25
 @export_range(0.0, 1.0) var poke_lunge := 0.6
+## Swatting a poke away (swat): the arm on the side it sweeps toward snaps
+## out to the item over `swat_out` seconds, sweeping from a little inside it
+## to `swat_sweep` metres out past it through that and `swat_hold`, then
+## drops back over `swat_back`, the shoulder lunging in by `swat_lunge`
+## (proposal).
+@export var swat_out := 0.07
+@export var swat_hold := 0.05
+@export var swat_back := 0.22
+@export var swat_sweep := 0.18
+@export_range(0.0, 1.0) var swat_lunge := 0.8
 @export_group("")
 
 var animation_player: AnimationPlayer
@@ -345,6 +355,10 @@ var _recoil := 0.0
 ## Seconds into a poke (-1: not poking), and the spot it thrusts at.
 var _poke_t := -1.0
 var _poke_target := Vector3.ZERO
+## Seconds into a swat (-1: not swatting), the spot and the way it sweeps.
+var _swat_t := -1.0
+var _swat_at := Vector3.ZERO
+var _swat_across := Vector3.ZERO
 var _recoil_vel := 0.0
 var _held_raise := NAN
 var _held_straight := NAN
@@ -788,10 +802,12 @@ func _update_follow(delta: float) -> void:
 	_follow.arm_turn_share = lerpf(1.0, 0.3, smoothstep(0.0, 1.0, _spin_lift))
 	_follow.reach = smoothstep(0.0, 1.0, channel)
 	_follow.reach_target = _channel_point
+	_follow.reach_lead = Vector3.ZERO
 	# Steadied at once, strain eased in.
 	_strain = channel_strain if channel_strain < _strain else move_toward(_strain, channel_strain, delta / strain_in)
 	_update_subjugating(delta)
 	_update_poke(delta)
+	_update_swat(delta)
 	var smack := clap_smack()
 	_follow.clap = smoothstep(0.0, 1.0, _clap)
 	_follow.clap_open = (1.0 - smack) * clap_reach
@@ -878,12 +894,18 @@ func poke(target: Vector3) -> void:
 
 ## How far into a poke the arm is: 0 at rest .. 1 at full stretch.
 func poke_amount() -> float:
-	if _poke_t < 0.0:
+	return _jab(_poke_t, poke_thrust, poke_hold, poke_back)
+
+
+## A jab `t` seconds in (-1: none): snapping out over `out` seconds, easing
+## into the stretch, held for `hold`, back over `back`; 0 at rest .. 1 out.
+static func _jab(t: float, out: float, hold: float, back: float) -> float:
+	if t < 0.0:
 		return 0.0
-	if _poke_t < poke_thrust:
-		var t := _poke_t / poke_thrust
-		return 1.0 - (1.0 - t) * (1.0 - t)  # snaps out, easing into the stretch
-	return 1.0 - smoothstep(0.0, 1.0, (_poke_t - poke_thrust - poke_hold) / poke_back)
+	if t < out:
+		var u := t / out
+		return 1.0 - (1.0 - u) * (1.0 - u)
+	return 1.0 - smoothstep(0.0, 1.0, (t - out - hold) / back)
 
 
 ## The poke takes the one-armed reach (FollowThrough.reach_one) unless his
@@ -897,14 +919,44 @@ func _update_poke(delta: float) -> void:
 		return
 	if channel > 0.0 or channel_push > 0.0:
 		return
-	var e := poke_amount()
+	_jab_arm(poke_amount(), _poke_target, poke_lunge)
+
+
+## One arm jabbed `e` of the way (0..1) straight at `target`, the shoulder
+## lunging in by `lunge` of that; `lead` picks the arm (see
+## FollowThrough.reach_lead).
+func _jab_arm(e: float, target: Vector3, lunge: float, lead := Vector3.ZERO) -> void:
 	_follow.reach = e
-	_follow.reach_target = _poke_target
+	_follow.reach_target = target
+	_follow.reach_lead = lead
 	_follow.reach_one = 1.0
 	_follow.reach_raise = 0.0
 	_follow.reach_straight = 1.0
-	_follow.lunge = e * poke_lunge
+	_follow.lunge = e * lunge
 	_follow.lunge_angles = Vector3(deg_to_rad(push_twist), deg_to_rad(push_lean), deg_to_rad(push_tilt))
+
+
+func swat(at: Vector3, across: Vector3) -> float:
+	_swat_t = 0.0
+	_swat_at = at
+	_swat_across = across
+	return swat_out
+
+
+## How far into a swat the arm is: 0 at rest .. 1 out at the item.
+func swat_amount() -> float:
+	return _jab(_swat_t, swat_out, swat_hold, swat_back)
+
+
+func _update_swat(delta: float) -> void:
+	if _swat_t < 0.0:
+		return
+	_swat_t += delta
+	if _swat_t >= swat_out + swat_hold + swat_back:
+		_swat_t = -1.0
+		return
+	var sweep := lerpf(-0.3 * swat_sweep, swat_sweep, smoothstep(0.0, swat_out + swat_hold, _swat_t))
+	_jab_arm(swat_amount(), _swat_at + _swat_across * sweep, swat_lunge, _swat_across)
 
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while

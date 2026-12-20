@@ -14,6 +14,8 @@ signal visual_changed(visual: CharacterVisual)
 signal motion(event: StringName)
 ## Poked by `by` (a stick; see get_poked).
 signal poked(by: CharacterMotor)
+## Swatted a poke by `by` out of their hand (see swat).
+signal swatted(by: CharacterMotor)
 
 ## Which way the character faces when the scene starts, in degrees around Y
 ## (0 = facing -Z, away from the default camera; 180 = toward it). Turn this,
@@ -110,6 +112,11 @@ const PIVOT_PLANT := 0.25
 @export var collision_margin: float = 0.02
 ## Poked (get_poked): how fast it jolts up off the ground (m/s).
 @export var poke_hop: float = 1.4
+## Swatting a poke away (see swat): it only sees one coming this many degrees
+## either side of straight ahead, and flings the item off sideways and up
+## this fast (m/s).
+@export var swat_angle: float = 100.0
+@export var swat_fling := Vector2(1.5, 1.5)
 
 @export_group("Appearance")
 ## Any CharacterVisual scene, or an imported .glb (wrapped automatically).
@@ -352,6 +359,37 @@ func get_poked(by: CharacterMotor, push: Vector3) -> void:
 	if visual:
 		visual.motion_event(&"startle", 0.6)
 	poked.emit(by)
+
+
+## Whether it swats pokes away rather than taking them (its brain sets this
+## while it's annoyed; see VillagerBrain).
+var swats_pokes := false
+
+
+## Whether it would swat away a poke coming from `by`: swats_pokes, able to
+## move, and facing them closely enough to see it coming.
+func would_swat(by: CharacterMotor) -> bool:
+	if not swats_pokes or frozen or not present or (ragdoll and (ragdoll.limp or ragdoll.rising)):
+		return false
+	var to := by.global_position - global_position
+	to.y = 0.0
+	var ahead := Basis(Vector3.UP, facing_yaw) * Vector3.FORWARD
+	return to.length() < 0.01 or rad_to_deg(ahead.angle_to(to)) <= swat_angle
+
+
+## Swat `item` (on its way at it, held by `by`) out of their hand: the arm on
+## the side its tip is on sweeps out that way, and as the hand meets it the
+## item is flung off that way too, spinning.
+func swat(item: Item, by: CharacterMotor) -> void:
+	var at := item.tip()
+	var right := Basis(Vector3.UP, facing_yaw) * Vector3.RIGHT
+	var across := right if (at - global_position).dot(right) >= 0.0 else -right
+	var meets := visual.swat(at, across) if visual else 0.0
+	swatted.emit(by)
+	var fling := across * swat_fling.x + Vector3.UP * swat_fling.y
+	get_tree().create_timer(meets, false, true).timeout.connect(func() -> void:
+		if is_instance_valid(item) and item.holder and item.holder.motor == by:
+			item.holder.knock_away(fling, Vector3.UP * 12.0))
 
 
 func teleport(pos: Vector3) -> void:

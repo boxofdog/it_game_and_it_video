@@ -75,6 +75,9 @@ var tremble_hz := 11.0
 ## One arm only (0..1): the lead arm (the right, unless the target is off to
 ## his left) reaches straight at the target and the other swings back.
 var reach_one := 0.0
+## Which way the lead arm is (a world direction): the arm on that side of
+## the body leads, whichever side the target's on. Zero picks it as above.
+var reach_lead := Vector3.ZERO
 ## Lunging into a one-armed reach (0..1): the chest twists the lead shoulder
 ## toward the target, leans toward it and tips to the lead side, by
 ## `lunge_angles` (twist, lean, tilt; radians).
@@ -550,8 +553,10 @@ func _apply_clap(skeleton: Skeleton3D, world: Quaternion) -> void:
 
 
 ## Which side (along `across`) the lead arm is on: the right arm, unless the
-## target is well off to his left.
+## target is well off to his left (or as `reach_lead` says).
 func _lead_side(skeleton: Skeleton3D, chest_at: Vector3, across: Vector3) -> float:
+	if signf(reach_lead.dot(across)) != 0.0:
+		return signf(reach_lead.dot(across))
 	var right := skeleton.global_transform * skeleton.get_bone_global_pose(_right_arm).origin - chest_at if _right_arm >= 0 else Vector3.ZERO
 	var facing := skeleton.global_basis.z  # the model's front is +Z
 	var off := (reach_target - chest_at).normalized().dot(facing.cross(Vector3.UP).normalized())

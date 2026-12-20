@@ -3,8 +3,10 @@ extends SceneTree
 ## The placeholder stick lies on the ground (characters walk through it), the
 ## pick-up button picks it up into the right hand, pointing ahead, and drops
 ## it again; the action button pokes with it: the arm thrusts, and whoever is
-## in front within reach is jolted and turns to stare. Villagers can carry
-## and poke too, and going limp lets go.
+## in front within reach is jolted and turns to stare. Poked, a villager is
+## annoyed for a while: facing the poker, it swats the next poke out of his
+## hand before it lands, and the stick drops to the ground. Villagers can
+## carry and poke too, and going limp lets go.
 
 var failures := 0
 var player: CharacterMotor
@@ -86,13 +88,12 @@ func _initialize() -> void:
 	var stretch := 0.0
 	var out := 0.0
 	var tip := 0.0  # how far ahead of his middle the stick's tip gets
-	var front := Vector3(0, 0, stick.grip.z - stick.front_reach())
 	for i in 40:
 		await process_frame
 		if glb:
 			stretch = maxf(stretch, glb.poke_amount())
 		out = maxf(out, (hand.global_position - player.global_position).dot(ahead) - rest)
-		tip = maxf(tip, (stick.global_transform * front - player.global_position).dot(ahead))
+		tip = maxf(tip, (stick.tip() - player.global_position).dot(ahead))
 	if glb:
 		check(stretch > 0.95, "the arm thrusts to full stretch (%.2f)" % stretch)
 	check(out > 0.12, "the hand drives out ahead (%.2f m)" % out)
@@ -114,8 +115,46 @@ func _initialize() -> void:
 	var to := player.global_position - villager.global_position
 	var stare := absf(angle_difference(villager.facing_yaw, atan2(-to.x, -to.z)))
 	check(stare < deg_to_rad(20.0), "and whips round to stare at him (%.0f degrees off)" % rad_to_deg(stare))
+	check(brain.is_annoyed() and villager.swats_pokes and villager.visual.get(&"annoyed_hold") == true, "and it's annoyed: brow furrowed")
+
+	print("Swatted away")
+	var spot := player.global_position
+	var swats := [0]
+	villager.swatted.connect(func(by: CharacterMotor) -> void:
+		if by == player: swats[0] += 1)
+	var vglb := villager.visual as GlbCharacterVisual
 	check(not stick.poking() and player.hands.use(), "it can poke again once done")
+	var swing := 0.0
+	for i in 40:
+		await process_frame
+		if vglb:
+			swing = maxf(swing, vglb.swat_amount())
+	check(swats[0] == 1 and pokes[0] == 1, "facing him, annoyed, it swats the poke away before it lands (swats %d, pokes %d)" % [swats[0], pokes[0] - 1])
+	if vglb:
+		check(swing > 0.9, "its arm swings out at the stick (%.2f)" % swing)
+	check(player.hands.held == null and stick.holder == null and stick.get_parent() == player.get_parent(), "knocking it out of his hand")
+	for i in 180:
+		await physics_frame
+		if stick.freeze:
+			break
+	ground = _ground_under(stick.global_position)
+	check(stick.freeze and absf(stick.global_position.y - ground - lie) < 0.03, "and it drops onto the ground (%.3f m above it)" % (stick.global_position.y - ground))
+	player.teleport(stick.global_position + Vector3.UP * 0.1)
+	for i in 5: await physics_frame
+	check(player.hands.pick_up(stick), "he can pick it up again")
+	player.teleport(spot)
+	for i in 30: await physics_frame
+	brain.process_mode = Node.PROCESS_MODE_DISABLED  # held facing away from him
+	villager.teleport(player.global_position + ahead * (tip - 0.06 + villager.girth()))
+	villager.facing_yaw = player.facing_yaw
+	for i in 10: await physics_frame
+	player.hands.use()
 	for i in 40: await physics_frame
+	check(pokes[0] == 2 and swats[0] == 1, "facing away, annoyed or not, it doesn't see it coming: poked")
+	brain.process_mode = Node.PROCESS_MODE_INHERIT
+	brain.set_annoyed(0.25)
+	for i in 30: await physics_frame
+	check(not brain.is_annoyed() and not villager.swats_pokes and villager.visual.get(&"annoyed_hold") == false, "annoyance wears off")
 	villager.teleport(player.global_position - ahead * 1.0)
 	for i in 10: await physics_frame
 	pokes[0] = 0

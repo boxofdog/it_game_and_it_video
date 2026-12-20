@@ -75,11 +75,26 @@ func pick_up(item: Item = null) -> bool:
 ## Let go of what's held where it is, tossed on with the character's motion:
 ## false if nothing is held.
 func drop() -> bool:
+	return _let_go(motor.velocity * 0.5 + facing() * 0.5)
+
+
+## Knocked out of the hand (swatted; see CharacterMotor.swat): flung off at
+## `velocity`, spinning at `spin` (radians a second): false if nothing is
+## held.
+func knock_away(velocity: Vector3, spin := Vector3.ZERO) -> bool:
+	var item := held
+	if not _let_go(velocity):
+		return false
+	item.angular_velocity = spin
+	return true
+
+
+func _let_go(velocity: Vector3) -> bool:
 	if held == null:
 		return false
 	var item := held
 	held = null
-	item.release(motor.get_parent(), motor.velocity * 0.5 + facing() * 0.5)
+	item.release(motor.get_parent(), velocity)
 	return true
 
 

@@ -25,6 +25,12 @@ extends Node
 ## and whips round to stare at whoever did it for `poked_stare` seconds
 ## (proposal). STATIC stands its ground.
 ##
+## Annoyed (proposal): poked, in any mode, it's annoyed for `annoyed_time`
+## seconds (or till the debug menu calms it): its brow furrows (the annoyed
+## eyes) and it swats the next poke it sees coming out of the poker's hand
+## (CharacterMotor.swat), before it lands, then stares at them as if poked.
+## Each poke or swat starts the time again.
+##
 ## In build mode (the map overlook up, IsoCamera.overlook) TESTING and
 ## MOTIONLESS villagers carry on but keep their eyes up on the high camera,
 ## like Miis looking up at you (owner request): stood still they turn to face
@@ -68,6 +74,9 @@ enum Mode { TESTING, STATIC, MOTIONLESS }
 @export_group("Poked")
 ## How long it stares at whoever poked it.
 @export var poked_stare := 1.5
+@export_group("Annoyed")
+## How long a poke leaves it annoyed (seconds).
+@export var annoyed_time := 10.0
 @export_group("Motionless")
 ## Seconds after it was last moved before it pops back to its spot.
 @export var return_after := 10.0
@@ -111,6 +120,8 @@ var _scurry_goal := Vector3.ZERO
 ## Poked: who by, and seconds left of staring at them.
 var _poked_by: CharacterMotor = null
 var _stare_left := 0.0
+## Seconds left of being annoyed (INF: till calmed; 0: not annoyed).
+var annoyed_left := 0.0
 
 
 func _ready() -> void:
@@ -132,6 +143,7 @@ func _setup() -> void:
 	_motor.drowned.connect(_on_drowned)
 	_motor.ragdoll.stood_up.connect(_on_got_up)
 	_motor.poked.connect(_on_poked)
+	_motor.swatted.connect(_on_swatted)
 	_enter_mode()
 
 
@@ -170,6 +182,10 @@ func _enter_mode() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if annoyed_left > 0.0:
+		annoyed_left -= delta
+		if annoyed_left <= 0.0:
+			set_annoyed(0.0)
 	if _cleanse:
 		if _cleanse.step(delta):
 			return
@@ -516,13 +532,30 @@ func _count_back(delta: float) -> void:
 		go_home()
 
 
+## Annoyed for `seconds` (INF: till calmed), or calmed down with 0.
+func set_annoyed(seconds: float) -> void:
+	annoyed_left = maxf(seconds, 0.0)
+	_motor.swats_pokes = annoyed_left > 0.0
+	if _motor.visual:
+		_motor.visual.set(&"annoyed_hold", annoyed_left > 0.0)
+
+
+func is_annoyed() -> bool:
+	return annoyed_left > 0.0
+
+
 func _on_poked(by: CharacterMotor) -> void:
+	set_annoyed(maxf(annoyed_left, annoyed_time))
 	if mode == Mode.STATIC or by == null:
 		return
 	_poked_by = by
 	_stare_left = poked_stare
 	_walking = false
 	_turning = false
+
+
+func _on_swatted(by: CharacterMotor) -> void:
+	_on_poked(by)
 
 
 ## Poked: stopped, whipping round to stare at whoever did it.

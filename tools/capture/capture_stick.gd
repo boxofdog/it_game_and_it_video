@@ -1,8 +1,9 @@
 extends "res://tools/capture/capture_base.gd"
 ## The placeholder stick: the Imp walks up to it, picks it up, walks on to a
-## villager, pokes it twice (it jolts and turns to stare), then drops the
-## stick. Daylight (14:00), from the game camera, <out>/frame_*.png at 30 fps,
-## real speed; prints a crop round the action.
+## villager and pokes it (it jolts, turns to stare and is annoyed), then pokes
+## again: it swats the stick out of his hand onto the ground. Daylight
+## (14:00), from the game camera, <out>/frame_*.png at 30 fps, real speed;
+## prints a crop round the action.
 
 func run() -> void:
 	root.get_node("GameState").clock.set_time(14, 0)
@@ -31,9 +32,7 @@ func run() -> void:
 	player.hands.use()
 	await shoot(50, 2)
 	player.hands.use()
-	await shoot(60, 2)
-	player.hands.drop()
-	await shoot(60, 2)
+	await shoot(80, 2)
 
 
 ## Walk along `dir`, saving frames, until `done` says stop.

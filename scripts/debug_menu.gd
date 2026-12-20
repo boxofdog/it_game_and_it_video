@@ -387,6 +387,13 @@ func set_villager_subjugated(on: bool) -> void:
 			(b as VillagerBrain).stroll_now()
 
 
+## Villagers are annoyed till switched off: brow furrowed, swatting pokes
+## out of the poker's hand (see VillagerBrain).
+func set_villager_annoyed_mood(on: bool) -> void:
+	for b in _brains():
+		(b as VillagerBrain).set_annoyed(INF if on else 0.0)
+
+
 ## Villagers hold a scowl (on any head with a "scowl" key).
 func set_villager_scowl(on: bool) -> void:
 	_set_villager_visual(&"scowl_hold", on)
@@ -709,11 +716,12 @@ func _build() -> void:
 	grid = _section(box, "Animations", 3, "Closes the menu.")
 	for c in VILLAGER_ANIMS:
 		_button(grid, c[0], play_villagers.bind(c[1]))
-	grid = _section(box, "Moods", 1, "Subjugate plays the whole thing (closes the menu) and leaves them subjugated; Cleanse brings subjugated ones back. Subjugated stays on until switched off; a Testing villager sets off on a stroll to show it.")
+	grid = _section(box, "Moods", 1, "Subjugate plays the whole thing (closes the menu) and leaves them subjugated; Cleanse brings subjugated ones back. Subjugated and Annoyed stay on until switched off; a Testing villager sets off on a stroll to show subjugation.")
 	_button(grid, "Grumpy: stomp about for 10 s", grumpy_villagers)
 	_button(grid, "Subjugate: the whole sequence", subjugate_villagers)
 	_button(grid, "Cleanse: shot back to itself", cleanse_villagers)
 	_toggle(grid, "Subjugated: bowed, trudging", false, set_villager_subjugated)
+	_toggle(grid, "Annoyed: swats pokes away", false, set_villager_annoyed_mood)
 	grid = _section(box, "Face", 2)
 	_toggle(grid, "Scowl", false, set_villager_scowl)
 	_toggle(grid, "Cheery eyes", false, set_villager_cheery)

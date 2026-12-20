@@ -92,6 +92,12 @@ func poke(_target: Vector3) -> void:
 	pass
 
 
+## Swat at `at` (a world point: an item poked at it), the arm sweeping along
+## `across`: seconds till the hand meets it. Only rigged visuals show it.
+func swat(_at: Vector3, _across: Vector3) -> float:
+	return 0.0
+
+
 ## Point the head on its gimbal (within its limits), in degrees: + pitch looks
 ## down, + yaw to his left, + roll tips his head to his left. Zeros: ahead.
 func set_head_look(_pitch_deg := 0.0, _yaw_deg := 0.0, _roll_deg := 0.0) -> void:
