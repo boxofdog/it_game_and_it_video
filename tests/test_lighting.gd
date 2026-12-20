@@ -1,5 +1,7 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_lighting.gd.
+## Replace --headless with --rendering-driver vulkan --disable-render-loop
+## to check the rendered toon transitions as well.
 ## The lighting rig follows the world clock through the day cycle, putting
 ## each look on the range's environment, sun and lamps without editing the
 ## level's saved resources; the debug menu's clock drives it. Looks light the
@@ -18,7 +20,49 @@ func check(ok: bool, what: String) -> void:
 		failures += 1
 
 
+# Isolate the world shader from shadows, textures, fog and the terrain checker.
+# A flat face should brighten as one through both toon transitions.
+func _flat_sun() -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(32, 32)
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = view.size.x * ProjectSettings.get_setting("shader_globals/pixel_world_size").value
+	camera.position = Vector3.UP
+	camera.rotation_degrees.x = -90
+	view.add_child(camera)
+	var ground := MeshInstance3D.new()
+	ground.mesh = PlaneMesh.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/world_curved.gdshader")
+	mat.set_shader_parameter("albedo", Color(0.5, 0.5, 0.5))
+	ground.material_override = mat
+	view.add_child(ground)
+	var sun := DirectionalLight3D.new()
+	view.add_child(sun)
+	var previous := -1
+	for angle in [7, 8, 30, 33, 36]:
+		sun.rotation_degrees.x = -angle
+		await process_frame
+		RenderingServer.force_draw(false)
+		var image := view.get_texture().get_image()
+		var lo := 255
+		var hi := 0
+		for y in range(8, 24):
+			for x in range(8, 24):
+				var red := image.get_pixel(x, y).r8
+				lo = mini(lo, red)
+				hi = maxi(hi, red)
+		check(hi - lo <= 2 and lo > previous, "sun at %d degrees lights the plane evenly (%d..%d)" % [angle, lo, hi])
+		previous = hi
+	view.queue_free()
+
+
 func _initialize() -> void:
+	if DisplayServer.get_name() != "headless":
+		await _flat_sun()
 	var level := (load("res://scenes/levels/test_range.tscn") as PackedScene).instantiate()
 	var saved_env: Environment = level.get_node("WorldEnvironment").environment
 	var saved_fog := saved_env.fog_light_color
