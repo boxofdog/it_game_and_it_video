@@ -57,6 +57,17 @@ func _flat_sun() -> void:
 				hi = maxi(hi, red)
 		check(hi - lo <= 2 and lo > previous, "sun at %d degrees lights the plane evenly (%d..%d)" % [angle, lo, hi])
 		previous = hi
+	# At the same angle the character shader should alternate distinct shades.
+	mat.shader = preload("res://shaders/world_curved_hull.gdshader")
+	sun.rotation_degrees.x = -33
+	await process_frame
+	RenderingServer.force_draw(false)
+	var pixels := view.get_texture().get_image()
+	var contrast := 0
+	for y in range(14, 18):
+		for x in range(14, 18):
+			contrast += absi(pixels.get_pixel(x, y).r8 - pixels.get_pixel(x + 1, y).r8)
+	check(contrast / 16.0 >= 16.0, "character band has distinct adjacent pixels (%.1f levels)" % (contrast / 16.0))
 	view.queue_free()
 
 

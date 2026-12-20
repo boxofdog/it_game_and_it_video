@@ -53,13 +53,14 @@ varying vec3 wet_normal;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 // Facets this close to facing straight up (cosine) light as level ground.
 const float LEVEL_GROUND = 0.996;
-// Half-width of a toon transition in Lambert light.
-const float BAND_WIDTH = 0.06;
 #ifdef SMOOTH_SHADING
 const bool SMOOTH_NORMALS = true;
 #else
 const bool SMOOTH_NORMALS = false;
 #endif
+// Give rounded silhouettes room for a few rows of alternating shades.
+const float BAND_WIDTH = SMOOTH_NORMALS ? 0.105 : 0.06;
+const float EDGE_CONTRAST = 0.65;
 
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
@@ -129,10 +130,9 @@ void fragment() {
 #endif
 }
 
-// Round soft edges between adjacent shades. A single threshold crossing
-// can only change a pixel by one quarter of the edge's contrast.
-float edge_coverage(float coverage, float threshold) {
-	return floor(coverage * 4.0 + (1.0 - threshold)) * 0.25;
+// Keep the average brightness while choosing how distinctly the two shades read.
+float edge_coverage(float coverage, float threshold, float contrast) {
+	return mix(coverage, step(threshold, coverage), contrast);
 }
 
 float sun_through_clouds(vec2 xz, float time, float threshold) {
@@ -141,7 +141,7 @@ float sun_through_clouds(vec2 xz, float time, float threshold) {
 	}
 	float n = texture(cloud_tex, (xz + time * CLOUD_DRIFT) / CLOUD_SIZE).r;
 	float gap = smoothstep(cloud_edge - CLOUD_SOFT, cloud_edge + CLOUD_SOFT, n);
-	return mix(CLOUD_THROUGH, 1.0, edge_coverage(gap, threshold));
+	return mix(CLOUD_THROUGH, 1.0, edge_coverage(gap, threshold, EDGE_CONTRAST));
 }
 
 // The pixel that picks the dither threshold. The world's pattern is pinned to
@@ -158,12 +158,13 @@ vec2 dither_pixel(vec3 pos, mat4 inv_view, vec2 frag) {
 
 // Three toon bands. A moving sun changes the whole of a flat face at once:
 // use the average coverage there. Lamps and curved surfaces have spatial
-// gradients where a little ordered texture helps describe the edge.
+// gradients where ordered texture helps describe the edge.
 float toon_band(float d, float threshold, bool spatial_edge) {
 	vec2 coverage = clamp((d - vec2(0.12, 0.55)) / (2.0 * BAND_WIDTH) + 0.5, 0.0, 1.0);
 	if (spatial_edge) {
-		coverage.x = edge_coverage(coverage.x, threshold);
-		coverage.y = edge_coverage(coverage.y, threshold);
+		float contrast = SMOOTH_NORMALS ? 1.0 : EDGE_CONTRAST;
+		coverage.x = edge_coverage(coverage.x, threshold, contrast);
+		coverage.y = edge_coverage(coverage.y, threshold, contrast);
 	}
 	return dot(coverage, vec2(0.55, 0.45));
 }
@@ -184,9 +185,10 @@ void light() {
 		vec3 sky_light = dot(LIGHT_COLOR, LUMA) * cloud_color.rgb;
 		float sky_band = toon_band(up * 0.5 + 0.5, dither, SMOOTH_NORMALS);
 		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * sky_band * sky_light / PI;
-		// Fade the shadow as a whole around the globe, keeping texture on its edge.
+		// Use a lighter stipple for the broad fade around the globe.
 		float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
-		shadow = mix(edge_coverage(ATTENUATION, dither), 1.0, fade);
+		float edge = edge_coverage(ATTENUATION, dither, EDGE_CONTRAST);
+		shadow = mix(edge, 1.0, edge_coverage(fade, dither, 0.24));
 #ifndef SMOOTH_SHADING
 		if (wetness > 0.0) {
 			// A cool grazing reflection under cloud, a narrower sun reflection in gaps.

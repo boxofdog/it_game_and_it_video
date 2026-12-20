@@ -9,7 +9,7 @@ Each `.tres` here is a [LightingPreset](../../scripts/lighting/lighting_preset.g
 - The ambient colour is the shade and shadow colour: keep it cool (blue, violet, slate) against a warm or white sun.
 - `sun_heading` is the compass direction the light comes from: 0 south (+Z), 90 east (+X), -90 west. Morning sun from the east, noon from the south, evening from the west; at night it is the moon.
 - Any `sun_elevation` works: level ground lights as one plane, so a low sun gives long shadows without speckling.
-- The [toon light](../../shaders/world_curved_body.gdshaderinc) blends between bands across a whole flat face as the sun moves. Shadows, cloud edges, lamp falloff and curved character shading use subtle pixel dithering.
+- The [toon light](../../shaders/world_curved_body.gdshaderinc) blends between bands across a whole flat face as the sun moves. Curved characters alternate full shades across wider bands. Shadows, cloud edges and lamp falloff use softer dithering.
 - `clouds` (0..1) is the share of the ground under drifting cloud shadow; the sun lands only in the gaps. Under cloud the light is sky light from overhead in `cloud_color` (blue at dawn, near white by late morning), with object shadows almost gone; 1 is a full blanket, where the ambient is the main light (the key-over-fill rule then doesn't apply).
 - `dew` (0..1) darkens patches of grass and, more faintly, the forest floor. The wet surface reflects the sky and catches direct light as the viewing angle changes.
 - `practicals` (0..1) lights the lamps ([PracticalLight](../../scripts/lighting/practical_light.gd), e.g. the [lantern](../../scenes/props/lantern.tscn)).
