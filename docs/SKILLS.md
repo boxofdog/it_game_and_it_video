@@ -13,6 +13,7 @@ These are general routines that would carry over to any game project.
 | [test-suite](../.claude/skills/test-suite/SKILL.md) | suite · quick suite | Runs every test (about a minute) or just the changed area's. |
 | [measure-it](../.claude/skills/measure-it/SKILL.md) | measure it | Turns an eyeballed quality into a test in player-visible units. |
 | [bisect-failure](../.claude/skills/bisect-failure/SKILL.md) | bisect | Finds whose change broke a test before touching anything. |
+| [reset-and-reassess](../.claude/skills/reset-and-reassess/SKILL.md) | reset and reassess · step back · sanity check | Stops a snowballing rabbit hole, re-reads the actual request, drops sunk-cost detours and picks the simplest path. |
 | [durable-fix](../.claude/skills/durable-fix/SKILL.md) | durable fix | Fixes the cause so it survives reshaping or retexturing. |
 | [simplify](../.claude/skills/simplify/SKILL.md) | simplify · simplify *area* | Cleans up duplication, tangled logic and wasted work while preserving behavior. |
 | [owner-review](../.claude/skills/owner-review/SKILL.md) | proposal · park · hold · flavor | Keeps creative calls and writing with the owner. |
