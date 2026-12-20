@@ -54,24 +54,31 @@ func _initialize() -> void:
 	var visual := player.visual as GlbCharacterVisual
 	var sk := visual.guard.get_skeleton()
 	sk.skeleton_updated.connect(_measure.bind(sk, visual, player.get_node("VoidHead")))
-	for sign_x in [1, -1]:
-		wall.position = Vector3(sign_x * 0.2, 1, 0)
-		player.teleport(Vector3(-sign_x * 1.0, 0.02, -2))
-		player.facing_yaw = PI
-		for i in 20: await physics_frame
-		player.move_direction = Vector3(sign_x * 0.7, 0, 1).normalized()
-		for i in 45: await physics_frame
-		side = sign_x
-		intrusion = -INF
-		forward = INF
-		for i in 30: await physics_frame
-		player.move_direction = Vector3.BACK
-		for i in 30: await physics_frame
-		check(intrusion <= 0.002 and forward > 0.12 and intrusion > -0.09,
-			"side %d fist clearance %.3f, forward %.3f" % [side, -intrusion, forward])
-		side = 0
-		player.move_direction = Vector3.ZERO
-		for i in 25: await physics_frame
+	# Scenery built from CSG (the test wall, the house) braces him too.
+	var csg := CSGBox3D.new()
+	csg.use_collision = true
+	csg.size = box.size
+	player.get_parent().add_child(csg)
+	for side_wall: Node3D in [csg, wall]:
+		for sign_x in [1, -1]:
+			side_wall.position = Vector3(sign_x * 0.2, 1, 0)
+			(wall if side_wall == csg else csg).position = Vector3(0, -50, 0)  # out of the way
+			player.teleport(Vector3(-sign_x * 1.0, 0.02, -2))
+			player.facing_yaw = PI
+			for i in 20: await physics_frame
+			player.move_direction = Vector3(sign_x * 0.7, 0, 1).normalized()
+			for i in 45: await physics_frame
+			side = sign_x
+			intrusion = -INF
+			forward = INF
+			for i in 30: await physics_frame
+			player.move_direction = Vector3.BACK
+			for i in 30: await physics_frame
+			check(intrusion <= 0.002 and forward > 0.12 and intrusion > -0.09,
+				"%s side %d fist clearance %.3f, forward %.3f" % [side_wall.get_class(), side, -intrusion, forward])
+			side = 0
+			player.move_direction = Vector3.ZERO
+			for i in 25: await physics_frame
 	check(not events.has(&"bump"), "side contact never bonks")
 	player.teleport(Vector3(-3, 0.02, -2))
 	player.facing_yaw = -PI / 2

@@ -28,7 +28,7 @@
 | Visuals | [Interface](../scripts/characters/character_visual.gd) · [Animation](../scripts/characters/glb_character_visual.gd) · [Placeholders](../scenes/characters/visuals) | [Characters](../tests/test_characters.gd) · [Animation audit](../tests/test_animation_audit.gd) |
 | Models | [Authoring](../assets/models/README.md) · [Template](../assets/models/character_template) · [Rig generation](../tools/blender/rig_character_template.py) | [Parity](../tests/test_template_bodies.gd) |
 | Items | [Item](../scripts/items/item.gd) · [Hands](../scripts/items/item_holder.gd) · [Stick](../scripts/items/stick.gd) · [Stick scene](../scenes/items/stick.tscn) | [Items](../tests/test_items.gd) · [Capture](../tools/capture/capture_stick.gd) |
-| Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) |
+| Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) · [Wall brace capture](../tools/capture/capture_brace.gd) |
 | Expressions | [Face keys](../scripts/characters/blinker.gd) | [Poses](../tests/test_face_keys.gd) |
 | Effects | [Void head](../scripts/characters/void_head.gd) · [Puffs](../shaders/void_puff.gdshader) | |
 | Villagers and physics | [Brain and modes](../scripts/characters/villager_brain.gd) · [Ragdoll](../scripts/characters/ragdoll.gd) · [Fitting to the mesh](../scripts/characters/skin_fit.gd) · [Pose blending](../scripts/characters/pose_fade.gd) | [States](../tests/test_villager_states.gd) |

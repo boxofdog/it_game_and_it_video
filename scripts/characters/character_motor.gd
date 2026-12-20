@@ -631,11 +631,18 @@ func _probe_shoulders(delta: float) -> void:
 		_shoulder_ray.to = start + axis * 0.85
 		var hit := space.intersect_ray(_shoulder_ray)
 		var wall := Plane()
-		if not hit.is_empty() and hit.collider is StaticBody3D and absf(hit.normal.y) < 0.2:
+		if not hit.is_empty() and _is_scenery(hit.collider) and absf(hit.normal.y) < 0.2:
 			var normal: Vector3 = hit.normal
 			if axis.dot(normal) < -0.48 and not _faces_drop(-normal):
 				wall = Plane(normal, hit.position)
 		visual.set_side_contact(side, wall, delta)
+
+
+## Whether `collider` is fixed scenery he can brace on: anything solid that
+## isn't a moving body (a character, a ragdoll piece, a loose item). Static
+## bodies, the terrain and CSG walls (the test wall, the house) all count.
+static func _is_scenery(collider: Object) -> bool:
+	return collider is StaticBody3D or not collider is PhysicsBody3D
 
 
 ## Someone walked into this character: carry it along at `v` (if pushable).
