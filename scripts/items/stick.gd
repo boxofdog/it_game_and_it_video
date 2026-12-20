@@ -2,18 +2,15 @@ class_name Stick
 extends Item
 ## A placeholder stick for testing (a plain cylinder). Using it pokes: the
 ## holder thrusts it at the spot ahead (CharacterVisual.poke) and, as the
-## thrust lands, whoever is in front within its reach is poked
+## thrust lands, whoever the stick touches is poked
 ## (CharacterMotor.get_poked).
 
 ## Seconds from the start of a poke to when it lands, and to when it can
 ## poke again.
 @export var poke_lands := 0.09
 @export var poke_time := 0.45
-## How far either side of straight ahead (degrees) a poke still finds someone.
-@export var poke_angle := 35.0
-## How far the hand reaches out at full stretch (metres from the character's
-## middle); the stick reaches on past it.
-@export var arm_reach := 0.45
+## How close (metres) the stick has to come to someone for a poke to land.
+@export var poke_touch := 0.04
 ## How hard a poke nudges whoever it lands on (m/s, away from the poker).
 @export var poke_push := 1.5
 
@@ -47,25 +44,27 @@ func _physics_process(delta: float) -> void:
 		_poke_t = -1.0
 
 
-## Who a poke by `by` lands on now: the nearest other character in front
-## within the arm's and stick's reach (plus its own girth), or null.
+## Who a poke by `by` lands on now: the nearest other character the stick
+## touches anywhere from the hand to its tip, where it really is, so its
+## reach follows the arm's stretch and the stick's shape. Null for nobody.
 func poke_target(by: ItemHolder) -> CharacterMotor:
 	var me := by.motor
-	var ahead := by.facing()
-	var reach := arm_reach + front_reach()
+	var length := front_reach()
+	var along := CapsuleShape3D.new()
+	along.radius = poke_touch
+	along.height = length + poke_touch * 2.0
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = along
+	# The capsule stands along Y: lay it along the stick, grip to tip.
+	query.transform = global_transform * Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0.0, 0.0, grip.z - length * 0.5))
+	query.exclude = [me.get_rid()]
 	var best: CharacterMotor = null
 	var best_d := INF
-	for node in me.get_tree().get_nodes_in_group(CharacterMotor.GROUP):
-		var other := node as CharacterMotor
-		if other == null or other == me or not other.present:
+	for hit in get_world_3d().direct_space_state.intersect_shape(query, 16):
+		var other := hit.collider as CharacterMotor
+		if other == null or not other.present:
 			continue
-		var to := other.global_position - me.global_position
-		if absf(to.y) > 1.0:
-			continue
-		to.y = 0.0
-		var d := to.length()
-		if d > reach + other.girth() or (d > 0.01 and rad_to_deg(ahead.angle_to(to)) > poke_angle):
-			continue
+		var d := other.global_position.distance_to(me.global_position)
 		if d < best_d:
 			best = other
 			best_d = d

@@ -25,7 +25,8 @@ func run() -> void:
 	await shoot(10, 2)
 	player.hands.pick_up()
 	await shoot(24, 2)
-	await _walk(right, func() -> bool: return villager.global_position.distance_to(player.global_position) < 1.15)
+	# Close enough for the stick's tip (about 0.7 m out at full stretch) to land.
+	await _walk(right, func() -> bool: return villager.global_position.distance_to(player.global_position) < 0.62 + villager.girth())
 	await shoot(16, 2)
 	player.hands.use()
 	await shoot(50, 2)

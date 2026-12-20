@@ -105,6 +105,9 @@ const PIVOT_PLANT := 0.25
 @export var shake_time: float = 1.2
 ## How slow you get just before the water becomes deadly (0.5 = half speed).
 @export_range(0.1, 1.0, 0.05) var deep_water_speed: float = 0.45
+## How far the fitted collision stands clear of the mesh (metres; see
+## _fit_collision).
+@export var collision_margin: float = 0.02
 ## Poked (get_poked): how fast it jolts up off the ground (m/s).
 @export var poke_hop: float = 1.4
 
@@ -230,7 +233,59 @@ func set_visual(scene: PackedScene) -> CharacterVisual:
 func _attach_visual(v: CharacterVisual) -> void:
 	visual = v
 	visual.set_facing(facing_yaw)
+	_fit_collision()
 	visual_changed.emit(visual)
+
+
+## Fit the body's collision to its model, so it follows the art: a capsule
+## as wide as the torso (the skin on the ragdoll's hips and midsection) from
+## the ground up to the middle of the head, and a ball as wide as the head
+## round its middle, each `collision_margin` clear of the mesh. Arms and legs
+## are left out (the arms give way at walls). A visual without a rig keeps
+## the scene's capsule.
+func _fit_collision() -> void:
+	var col := get_node_or_null(^"Collision") as CollisionShape3D
+	var sk := visual.get_skeleton() if visual else null
+	if col == null or sk == null:
+		return
+	var to_body := global_transform.affine_inverse() * sk.global_transform
+	var torso := 0.0
+	var head_radius := 0.0
+	var head_low := INF
+	var head_high := -INF
+	var by_bone := SkinFit.points_by_bone(sk)
+	for b: int in by_bone:
+		var piece := Ragdoll.piece_of(sk, b)
+		if piece not in ["hips", "midsection", "head"]:
+			continue
+		for q: Vector3 in by_bone[b]:
+			var p := to_body * q
+			var out := Vector2(p.x, p.z).length()
+			if piece == "head":
+				head_radius = maxf(head_radius, out)
+				head_low = minf(head_low, p.y)
+				head_high = maxf(head_high, p.y)
+			else:
+				torso = maxf(torso, out)
+	if torso <= 0.0 or head_radius <= 0.0:
+		return
+	var head := Vector3(0.0, (head_low + head_high) * 0.5, 0.0)
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = torso + collision_margin
+	capsule.height = maxf(head.y, capsule.radius * 2.0)
+	col.shape = capsule
+	col.position = Vector3(0.0, capsule.height * 0.5, 0.0)
+	var ball_col := get_node_or_null(^"HeadCollision") as CollisionShape3D
+	if ball_col == null:
+		ball_col = CollisionShape3D.new()
+		ball_col.name = "HeadCollision"
+		add_child(ball_col)
+	var ball := SphereShape3D.new()
+	ball.radius = head_radius + collision_margin
+	ball_col.shape = ball
+	ball_col.position = Vector3(0.0, head.y, 0.0)
+	ball_col.disabled = col.disabled
+	visual.lip_distance = breadth()
 
 
 ## A named attachment point (see CharacterVisual.ATTACH_*), or null.
@@ -266,14 +321,22 @@ var present := true:
 var _present_layers := Vector2i.ZERO
 
 
-## How far its body reaches out from its middle (metres): its collision
-## shape's radius.
+## How far its body reaches out from its middle (metres): its body capsule's
+## radius (the head may be wider; see breadth).
 func girth() -> float:
-	for child in get_children():
-		var col := child as CollisionShape3D
-		if col and col.shape and "radius" in col.shape:
-			return col.shape.radius
-	return 0.3
+	var col := get_node_or_null(^"Collision") as CollisionShape3D
+	return col.shape.radius if col and col.shape and "radius" in col.shape else 0.3
+
+
+## How far any of its collision reaches out from its middle (metres): the
+## head ball, when the head is wider than the body. Walls and cliff barriers
+## stop its middle this far off.
+func breadth() -> float:
+	var widest := 0.0
+	for col in find_children("*", "CollisionShape3D", false, false):
+		if col.shape and "radius" in col.shape:
+			widest = maxf(widest, col.shape.radius)
+	return widest if widest > 0.0 else girth()
 
 
 ## Poked by `by` (Stick): a startled jolt up and a nudge along `push` (m/s),

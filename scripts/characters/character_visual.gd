@@ -24,6 +24,9 @@ const FIST_RADIUS := 0.08
 var blinker: Blinker
 ## Direction toward the drop during a sustained one-foot balance.
 var ledge_direction := Vector3.ZERO
+## How far short of a cliff's lip its middle stops (metres): its collision's
+## widest reach, set by the motor. Ledge stances step on from there.
+var lip_distance := 0.35
 ## The pace (m/s) he's being asked for right now (the stick), set by the motor
 ## before update_locomotion; -1 if unknown. A slow pace asked for picks a
 ## careful gait; easing through it on the way up or down doesn't.

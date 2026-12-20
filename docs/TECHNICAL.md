@@ -31,7 +31,7 @@
 | Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) |
 | Expressions | [Face keys](../scripts/characters/blinker.gd) | [Poses](../tests/test_face_keys.gd) |
 | Effects | [Void head](../scripts/characters/void_head.gd) · [Puffs](../shaders/void_puff.gdshader) | |
-| Villagers and physics | [Brain and modes](../scripts/characters/villager_brain.gd) · [Ragdoll](../scripts/characters/ragdoll.gd) · [Pose blending](../scripts/characters/pose_fade.gd) | [States](../tests/test_villager_states.gd) |
+| Villagers and physics | [Brain and modes](../scripts/characters/villager_brain.gd) · [Ragdoll](../scripts/characters/ragdoll.gd) · [Fitting to the mesh](../scripts/characters/skin_fit.gd) · [Pose blending](../scripts/characters/pose_fade.gd) | [States](../tests/test_villager_states.gd) |
 | Stairs | [Limb contacts](../scripts/characters/stair_contacts.gd) | [Crossings](../tests/test_stairs.gd) |
 
 ## World and saves

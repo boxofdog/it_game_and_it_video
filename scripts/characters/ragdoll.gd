@@ -451,9 +451,9 @@ func _set_motor_active(on: bool) -> void:
 	_motor.frozen = not on
 	_motor.velocity = Vector3.ZERO
 	_motor.set_physics_process(on)
-	var shape := _motor.get_node_or_null("Collision") as CollisionShape3D
-	if shape:
-		shape.set_deferred("disabled", not on)
+	for child in _motor.get_children():
+		if child is CollisionShape3D:
+			child.set_deferred("disabled", not on)
 	if not on:
 		_update_outline(1.0)
 
@@ -509,6 +509,14 @@ func _build(sk: Skeleton3D) -> void:
 				a.add_collision_exception_with(b)
 
 
+## The ragdoll piece bone `bone` rides on: itself or its nearest ancestor in
+## LAYOUT (a hand on its forearm, the belly on the hips), or "" for none.
+static func piece_of(sk: Skeleton3D, bone: int) -> String:
+	while bone >= 0 and not LAYOUT.has(sk.get_bone_name(bone)):
+		bone = sk.get_bone_parent(bone)
+	return sk.get_bone_name(bone) if bone >= 0 else ""
+
+
 ## Fits each ragdoll piece to the mesh it carries, so the model never sinks
 ## into the ground with its shapes resting on it. Every skinned vertex goes
 ## to the piece its strongest bone rides on (a hand to its forearm, the belly
@@ -518,61 +526,25 @@ func _build(sk: Skeleton3D) -> void:
 ## {centre: Vector3, radius: float, height: float (0 = a ball)}.
 func _fit_to_mesh(sk: Skeleton3D) -> Dictionary:
 	var points := {}  # bone name -> PackedVector3Array in that bone's frame
-	var owner_of := {}  # skeleton bone index -> ragdoll piece name
 	var piece_inv := {}  # ragdoll piece name -> bone rest inverse
 	for piece in LAYOUT:
 		var bi := sk.find_bone(piece)
 		if bi >= 0:
 			piece_inv[piece] = sk.get_bone_global_rest(bi).affine_inverse()
-	for b in sk.get_bone_count():
-		var j := b
-		while j >= 0 and not LAYOUT.has(sk.get_bone_name(j)):
-			j = sk.get_bone_parent(j)
-		if j >= 0:
-			owner_of[b] = sk.get_bone_name(j)
-	for node in sk.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.skin == null or mi.mesh == null:
+	var by_bone := SkinFit.points_by_bone(sk)
+	for b: int in by_bone:
+		var piece := piece_of(sk, b)
+		if piece == "":
 			continue
-		var binds: Array[int] = []
-		var bind_xf: Array[Transform3D] = []
-		for k in mi.skin.get_bind_count():
-			var bone := mi.skin.get_bind_bone(k)
-			if bone < 0:
-				bone = sk.find_bone(mi.skin.get_bind_name(k))
-			binds.append(bone)
-			bind_xf.append(sk.get_bone_global_rest(bone) * mi.skin.get_bind_pose(k) if bone >= 0 else Transform3D())
-		for surface in mi.mesh.get_surface_count():
-			var arrays := mi.mesh.surface_get_arrays(surface)
-			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var bones = arrays[Mesh.ARRAY_BONES]
-			var weights = arrays[Mesh.ARRAY_WEIGHTS]
-			if bones == null or weights == null or verts.is_empty():
-				continue
-			var per := (bones as PackedInt32Array).size() / verts.size()
-			for v in verts.size():
-				var best := 0
-				for w in per:
-					if weights[v * per + w] > weights[v * per + best]:
-						best = w
-				var k: int = bones[v * per + best]
-				if k >= binds.size() or binds[k] < 0 or not owner_of.has(binds[k]):
-					continue
-				var piece: String = owner_of[binds[k]]
-				var in_skel := bind_xf[k] * verts[v]
-				var local: Vector3 = (piece_inv[piece] as Transform3D) * in_skel
-				if not points.has(piece):
-					points[piece] = PackedVector3Array()
-				points[piece].append(local)
+		if not points.has(piece):
+			points[piece] = PackedVector3Array()
+		var inv: Transform3D = piece_inv[piece]
+		for q: Vector3 in by_bone[b]:
+			points[piece].append(inv * q)
 	var fits := {}
 	for piece in points:
 		var pts: PackedVector3Array = points[piece]
-		var lo := pts[0]
-		var hi := pts[0]
-		for q in pts:
-			lo = lo.min(q)
-			hi = hi.max(q)
-		var mid := (lo + hi) * 0.5
+		var mid := SkinFit.middle(pts)
 		if piece == "head":
 			var r := 0.0
 			for q in pts:

@@ -151,8 +151,11 @@ var _spin_phase := 0.0
 ## (rad/s), growing by `jostle_growth` for each recent reversal.
 @export var jostle_kick: float = 3.0
 @export var jostle_growth: float = 0.35
-## Extra reach of the last little step, within the collision capsule.
-@export_range(0.0, 0.15, 0.005) var teeter_reach := 0.115
+## How far short of the lip the last little step of a teeter lands
+## (metres), whatever the body's size (see lip_distance).
+@export_range(0.0, 0.4, 0.005) var teeter_gap := 0.235
+## How far short of the lip he stands once perched on the support peg.
+@export_range(0.0, 0.4, 0.005) var perch_gap := 0.125
 @export_group("Banking")
 ## Degrees of lean per m/s² of sideways (turning) acceleration.
 @export var bank_per_ms2: float = 1.2
@@ -439,6 +442,7 @@ static func _spin_center(anim: Animation) -> float:
 func _add_bone_attachments(skeletons: Array) -> void:
 	for skeleton: Skeleton3D in skeletons:
 		var skull := skeleton.find_bone("skull")
+		var by_bone := {}  # skinned vertices by bone, read once if a hand needs them
 		for i in skeleton.get_bone_count():
 			var key := FollowThrough._key(skeleton.get_bone_name(i))
 			if not BONE_ATTACHMENTS.has(key) or get_attachment(BONE_ATTACHMENTS[key]):
@@ -451,6 +455,13 @@ func _add_bone_attachments(skeletons: Array) -> void:
 				# at the neck.
 				bone_attach.bone_name = skeleton.get_bone_name(skull)
 				point.position.y = -_rise(skeleton, i, skull)
+			elif BONE_ATTACHMENTS[key] in [ATTACH_HAND_L, ATTACH_HAND_R]:
+				# Held things sit in the middle of the fist, not at the wrist
+				# the bone starts from.
+				if by_bone.is_empty():
+					by_bone = SkinFit.points_by_bone(skeleton)
+				if by_bone.has(i):
+					point.position = skeleton.get_bone_global_rest(i).affine_inverse() * SkinFit.middle(by_bone[i])
 			skeleton.add_child(bone_attach)
 			point.name = String(BONE_ATTACHMENTS[key])
 			bone_attach.add_child(point)
@@ -562,14 +573,14 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		var holding := ledge_direction != Vector3.ZERO
 		if holding:
 			if _balance.teeter <= 0.0:
-				_ledge_step = ledge_direction * teeter_reach
+				_ledge_step = ledge_direction * _step_to(teeter_gap)
 			_perch_direction = ledge_direction
 		if transition == &"pivot_l" and not holding:
 			# Fade the balance pose through the first half of the turn.
 			_balance.teeter = maxf(0.0, _balance.teeter - 1.5 * delta)
 		_balance.update(_immersion, speed, delta, holding)
 		# Keep the last step aimed at the lip even if he turns away mid-catch.
-		var reach := _ledge_step.lerp(_perch_direction * 0.225, smoothstep(0.0, 1.0, _balance.perch))
+		var reach := _ledge_step.lerp(_perch_direction * _step_to(perch_gap), smoothstep(0.0, 1.0, _balance.perch))
 		var step := reach * _balance.balance_weight()
 		position.x = step.x
 		position.z = step.z
@@ -854,6 +865,12 @@ func _update_subjugating(delta: float) -> void:
 	_follow.reach_straight = lerpf(1.0, _held_straight, _strain)
 
 
+## How far a ledge step reaches on from the body's middle to land `gap`
+## short of the lip.
+func _step_to(gap: float) -> float:
+	return maxf(0.0, lip_distance - gap)
+
+
 func poke(target: Vector3) -> void:
 	_poke_t = 0.0
 	_poke_target = target
@@ -977,7 +994,7 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 		&"teeter":
 			if _balance:
 				_end_transition()
-				_ledge_step = Basis(Vector3.UP, rotation.y) * Vector3.FORWARD * teeter_reach
+				_ledge_step = Basis(Vector3.UP, rotation.y) * Vector3.FORWARD * _step_to(teeter_gap)
 				_balance.begin_teeter()
 				_lean_vel += 95.0
 				blink()

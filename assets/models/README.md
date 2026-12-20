@@ -27,7 +27,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 
 ## Rig
 
-- Aim for a stubby 1.1–1.3 m character within the locomotion capsule. Put the origin on the floor between the feet. Apply mesh and armature transforms. Limit each vertex to four bone influences.
+- Aim for a stubby 1.1–1.3 m character. Its collision is fitted to the torso and head as it loads. Put the origin on the floor between the feet. Apply mesh and armature transforms. Limit each vertex to four bone influences.
 - Spine runs from `hips` through optional `lower_back` and `midsection` to `chest`, then `head` at the neck. Share chest movement down the spine.
 - Use Blender’s `.L` and `.R` suffixes. Legs run from `thigh` to `shin` to `foot` at the ankle.
 - Arms run from `upper_arm` through `forearm` to `hand`. Distribute bends over `forearm_mid` and `forearm_end`. Preserve the round cross-section.

@@ -97,7 +97,10 @@ func _initialize() -> void:
 			peak = maxf(peak, visual._balance.balance_weight())
 			nearest = minf(nearest, -visual.global_position.z)
 		if x < 0:
-			check(nearest > 0.2 and nearest < 0.26 and player.position.z <= -0.349,
+			# The barrier stops his middle his breadth short of the lip; the
+			# step lands the teeter's gap short of it, whatever his size.
+			var blocked := player.position.z <= 0.001 - player.breadth()
+			check(absf(nearest - visual.teeter_gap) < 0.03 and blocked,
 				"ledge step leaves %.3f m to lip with capsule still blocked" % nearest)
 			check(is_zero_approx(visual.position.z), "step settles back over capsule")
 			check(spine_min < -0.02 and spine_max > 0.02,
@@ -120,7 +123,8 @@ func _initialize() -> void:
 			check(low > 0.99 and high < 1.01, "steady body scale (%.3f to %.3f)" % [low, high])
 			check(tuck > 12.0 and tip_back > 12.0, "head tucks %.1f and tips back %.1f degrees relative to chest" % [tuck, tip_back])
 			check(swings >= 5 and swings <= 7, "slow balance (%d half swings in 7 seconds)" % swings)
-			check(player.ledge_direction != Vector3.ZERO and visual.global_position.z > -0.15 and player.position.z <= -0.349,
+			check(player.ledge_direction != Vector3.ZERO and absf(visual.global_position.z + visual.perch_gap) < 0.03 \
+					and player.position.z <= 0.001 - player.breadth(),
 				"pushing in holds the closer stance after letting go")
 			check(spine_max - spine_min > 0.27 and not visual.is_playing_action(), "keeps wobbling through idle")
 			check(lifted > 0.07 and planted < 0.07, "one foot up %.3f, planted foot %.3f" % [lifted, planted])

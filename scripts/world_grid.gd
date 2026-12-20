@@ -143,6 +143,10 @@ const GROUND_LEGEND := {
 		_queue_rebuild()
 ## How far the invisible cliff barriers reach above the top of a cliff.
 @export var barrier_height: float = 3.0
+## How deep the solid slabs under flat ground go, and how far the boxes
+## bridging their seams reach either side (see _build_slabs).
+@export var slab_depth: float = 0.5
+@export var slab_seam: float = 0.15
 ## How many tiles of forest / lake to draw past the edge of the map.
 @export var outer_margin: int = 16:
 	set(value):
@@ -217,6 +221,7 @@ var _tree := PackedByteArray()  # lone trees standing in the clearing
 var _mesh_instance: MeshInstance3D
 var _body: StaticBody3D
 var _collision: CollisionShape3D
+var _slabs: Array[CollisionShape3D] = []
 var _trees: MultiMeshInstance3D
 var _tree_body: StaticBody3D
 var _terrain_material: StandardMaterial3D
@@ -746,6 +751,7 @@ func rebuild() -> void:
 	shape.backface_collision = true
 	shape.set_faces(collision)
 	_collision.shape = shape
+	_build_slabs()
 
 	_build_trees()
 
@@ -755,6 +761,89 @@ func rebuild() -> void:
 		curve.apply_to(_mesh_instance)
 		curve.apply_to(_trees)
 	rebuilt.emit()
+
+
+## Back flat ground with solid boxes under its surface, so small or thin
+## things can't sink through the paper-thin triangles (a thin dropped stick
+## often fell through them). Flat tiles at the same height merge into as few
+## big rectangles as fit, and a narrow box straddles each seam between two of
+## them: along a bare seam each slab pushes a sunk thing out sideways, and
+## the two cancel. Slopes, stairs and inset holes keep only the surface.
+func _build_slabs() -> void:
+	for slab in _slabs:
+		slab.queue_free()
+	_slabs.clear()
+	var tops := {}  # cell -> its flat top's height
+	for z in depth:
+		for x in width:
+			var cell := Vector2i(x, z)
+			if _kind[_i(cell)] in [Kind.RAMP, Kind.STAIRS] or objects.is_inset(cell):
+				continue
+			var c := _corners(x, z)
+			if c[0] == c[1] and c[0] == c[2] and c[0] == c[3]:
+				tops[cell] = c[0]
+	var owner_of := {}  # cell -> which slab it's in
+	for z in depth:
+		for x in width:
+			var start := Vector2i(x, z)
+			if not tops.has(start) or owner_of.has(start):
+				continue
+			var h: float = tops[start]
+			var free_at := func(cell: Vector2i) -> bool:
+				return tops.get(cell, NAN) == h and not owner_of.has(cell)
+			var across := 1
+			while free_at.call(start + Vector2i(across, 0)):
+				across += 1
+			var down := 1
+			while range(across).all(func(i: int) -> bool: return free_at.call(start + Vector2i(i, down))):
+				down += 1
+			for j in down:
+				for i in across:
+					owner_of[start + Vector2i(i, j)] = _slabs.size()
+			_add_slab(Rect2(Vector2(x, z), Vector2(across, down)), h)
+	for along: Vector2i in [Vector2i(0, 1), Vector2i(1, 0)]:
+		_bridge_seams(tops, owner_of, along)
+
+
+# Narrow boxes across the seams between slabs that run `along` (a seam on
+# the west edge of cells runs along +Z). Each straddles a run of seam
+# `slab_seam` either side, and carries on that far past an end where the
+# ground beyond is the same flat height.
+func _bridge_seams(tops: Dictionary, owner_of: Dictionary, along: Vector2i) -> void:
+	var across := Vector2i(along.y, along.x)
+	var seam_at := func(cell: Vector2i) -> bool:
+		var other := cell - across
+		return owner_of.has(cell) and owner_of.has(other) and owner_of[cell] != owner_of[other] \
+				and tops[cell] == tops[other]
+	var flat_pair := func(cell: Vector2i, h: float) -> bool:
+		return tops.get(cell, NAN) == h and tops.get(cell - across, NAN) == h
+	var reach := slab_seam / TILE_SIZE
+	for cell: Vector2i in owner_of:
+		if not seam_at.call(cell):
+			continue
+		var h: float = tops[cell]
+		if seam_at.call(cell - along) and tops[cell - along] == h:
+			continue  # not the first cell of a run
+		var length := 1
+		while seam_at.call(cell + along * length) and tops[cell + along * length] == h:
+			length += 1
+		var lead := reach if flat_pair.call(cell - along, h) else 0.0
+		var tail := reach if flat_pair.call(cell + along * length, h) else 0.0
+		var from := Vector2(cell) - Vector2(along) * lead - Vector2(across) * reach
+		var size := Vector2(along) * (length + lead + tail) + Vector2(across) * reach * 2.0
+		_add_slab(Rect2(from, size), h)
+
+
+# A solid box under `cells` (a rectangle in tile units) whose top is at `top`.
+func _add_slab(cells: Rect2, top: float) -> void:
+	var box := BoxShape3D.new()
+	box.size = Vector3(cells.size.x * TILE_SIZE, slab_depth, cells.size.y * TILE_SIZE)
+	var slab := CollisionShape3D.new()
+	slab.shape = box
+	var middle := _origin() + cells.get_center() * TILE_SIZE
+	slab.position = Vector3(middle.x, top - slab_depth * 0.5, middle.y)
+	_body.add_child(slab)
+	_slabs.append(slab)
 
 
 ## The ground round an oval hole: the footprint's flat top with the oval cut

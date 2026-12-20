@@ -43,7 +43,8 @@ func _initialize() -> void:
 	check(stick.freeze and stick.holder == null, "it falls, settles and lies still")
 	check(absf(stick.global_basis.z.y) < 0.1, "lying flat (its length %.2f off level)" % stick.global_basis.z.y)
 	var ground := _ground_under(stick.global_position)
-	check(absf(stick.global_position.y - ground - 0.03) < 0.03, "on the ground (%.3f m above it)" % (stick.global_position.y - ground))
+	var lie := _half_thickness(stick)
+	check(absf(stick.global_position.y - ground - lie) < 0.02, "on the ground (%.3f m above it)" % (stick.global_position.y - ground))
 	var resting := stick.global_position
 	controller.process_mode = Node.PROCESS_MODE_DISABLED
 	var across := stick.global_basis.x.slide(Vector3.UP).normalized()
@@ -71,32 +72,43 @@ func _initialize() -> void:
 
 	print("Poking")
 	var ahead := player.hands.facing()
-	villager.teleport(player.global_position + ahead * 1.1)
-	villager.facing_yaw = player.facing_yaw  # facing away from him
+	villager.teleport(player.global_position - ahead * 3.0)  # well out of the way
 	for i in 30: await physics_frame
 	var pokes := [0]
 	villager.poked.connect(func(by: CharacterMotor) -> void:
 		if by == player: pokes[0] += 1)
 	var glb := player.visual as GlbCharacterVisual
 	var rest := (hand.global_position - player.global_position).dot(ahead)
-	var start_y := villager.global_position.y
 	controller.process_mode = Node.PROCESS_MODE_INHERIT
 	await _press(&"use_item")
 	check(stick.poking(), "the action button pokes")
 	check(not player.hands.use(), "no second poke till the first is done")
 	var stretch := 0.0
 	var out := 0.0
-	var hop := 0.0
+	var tip := 0.0  # how far ahead of his middle the stick's tip gets
+	var front := Vector3(0, 0, stick.grip.z - stick.front_reach())
 	for i in 40:
 		await process_frame
 		if glb:
 			stretch = maxf(stretch, glb.poke_amount())
 		out = maxf(out, (hand.global_position - player.global_position).dot(ahead) - rest)
-		hop = maxf(hop, villager.global_position.y - start_y)
+		tip = maxf(tip, (stick.global_transform * front - player.global_position).dot(ahead))
 	if glb:
 		check(stretch > 0.95, "the arm thrusts to full stretch (%.2f)" % stretch)
 	check(out > 0.12, "the hand drives out ahead (%.2f m)" % out)
-	check(pokes[0] == 1, "it lands on the villager in front, once (%d)" % pokes[0])
+	check(pokes[0] == 0 and not stick.poking() and player.hands.can_act(), "a poke at nothing lands on nobody")
+
+	# Where the tip really gets to decides who's in reach.
+	villager.teleport(player.global_position + ahead * (tip - 0.06 + villager.girth()))
+	villager.facing_yaw = player.facing_yaw  # facing away from him
+	for i in 30: await physics_frame
+	var start_y := villager.global_position.y
+	var hop := 0.0
+	check(player.hands.use(), "pokes again")
+	for i in 40:
+		await process_frame
+		hop = maxf(hop, villager.global_position.y - start_y)
+	check(pokes[0] == 1, "it lands on the villager just within the tip's reach (%.2f m), once (%d)" % [tip, pokes[0]])
 	check(hop > 0.02, "the villager jolts up (%.3f m)" % hop)
 	for i in 30: await physics_frame
 	var to := player.global_position - villager.global_position
@@ -110,11 +122,13 @@ func _initialize() -> void:
 	player.hands.use()
 	for i in 40: await physics_frame
 	check(pokes[0] == 0, "nobody behind him is poked")
-	villager.teleport(player.global_position + ahead * 2.5)
+	villager.teleport(player.global_position + ahead * (tip + 0.1 + villager.girth()))
 	for i in 10: await physics_frame
 	player.hands.use()
 	for i in 40: await physics_frame
-	check(pokes[0] == 0, "nor anybody out of reach")
+	check(pokes[0] == 0, "nor anybody just past the tip")
+	villager.teleport(player.global_position - ahead * 3.0)  # clear of the drop
+	for i in 10: await physics_frame
 
 	print("Dropping it")
 	await _press(&"pick_up")
@@ -125,7 +139,7 @@ func _initialize() -> void:
 		if stick.freeze:
 			break
 	ground = _ground_under(stick.global_position)
-	check(stick.freeze and absf(stick.global_position.y - ground - 0.03) < 0.03, "it falls and lies still on the ground")
+	check(stick.freeze and absf(stick.global_position.y - ground - lie) < 0.02, "it falls and lies still on the ground (%.3f m above it)" % (stick.global_position.y - ground))
 	check(Vector2(stick.global_position.x - player.global_position.x, stick.global_position.z - player.global_position.z).length() < 1.2, "at his feet")
 
 	print("Villagers carry and poke too")
@@ -134,7 +148,7 @@ func _initialize() -> void:
 	for i in 10: await physics_frame
 	check(villager.hands.pick_up(), "a villager picks it up")
 	var vahead := villager.hands.facing()
-	player.teleport(villager.global_position + vahead * 1.0)
+	player.teleport(villager.global_position + vahead * (tip - 0.06 + player.girth()))
 	for i in 10: await physics_frame
 	var poked_imp := [0]
 	player.poked.connect(func(by: CharacterMotor) -> void:
@@ -145,6 +159,23 @@ func _initialize() -> void:
 	villager.ragdoll.go_limp(Vector3(0, 0, 1))
 	for i in 5: await physics_frame
 	check(villager.hands.held == null and stick.holder == null, "going limp lets go of it")
+
+	print("Dropped any which way")
+	# Thin sticks dropped at once on tile corners and edges, where the ground's
+	# slabs meet, tipped and turned every which way: none sinks through.
+	var drops: Array[Item] = []
+	for i in 24:
+		var drop := stick.duplicate() as Item
+		player.get_parent().add_child(drop)
+		var turn := Basis(Vector3.UP, deg_to_rad(37.0 * (i % 5))) * Basis(Vector3.RIGHT, -deg_to_rad(12.0 * (i % 4)))
+		drop.global_transform = Transform3D(turn, Vector3(float(i % 6), 0.35, 6.0 + float(i / 6) + 0.5 * (i % 2)))
+		drop.freeze = false
+		drops.append(drop)
+	for i in 150: await physics_frame
+	var grid := root.find_child("WorldGrid", true, false) as WorldGrid
+	var sunk := drops.filter(func(d: Item) -> bool:
+		return d.global_position.y < grid.get_surface_height(grid.world_to_cell(d.global_position)) - 0.01)
+	check(sunk.is_empty(), "none sinks into the ground (%d of %d did)" % [sunk.size(), drops.size()])
 	_finish()
 
 
@@ -187,3 +218,10 @@ func _steer(dir: Vector3, frames: int) -> void:
 func _finish() -> void:
 	print("%d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## Half the stick's thickness: how high its middle lies off the ground.
+func _half_thickness(item: Item) -> float:
+	var col := item.get_node("Collision") as CollisionShape3D
+	return col.shape.get_debug_mesh().get_aabb().size.y * 0.5
+
