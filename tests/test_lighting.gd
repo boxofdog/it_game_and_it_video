@@ -61,6 +61,19 @@ func _initialize() -> void:
 	player.visible = false
 	check(not mist.contacts().has(player.global_position), "a hidden character doesn't")
 	player.visible = true
+
+	print("Ground dew")
+	var terrain := grid.terrain_mesh_instance()
+	var ground := terrain.get_active_material(0) as ShaderMaterial
+	var water := terrain.get_active_material(1) as ShaderMaterial
+	check(ground.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "terrain_dew"), "the world shader compiles with terrain dew")
+	check(ground.get_shader_parameter("terrain_dew") and not water.get_shader_parameter("terrain_dew"), "only terrain reads the dryness mask")
+	var grass := grid._top_color(Vector2i.ZERO, WorldGrid.Kind.GRASS).a
+	var forest := grid._top_color(Vector2i.ZERO, WorldGrid.Kind.FOREST).a
+	check(grass < forest and forest < 1.0, "grass catches more dew than the forest floor")
+	for kind in [WorldGrid.Kind.PATH, WorldGrid.Kind.SAND, WorldGrid.Kind.RAMP, WorldGrid.Kind.STAIRS, WorldGrid.Kind.WATER, WorldGrid.Kind.LAKE]:
+		check(grid._top_color(Vector2i.ZERO, kind).a == 1.0, "%s stays free of dew" % WorldGrid.Kind.keys()[kind])
+
 	print("The debug menu's clock drives the light")
 	var buttons := menu.find_children("*", "Button", true, false)
 	for key: Array in line:

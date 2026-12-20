@@ -925,6 +925,11 @@ func _top_color(cell: Vector2i, kind: Kind) -> Color:
 		_: col = grass_color.lightened(0.06 * get_level(cell))  # higher ground is a touch lighter
 	if show_tile_checker and in_bounds(cell) and kind != Kind.WATER and kind != Kind.LAKE and kind != Kind.FOREST and (cell.x + cell.y) % 2 == 0:
 		col = col.darkened(0.035)
+	# Terrain is opaque. Its spare vertex alpha records how dry a surface stays.
+	match kind:
+		Kind.GRASS: col.a = 0.0
+		Kind.FOREST: col.a = 0.55
+		_: col.a = 1.0
 	return col
 
 
@@ -941,6 +946,7 @@ static func _vertex_color_material(roughness: float, occlusion_fade := false) ->
 func _get_terrain_material() -> Material:
 	if _terrain_material == null:
 		_terrain_material = _vertex_color_material(1.0)
+		_terrain_material.set_meta("terrain_dew", true)
 	return _terrain_material
 
 

@@ -63,8 +63,7 @@ extends Resource
 @export var mist_color := Color(0.97, 0.94, 0.96)
 @export_range(0.0, 1.0) var mist_opacity := 0.55
 @export var mist_height := 0.35
-## Dew on level ground (0..1): scattered pixels that catch the sky's light and
-## blink.
+## Moisture on grass and forest floor, from dry (0) to full dew (1).
 @export_range(0.0, 1.0) var dew := 0.0
 
 @export_group("Lamps")

@@ -142,6 +142,7 @@ func curved(mat: Material, hull := false) -> Material:
 	out.set_shader_parameter("roughness", src.roughness)
 	out.set_shader_parameter("specular", src.metallic_specular)
 	out.set_shader_parameter("use_vertex_color", src.vertex_color_use_as_albedo)
+	out.set_shader_parameter("terrain_dew", src.get_meta("terrain_dew", false))
 	out.set_shader_parameter("occlusion_fade", src.get_meta("occlusion_fade", false))
 	out.set_shader_parameter("alpha_scissor", src.alpha_scissor_threshold if src.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.5)
 	if src.emission_enabled:

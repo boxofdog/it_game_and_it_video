@@ -44,18 +44,12 @@ const float CLOUD_THROUGH = 0.08;
 const float CLOUD_SOFT = 0.03;
 const float CLOUD_GLOW = 0.5;
 varying vec2 ground_xz;  // before the bend, so the clouds don't slide with it
-// Below this roughness a surface is shiny: it glints in the sun, and dew
-// doesn't bead on it (water already mirrors the sky).
 const float SHINY = 0.4;
-// Dew (0..1, LightingPreset.dew) on matte ground facing up within DEW_LEVEL
-// (cosine): at full dew DEW_SHARE of its pixels catch the sky's light at
-// DEW_BRIGHT, each lit DEW_ON of the time, blinking every 1 / DEW_RATE seconds.
 global uniform float dew;
-const float DEW_LEVEL = 0.9;
-const float DEW_SHARE = 0.009;
-const float DEW_BRIGHT = 0.8;
-const float DEW_ON = 0.6;
-const float DEW_RATE = 0.35;
+uniform bool terrain_dew = false;
+// Moisture and the local tilt of wet grass, passed from fragment to light.
+varying float wetness;
+varying vec3 wet_normal;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 // Facets this close to facing straight up (cosine) light as level ground.
 const float LEVEL_GROUND = 0.996;
@@ -89,6 +83,22 @@ void fragment() {
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
 	EMISSION = emission * emission_energy;
+#ifndef SMOOTH_SHADING
+	// WorldGrid packs dryness in vertex alpha. Reuse the seamless noise at
+	// fixed terrain coordinates, independent of the drifting cloud shadows.
+	wetness = 0.0;
+	wet_normal = vec3(0.0, 1.0, 0.0);
+	if (terrain_dew && dew > 0.0 && COLOR.a < 1.0) {
+		float patchiness = texture(cloud_tex, ground_xz / 13.0).r;
+		vec2 grain = vec2(texture(cloud_tex, ground_xz / 0.81).r,
+				texture(cloud_tex, ground_xz.yx / 0.63 + 0.37).r) - 0.5;
+		float detail = 1.0 - smoothstep(0.025, 0.085, length(fwidth(ground_xz)));
+		grain *= detail;
+		wetness = dew * (1.0 - COLOR.a) * smoothstep(0.18, 0.72, patchiness + grain.y * 0.32);
+		wet_normal = normalize(vec3(grain.x, 1.0, grain.y));
+		ALBEDO *= 1.0 - wetness * 0.27;
+	}
+#endif
 #ifdef SMOOTH_SHADING
 	// Characters: their smooth normals, so the bands fall in clean shapes
 	// across the body instead of picking out every triangle...
@@ -137,14 +147,6 @@ vec2 dither_pixel(vec3 pos, mat4 inv_view, vec2 frag) {
 #endif
 }
 
-// A steady random number (0..1) for a pixel cell (hash without sine, so it
-// holds up far from the origin).
-float cell_hash(vec2 cell) {
-	vec3 p = fract(vec3(cell.xyx) * 0.1031);
-	p += dot(p, p.yzx + 33.33);
-	return fract((p.x + p.y) * p.z);
-}
-
 // Three hard toon bands of the light: full, half, none (so shade and shadow
 // are the ambient's colour alone). Each edge dithers between its two bands
 // over BAND_DITHER of lambert (`t`: this pixel's threshold, -1..1), so a
@@ -174,18 +176,21 @@ void light() {
 		float up = dot(NORMAL, sky_up);
 		vec3 sky_light = dot(LIGHT_COLOR, LUMA) * cloud_color.rgb;
 		DIFFUSE_LIGHT += (1.0 - through) * CLOUD_GLOW * toon_band(clamp(up * 0.5 + 0.5, 0.0, 1.0), t) * sky_light / PI;
-#ifndef SMOOTH_SHADING
-		// Dew: a few pixels of level ground mirror the sky, each blinking on
-		// its own beat.
-		if (dew > 0.0 && up > DEW_LEVEL && ROUGHNESS >= SHINY) {
-			float seed = cell_hash(floor(dither_pixel(world_pos, INV_VIEW_MATRIX, FRAGCOORD.xy)));
-			float glint = step(1.0 - DEW_SHARE * dew, seed) * step(1.0 - DEW_ON, fract(TIME * DEW_RATE + seed * 97.0));
-			SPECULAR_LIGHT += glint * DEW_BRIGHT * sky_light / PI;
-		}
-#endif
 		// Shadows thin out (dithered) where the bend gets steep.
 		float fade = smoothstep(shadow_fade_start, shadow_fade_end, abs(bend));
 		shadow = max(step(dither, ATTENUATION), step(dither, fade));
+#ifndef SMOOTH_SHADING
+		if (wetness > 0.0) {
+			// A cool grazing reflection under cloud, a narrower sun reflection in gaps.
+			// Only the reflection follows the blades. Keep the ground's flat toon bands.
+			float grazing = 1.0 - clamp(dot(wet_normal, camera_back), 0.0, 1.0);
+			float sheen = 0.025 + 0.18 * grazing * grazing * grazing;
+			vec3 sun_dir = mat3(INV_VIEW_MATRIX) * LIGHT;
+			float alignment = clamp(dot(wet_normal, normalize(sun_dir + camera_back)), 0.0, 1.0);
+			float direct = pow(alignment, 28.0) * through * shadow;
+			SPECULAR_LIGHT += wetness * (sheen * mix(sky_light, LIGHT_COLOR, through) + 0.17 * direct * LIGHT_COLOR) / PI;
+		}
+#endif
 	} else {
 		falloff = ATTENUATION;
 	}
