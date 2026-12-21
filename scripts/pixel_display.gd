@@ -84,6 +84,15 @@ func ui_to_screen() -> float:
 	return maxf(0.25, minf(size.x / UI_SIZE.x, size.y / UI_SIZE.y))
 
 
+## Where `point` (in the world) shows on screen, in UI units (the space of
+## the UI layer's Scaled control), as the camera sees it now.
+func world_to_ui(point: Vector3) -> Vector2:
+	var cam := world.get_camera_3d()
+	if cam == null:
+		return UI_SIZE * 0.5
+	return (game_view.position + cam.unproject_position(point) * game_view.scale) / ui.scale
+
+
 ## Read the primary keyboard bindings from the Input Map, not a second list.
 func _key_label(action: StringName) -> String:
 	for event in InputMap.action_get_events(action):
@@ -102,4 +111,4 @@ func _update_controls_hint(mouse_look: bool) -> void:
 		if key.length() != 1:
 			separator = "/"
 	var mouse := "mouse look  ·  " if mouse_look else ""
-	ui.get_node("ControlsHint").text = "%s move  ·  %s sprint  ·  %s%s / %s rotate camera  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), mouse, _key_label("camera_rotate_left"), _key_label("camera_rotate_right")]
+	ui.get_node("ControlsHint").text = "%s move  ·  %s sprint  ·  %s%s / %s rotate camera  ·  hold %s emote  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), mouse, _key_label("camera_rotate_left"), _key_label("camera_rotate_right"), _key_label("emote")]

@@ -287,6 +287,10 @@ var scowl_hold := false
 var cheery_hold := false
 ## A furrowed brow (the "annoyed" key), easing in and out; a scowl wins over it.
 var annoyed_hold := false
+## A face pulled for a moment (pull_face): which key, seconds in, and for how long.
+var _face := &""
+var _face_t := 0.0
+var _face_len := 0.0
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
@@ -616,9 +620,14 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			var remaining := animation_player.current_animation_length - elapsed
 			blinker.scowl = smoothstep(0.0, 0.15, elapsed) * smoothstep(0.0, 0.6, remaining)
 			blinker.squint = 0.12 * blinker.scowl
+		_face_t += delta
+		var pulled := _face if _face_t < _face_len else &""
 		if scowl_hold:
 			blinker.scowl = 1.0
 			blinker.squint = 0.12
+		elif pulled == &"scowl":
+			blinker.scowl = smoothstep(0.0, 0.15, _face_t) * smoothstep(0.0, 0.3, _face_len - _face_t)
+			blinker.squint = 0.12 * blinker.scowl
 		elif grumpy > 0.0:
 			# Still glaring for a while after, easing off at the very end.
 			blinker.scowl = maxf(blinker.scowl, smoothstep(0.0, 0.8, grumpy))
@@ -632,9 +641,9 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			# The effort melts into a grin.
 			blinker.scowl *= 1.0 - _clap
 			blinker.squint *= 1.0 - _clap
-		var smile := 1.0 if (cheery_hold or _clap > 0.0) and blinker.scowl < 0.05 else 0.0
+		var smile := 1.0 if (cheery_hold or _clap > 0.0 or pulled == &"cheery") and blinker.scowl < 0.05 else 0.0
 		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
-		var furrow := 1.0 if annoyed_hold and blinker.scowl == 0.0 else 0.0
+		var furrow := 1.0 if (annoyed_hold or pulled == &"annoyed") and blinker.scowl == 0.0 else 0.0
 		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
 		if current == &"be_subjugated" and _action_playing:
 			# One face at a time. Blending halfway between the recessed pills
@@ -934,6 +943,15 @@ func _jab_arm(e: float, target: Vector3, lunge: float, lead := Vector3.ZERO) -> 
 	_follow.reach_straight = 1.0
 	_follow.lunge = e * lunge
 	_follow.lunge_angles = Vector3(deg_to_rad(push_twist), deg_to_rad(push_lean), deg_to_rad(push_tilt))
+
+
+func pull_face(key: StringName, seconds: float) -> bool:
+	if blinker == null or not key in [&"cheery", &"annoyed", &"scowl"]:
+		return false
+	_face = key
+	_face_t = 0.0
+	_face_len = seconds
+	return true
 
 
 func swat(at: Vector3, across: Vector3) -> float:

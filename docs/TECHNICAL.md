@@ -15,7 +15,7 @@
 
 | System | Sources | Checks |
 |---|---|---|
-| Entry and input | [Main](../scenes/main.tscn) · [Bindings](../project.godot) · [Debug menu](../scripts/debug_menu.gd) | [Menu](../tests/test_debug_menu.gd) |
+| Entry and input | [Main](../scenes/main.tscn) · [Bindings](../project.godot) · [Controls in use](../scripts/input_mode.gd) · [Debug menu](../scripts/debug_menu.gd) | [Menu](../tests/test_debug_menu.gd) |
 | Pixel rendering | [Camera](../scripts/iso_camera.gd) · [Display and screen scaling](../scripts/pixel_display.gd) | [Camera snap](../tests/test_camera_snap.gd) · [Screen sizes](../tests/test_pixel_scale.gd) |
 | Curvature | [Adapter](../scripts/world_curve.gd) · [Shared shader](../shaders/world_curve.gdshaderinc) · [Toon material](../shaders/world_curved.gdshader) | |
 | Outlines | [World](../shaders/screen_outline.gdshader) · [Character](../shaders/world_outline.gdshader) · [Hull](../shaders/world_curved_hull.gdshader) · [Mask](../shaders/outline_mask.gdshader) · [Smoke mask](../shaders/void_puff_mask.gdshader) | |
@@ -28,6 +28,7 @@
 | Visuals | [Interface](../scripts/characters/character_visual.gd) · [Animation](../scripts/characters/glb_character_visual.gd) · [Placeholders](../scenes/characters/visuals) | [Characters](../tests/test_characters.gd) · [Animation audit](../tests/test_animation_audit.gd) |
 | Models | [Authoring](../assets/models/README.md) · [Template](../assets/models/character_template) · [Rig generation](../tools/blender/rig_character_template.py) | [Parity](../tests/test_template_bodies.gd) |
 | Items | [Item](../scripts/items/item.gd) · [Hands](../scripts/items/item_holder.gd) · [Stick](../scripts/items/stick.gd) · [Stick scene](../scenes/items/stick.tscn) | [Items](../tests/test_items.gd) · [Capture](../tools/capture/capture_stick.gd) |
+| Emotes | [List](../scripts/characters/emotes.gd) · [Picker](../scripts/ui/emote_picker.gd) | [Emotes](../tests/test_emotes.gd) · [Capture](../tools/capture/capture_emotes.gd) |
 | Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) · [Wall brace capture](../tools/capture/capture_brace.gd) |
 | Expressions | [Face keys](../scripts/characters/blinker.gd) | [Poses](../tests/test_face_keys.gd) |
 | Effects | [Void head](../scripts/characters/void_head.gd) · [Puffs](../shaders/void_puff.gdshader) | |

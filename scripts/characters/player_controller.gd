@@ -62,6 +62,10 @@ signal mouse_look_changed(enabled: bool)
 @onready var motor: CharacterMotor = get_parent()
 @onready var imp: CharacterMotor = get_parent()
 
+## The right stick is busy picking something else (the emote radial): he
+## doesn't look along it meanwhile.
+var look_paused := false
+
 var _spawn_point: Vector3
 var _stick_last := false
 var _cursor_still := 0.0
@@ -142,7 +146,7 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		v.set_head_look()
 		return
 	var lead := _heading_lead_deg()
-	var stick := Input.get_vector("look_left", "look_right", "look_forward", "look_back")
+	var stick := Vector2.ZERO if look_paused else Input.get_vector("look_left", "look_right", "look_forward", "look_back")
 	if stick.length() > 0.3:
 		_stick_last = true
 		var out := Basis(Vector3.UP, cam_yaw) * Vector3(stick.x, 0, stick.y).normalized()

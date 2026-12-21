@@ -92,6 +92,13 @@ func poke(_target: Vector3) -> void:
 	pass
 
 
+## Pull face `key` (a face shape key: &"cheery", &"annoyed" or &"scowl")
+## for `seconds`, easing in and out (an emote): false if this visual has no
+## faces.
+func pull_face(_key: StringName, _seconds: float) -> bool:
+	return false
+
+
 ## Swat at `at` (a world point: an item poked at it), the arm sweeping along
 ## `across`: seconds till the hand meets it. Only rigged visuals show it.
 func swat(_at: Vector3, _across: Vector3) -> float:

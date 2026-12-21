@@ -114,9 +114,11 @@ func _physics_process(delta: float) -> void:
 			_wave_wait = wave_gap
 
 
-func _play(visual: CharacterVisual, clip: StringName) -> void:
-	if visual.play_action(clip):
-		_started(clip)
+func _play(visual: CharacterVisual, clip: StringName) -> bool:
+	if not visual.play_action(clip):
+		return false
+	_started(clip)
+	return true
 
 
 func _started(clip: StringName) -> void:
@@ -153,10 +155,10 @@ func _end_events() -> void:
 	_sent = 0
 
 
-## Play an idle clip now (debug menu); moving still cuts it short.
-func play_now(clip: StringName) -> void:
-	if _motor and _motor.visual:
-		_play(_motor.visual, clip)
+## Play an idle clip now (debug menu, an emote); moving still cuts it short.
+## False if there's no such clip.
+func play_now(clip: StringName) -> bool:
+	return _motor != null and _motor.visual != null and _play(_motor.visual, clip)
 
 
 ## Jump ahead to whatever he does next (debug menu).
