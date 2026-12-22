@@ -59,7 +59,7 @@ func _initialize() -> void:
 	print("Drum (mouse and keyboard)")
 	var b_key := _key(KEY_B)
 	await _press(b_key)
-	check(picker.is_open() and picker.style == EmotePicker.Style.DRUM, "holding B brings up the drum")
+	check(picker.is_open() and picker.style == WheelPicker.Style.DRUM, "holding B brings up the drum")
 	var first := picker.selected
 	check(first >= 0, "with a pick in the middle straight away (%d)" % first)
 	await _send(_wheel(MOUSE_BUTTON_WHEEL_DOWN))
@@ -117,7 +117,7 @@ func _initialize() -> void:
 	await _send(_pad_button(JOY_BUTTON_A))
 	var up := _pad_button(JOY_BUTTON_DPAD_UP)
 	await _press(up)
-	check(picker.is_open() and picker.style == EmotePicker.Style.RADIAL and picker.selected == -1,
+	check(picker.is_open() and picker.style == WheelPicker.Style.RADIAL and picker.selected == -1,
 		"on the pad D-pad up brings up the radial, nothing picked yet")
 	check(controller.picking, "he stands still and his gaze lets go of the right stick meanwhile")
 	for i in 30: await process_frame

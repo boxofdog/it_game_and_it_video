@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/death_screen.gd" id="3_death"]
 [ext_resource type="Script" path="res://scripts/debug_menu.gd" id="4_debug"]
 [ext_resource type="Script" path="res://scripts/ui/emote_picker.gd" id="5_emotes"]
+[ext_resource type="Script" path="res://scripts/ui/ability_picker.gd" id="6_abilities"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -77,6 +78,15 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("5_emotes")
+
+[node name="AbilityPicker" type="Control" parent="UI/Scaled"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("6_abilities")
 
 [node name="DebugMenu" type="Control" parent="UI/Scaled"]
 anchors_preset = 15

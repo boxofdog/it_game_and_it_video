@@ -1,0 +1,68 @@
+class_name Abilities
+extends RefCounted
+## The Imp's abilities, in the ability picker's order (the owner's set for
+## now; the names are placeholders), and using one:
+##
+## - Subjugate: the nearest villager within REACH that can be (not already
+##   subjugated), the whole sequence (VillagerBrain.subjugate).
+## - Place block: picks up a test block to put down with his powers
+##   (EntityPlacer.begin, "test_cube").
+## - Cleanse: the nearest subjugated villager within REACH, shot back to
+##   itself (VillagerBrain.cleanse).
+
+const LIST := [
+	[&"subjugate", "Subjugate"],
+	[&"place_block", "Place block"],
+	[&"cleanse", "Cleanse"],
+]
+## How far (m, along the ground) a villager can be for him to subjugate or
+## cleanse it (proposal).
+const REACH := 4.0
+
+
+static func count() -> int:
+	return LIST.size()
+
+
+static func id_of(i: int) -> StringName:
+	return LIST[i][0]
+
+
+static func name_of(i: int) -> String:
+	return LIST[i][1]
+
+
+## `imp` uses ability `id`: false if nothing came of it (nobody in reach,
+## or he's not free to: limp, frozen, rising or in the air).
+static func use(imp: CharacterMotor, id: StringName) -> bool:
+	if imp == null or not imp.hands.can_act() or not imp.is_on_floor():
+		return false
+	match id:
+		&"subjugate":
+			for brain in _in_reach(imp):
+				if brain.subjugate(imp):
+					return true
+		&"place_block":
+			var placer := imp.get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
+			return placer != null and placer.begin("test_cube")
+		&"cleanse":
+			for brain in _in_reach(imp):
+				if brain.cleanse():
+					return true
+	return false
+
+
+## Villagers within REACH of `imp`, nearest first.
+static func _in_reach(imp: CharacterMotor) -> Array[VillagerBrain]:
+	var near: Array[VillagerBrain] = []
+	for brain in imp.get_tree().get_nodes_in_group(&"villager_brain"):
+		if _apart(imp, brain) <= REACH:
+			near.append(brain)
+	near.sort_custom(func(a: VillagerBrain, b: VillagerBrain) -> bool: return _apart(imp, a) < _apart(imp, b))
+	return near
+
+
+## How far (m, along the ground) a villager's brain's body is from `imp`.
+static func _apart(imp: CharacterMotor, brain: Node) -> float:
+	var to := (brain.get_parent() as Node3D).global_position - imp.global_position
+	return Vector2(to.x, to.z).length()
