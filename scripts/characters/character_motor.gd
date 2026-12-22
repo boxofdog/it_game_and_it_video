@@ -157,6 +157,10 @@ var visual: CharacterVisual
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _grid: WorldGrid
 var _was_steering := false
+var _face_yaw = null  # face(): the heading he's turning to, or null
+## face(): the point his eyes stay on for now (a Vector3), or null.
+var watch_point = null
+var _watch_left := 0.0
 ## Rise over run of the ground in the direction of travel (+ uphill).
 var incline := 0.0
 var _full_sprint_time := 0.0
@@ -392,6 +396,18 @@ func swat(item: Item, by: CharacterMotor) -> void:
 			item.holder.knock_away(fling, Vector3.UP * 12.0))
 
 
+## Turn to face `point` where he stands: round on the spot, feet pattering,
+## when it's well off his facing (as setting off would), else straight round.
+## His eyes stay on it for `watch` seconds, whatever the cursor or stick
+## says. Steering lets go of both.
+func face(point: Vector3, watch := 1.5) -> void:
+	watch_point = point
+	_watch_left = watch
+	var to := point - global_position
+	if Vector2(to.x, to.z).length() > 0.05:
+		_face_yaw = atan2(-to.x, -to.z)
+
+
 func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
@@ -537,7 +553,19 @@ func _physics_process(delta: float) -> void:
 		elif _hairpin_left <= 0.0:
 			hairpinning = false
 			push_off = true
-	_update_turn_on_spot(steer_yaw, steering, on_stairs, ground, delta)
+	_watch_left -= delta
+	if steering or frozen:
+		_face_yaw = null
+	if steering or frozen or _watch_left <= 0.0:
+		watch_point = null
+	if _face_yaw == null:
+		_update_turn_on_spot(steer_yaw, steering, on_stairs, ground, delta)
+	else:
+		_update_turn_on_spot(_face_yaw, true, on_stairs, ground, delta)
+		if not turning_on_spot:  # a small turn, or the last of a big one
+			facing_yaw = rotate_toward(facing_yaw, _face_yaw, deg_to_rad(turn_spot_rate) * delta)
+		if absf(angle_difference(facing_yaw, _face_yaw)) < 0.01:
+			_face_yaw = null
 	if turning_on_spot:
 		# Hold off walking until he's nearly round.
 		var err := absf(angle_difference(facing_yaw, steer_yaw))

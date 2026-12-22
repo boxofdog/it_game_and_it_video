@@ -7,6 +7,7 @@ extends WheelPicker
 
 func _init() -> void:
 	open_action = &"emote"
+	icon_folder = "res://assets/ui/emotes"
 
 
 func count() -> int:
@@ -15,10 +16,6 @@ func count() -> int:
 
 func id_of(i: int) -> StringName:
 	return Emotes.id_of(i)
-
-
-func name_of(i: int) -> String:
-	return Emotes.name_of(i)
 
 
 func _do(id: StringName, who: CharacterMotor) -> void:

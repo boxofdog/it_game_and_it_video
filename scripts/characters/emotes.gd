@@ -2,22 +2,22 @@ class_name Emotes
 extends RefCounted
 ## The emotes the player can pick from the emote picker, in its order
 ## (clockwise from the top on the radial, top to bottom on the drum), and
-## doing one (proposal: the set, names and order are placeholders for the
-## owner to replace). Each is a clip from the shared animation set, a clap,
+## doing one (proposal: the set and order are placeholders for the owner to
+## replace). Each is a clip from the shared animation set, a clap,
 ## or a face pulled for a moment. Moving cuts a clip or clap short, as it
 ## does the idles.
 
-## Each: [id, name shown, kind, what]. Kinds: &"clip" plays `what` once,
+## Each: [id, kind, what]. Kinds: &"clip" plays `what` once,
 ## &"clap" claps for `what` seconds, &"face" pulls face key `what`.
 const LIST := [
-	[&"wave", "Wave", &"clip", &"wave"],
-	[&"wave_big", "Big wave", &"clip", &"wave_big"],
-	[&"clap", "Clap", &"clap", 2.5],
-	[&"smile", "Smile", &"face", &"cheery"],
-	[&"annoyed", "Annoyed", &"face", &"annoyed"],
-	[&"scowl", "Scowl", &"face", &"scowl"],
-	[&"sneeze", "Sneeze", &"clip", &"fidget_sneeze"],
-	[&"dust_off", "Dust off", &"clip", &"fidget_dust"],
+	[&"wave", &"clip", &"wave"],
+	[&"wave_big", &"clip", &"wave_big"],
+	[&"clap", &"clap", 2.5],
+	[&"smile", &"face", &"cheery"],
+	[&"annoyed", &"face", &"annoyed"],
+	[&"scowl", &"face", &"scowl"],
+	[&"sneeze", &"clip", &"fidget_sneeze"],
+	[&"dust_off", &"clip", &"fidget_dust"],
 ]
 ## How long a pulled face holds (seconds).
 const FACE_TIME := 2.5
@@ -29,10 +29,6 @@ static func count() -> int:
 
 static func id_of(i: int) -> StringName:
 	return LIST[i][0]
-
-
-static func name_of(i: int) -> String:
-	return LIST[i][1]
 
 
 static func index_of(id: StringName) -> int:
@@ -54,8 +50,8 @@ static func perform(who: CharacterMotor, id: StringName) -> bool:
 	var i := index_of(id)
 	if i < 0 or not can_emote(who):
 		return false
-	var what = LIST[i][3]
-	match LIST[i][2]:
+	var what = LIST[i][2]
+	match LIST[i][1]:
 		&"clip":
 			# Through the idles where he has them, so their moments (a
 			# sneeze's shut eyes) come with it.

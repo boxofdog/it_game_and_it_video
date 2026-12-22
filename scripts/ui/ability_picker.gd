@@ -8,6 +8,7 @@ extends WheelPicker
 
 func _init() -> void:
 	open_action = &"ability"
+	icon_folder = "res://assets/ui/abilities"
 
 
 func count() -> int:
@@ -16,10 +17,6 @@ func count() -> int:
 
 func id_of(i: int) -> StringName:
 	return Abilities.id_of(i)
-
-
-func name_of(i: int) -> String:
-	return Abilities.name_of(i)
 
 
 func _allowed(controller: Node) -> bool:

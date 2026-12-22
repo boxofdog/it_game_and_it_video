@@ -108,6 +108,49 @@ func crop_around(points: Array, size: Vector2i) -> String:
 	return crop
 
 
+## The next `frames` frames of the whole screen (UI included), every other one
+## (30 fps). The ones between aren't drawn: software rendering is the slow part.
+func screen(frames: int) -> void:
+	for i in frames:
+		await process_frame
+		RenderingServer.render_loop_enabled = i % 2 == 0
+		if i % 2 == 0:
+			await still("frame_%04d" % frame)
+			frame += 1
+	RenderingServer.render_loop_enabled = true
+
+
+## The whole screen as it's drawn this frame, to <out>/`name`.png.
+func still(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%s.png" % [out_dir, name])
+
+
+## Let frames pass undrawn while `going` holds.
+func skip_while(going: Callable) -> void:
+	RenderingServer.render_loop_enabled = false
+	while going.call():
+		await process_frame
+	RenderingServer.render_loop_enabled = true
+
+
+## `action` pressed or let go as a real event (seen on the next frame).
+func press(action: StringName, down: bool) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## One notch of the scroll wheel.
+func wheel(button: MouseButton) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = button
+		e.pressed = down
+		Input.parse_input_event(e)
+
+
 ## Let `frames` physics frames pass without saving (to settle after a setup).
 func settle(frames := 60) -> void:
 	for i in frames:

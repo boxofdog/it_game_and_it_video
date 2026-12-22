@@ -154,6 +154,13 @@ func _initialize() -> void:
 	check(not picker.is_open(), "B puts it away")
 	await _release(up)
 
+	print("Pictures")
+	var missing := ""
+	for i in picker.count():
+		if picker.icon_of(i) == null:
+			missing += "%s " % picker.id_of(i)
+	check(missing == "", "every emote has a picture %s" % missing)
+
 	print("Faces")
 	check(Emotes.perform(player, &"smile"), "a face emote goes")
 	var top := 0.0

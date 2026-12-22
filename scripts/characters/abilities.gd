@@ -1,20 +1,17 @@
 class_name Abilities
 extends RefCounted
 ## The Imp's abilities, in the ability picker's order (the owner's set for
-## now; the names are placeholders), and using one:
+## now), and using one:
 ##
 ## - Subjugate: the nearest villager within REACH that can be (not already
-##   subjugated), the whole sequence (VillagerBrain.subjugate).
+##   subjugated), the whole sequence (VillagerBrain.subjugate; he turns to
+##   face it as he conducts it, SubjugationChannel).
 ## - Place block: picks up a test block to put down with his powers
 ##   (EntityPlacer.begin, "test_cube").
 ## - Cleanse: the nearest subjugated villager within REACH, shot back to
-##   itself (VillagerBrain.cleanse).
+##   itself (VillagerBrain.cleanse); he turns to face it and watches it go.
 
-const LIST := [
-	[&"subjugate", "Subjugate"],
-	[&"place_block", "Place block"],
-	[&"cleanse", "Cleanse"],
-]
+const LIST: Array[StringName] = [&"subjugate", &"place_block", &"cleanse"]
 ## How far (m, along the ground) a villager can be for him to subjugate or
 ## cleanse it (proposal).
 const REACH := 4.0
@@ -25,11 +22,7 @@ static func count() -> int:
 
 
 static func id_of(i: int) -> StringName:
-	return LIST[i][0]
-
-
-static func name_of(i: int) -> String:
-	return LIST[i][1]
+	return LIST[i]
 
 
 ## `imp` uses ability `id`: false if nothing came of it (nobody in reach,
@@ -48,6 +41,7 @@ static func use(imp: CharacterMotor, id: StringName) -> bool:
 		&"cleanse":
 			for brain in _in_reach(imp):
 				if brain.cleanse():
+					imp.face((brain.get_parent() as CharacterMotor).visual.get_eye_position())
 					return true
 	return false
 

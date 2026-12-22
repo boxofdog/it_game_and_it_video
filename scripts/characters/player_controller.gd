@@ -145,6 +145,9 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 	if motor.frozen:
 		v.set_head_look()
 		return
+	if motor.watch_point is Vector3:
+		v.look_at_point(motor.watch_point)  # eyes on whoever he's just turned to face
+		return
 	var lead := _heading_lead_deg()
 	var stick := Vector2.ZERO if picking else Input.get_vector("look_left", "look_right", "look_forward", "look_back")
 	if stick.length() > 0.3:

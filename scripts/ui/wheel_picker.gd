@@ -4,7 +4,8 @@ extends Control
 ## emote and ability pickers, which say what's on it and what picking one
 ## does. Its button (`open_action`) brings it up. Hold it, pick, and let go
 ## to do it; or tap it, pick, and press it again (or click) to do it. Only
-## one picker is up at a time.
+## one picker is up at a time. Each pick shows as its picture (no text):
+## <icon_folder>/<id>.png, see assets/ui/README.md.
 ##
 ## - On a gamepad (InputMode.pad) it's a radial round the Imp: lean the
 ##   right stick toward a slot to pick it (it stays picked when the stick
@@ -31,9 +32,9 @@ enum Style { RADIAL, DRUM }
 @export_range(0.1, 1.0) var stick_pick := 0.5
 ## Drum: where its middle sits from their middle on screen, its width
 ## and row height (UI pixels), and how many rows show either side of the pick.
-@export var drum_offset := Vector2(260.0, 0.0)
-@export var drum_width := 240.0
-@export var drum_row := 62.0
+@export var drum_offset := Vector2(170.0, 0.0)
+@export var drum_width := 104.0
+@export var drum_row := 78.0
 @export var drum_rows := 3
 ## Let go of the button sooner than this (seconds) with nothing picked
 ## while holding it, and it stays up (a tap); otherwise letting go does it.
@@ -41,14 +42,14 @@ enum Style { RADIAL, DRUM }
 ## Seconds to pop up (and away), and roughly for the drum to turn a row.
 @export var open_time := 0.1
 @export var turn_time := 0.05
-@export var font_size := 24
 
 const PANEL := Color(0.09, 0.08, 0.11, 0.74)
 const CREAM := Color(0.98, 0.94, 0.85)
-const INK := Color(0.16, 0.12, 0.13)
 
-## The button that brings it up (an input action; set by each picker).
+## The button that brings it up (an input action) and the folder of the
+## picks' pictures, <id>.png each (set by each picker).
 var open_action := &""
+var icon_folder := ""
 var style := Style.RADIAL
 ## The index picked now (-1: none yet).
 var selected := -1
@@ -64,6 +65,7 @@ var _last := 0  # the last one done: the drum opens on it
 var _grow := Transform2D.IDENTITY  # popping up: drawn scaled about their middle
 var _middle := Vector2.ZERO  # their middle on screen (UI units)
 var _ring := 0.0  # the radial's radius now
+var _icons := {}  # id: its picture, loaded on first showing (null: none)
 @onready var _modes := get_node(^"/root/InputMode")
 @onready var _panel := _rounded(PANEL, 18)
 @onready var _band := _rounded(CREAM, 12)
@@ -87,9 +89,6 @@ func id_of(_i: int) -> StringName:
 	return &""
 
 
-## The name shown for pick `i`.
-func name_of(_i: int) -> String:
-	return ""
 
 
 ## Whether it can come up now for the character the controls drive (via
@@ -104,6 +103,15 @@ func _do(_id: StringName, _who: CharacterMotor) -> void:
 
 
 # ---
+
+## Pick `i`'s picture: <icon_folder>/<id>.png (null if there's none yet).
+func icon_of(i: int) -> Texture2D:
+	var id := id_of(i)
+	if not _icons.has(id):
+		var path := "%s/%s.png" % [icon_folder, id]
+		_icons[id] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _icons[id]
+
 
 func is_open() -> bool:
 	return _open
@@ -281,7 +289,6 @@ func _draw() -> void:
 
 
 func _draw_radial(middle: Vector2) -> void:
-	var font := get_theme_default_font()
 	var n := count()
 	draw_arc(middle, _ring, 0.0, TAU, 96, PANEL, slot_radius * 2.0 + 24.0, true)
 	for i in n:
@@ -289,11 +296,10 @@ func _draw_radial(middle: Vector2) -> void:
 		var at := middle + Vector2(cos(angle), sin(angle)) * _ring
 		var picked := i == selected
 		draw_circle(at, slot_radius * (1.12 if picked else 0.92), CREAM if picked else Color(CREAM, 0.14), true, -1.0, true)
-		_draw_label(font, at, name_of(i), font_size + (4 if picked else 0), INK if picked else Color(CREAM, 0.92))
+		_draw_icon(at, slot_radius * (1.45 if picked else 1.2), i, 1.0 if picked else 0.85)
 
 
 func _draw_drum(middle: Vector2) -> void:
-	var font := get_theme_default_font()
 	var n := count()
 	# No more rows either side than there are others, so none shows twice.
 	var rows := mini(drum_rows, (n - 1) / 2)
@@ -313,10 +319,9 @@ func _draw_drum(middle: Vector2) -> void:
 		var squash := cos(angle)
 		var at := middle + Vector2(0.0, sin(angle) * radius)
 		var picked := posmod(row, n) == selected and absf(row - _turn_at) < 0.5
-		var color := INK if picked else Color(CREAM, 0.95 * squash * squash)
 		var flat := Vector2(1.0, squash)
 		draw_set_transform_matrix(_grow * Transform2D(0.0, flat, 0.0, at * (Vector2.ONE - flat)))
-		_draw_label(font, at, name_of(posmod(row, n)), font_size + (4 if picked else 0), color)
+		_draw_icon(at, drum_row * (0.82 if picked else 0.7), posmod(row, n), 1.0 if picked else 0.95 * squash)
 	draw_set_transform_matrix(_grow)
 	# Little arrows above and below: it turns.
 	for s in [-1.0, 1.0]:
@@ -332,8 +337,13 @@ static func _rounded(color: Color, corner: int) -> StyleBoxFlat:
 	return box
 
 
-## Text centred on `at`.
-func _draw_label(font: Font, at: Vector2, text: String, size_px: int, color: Color) -> void:
-	var box := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px)
-	var baseline := at + Vector2(-box.x * 0.5, font.get_ascent(size_px) - box.y * 0.5)
-	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, color)
+## Pick `i`'s picture centred on `at`, `side` UI pixels square, at
+## `opacity` (a crossed-out box while it has none).
+func _draw_icon(at: Vector2, side: float, i: int, opacity: float) -> void:
+	var box := Rect2(at - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+	var icon := icon_of(i)
+	if icon:
+		draw_texture_rect(icon, box, false, Color(1.0, 1.0, 1.0, opacity))
+	else:
+		draw_rect(box, Color(CREAM, opacity), false, 3.0)
+		draw_line(box.position, box.end, Color(CREAM, opacity), 3.0)
