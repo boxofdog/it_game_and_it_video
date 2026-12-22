@@ -41,7 +41,11 @@ static func use(imp: CharacterMotor, id: StringName) -> bool:
 		&"cleanse":
 			for brain in _in_reach(imp):
 				if brain.cleanse():
-					imp.face((brain.get_parent() as CharacterMotor).visual.get_eye_position())
+					# Its body, at eye height: the head itself twitches about.
+					var body := brain.get_parent() as CharacterMotor
+					var at := body.global_position
+					at.y = body.visual.get_eye_position().y
+					imp.face(at)
 					return true
 	return false
 

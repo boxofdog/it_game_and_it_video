@@ -155,7 +155,7 @@ func _end_events() -> void:
 	_sent = 0
 
 
-## Play an idle clip now (debug menu, an emote); moving still cuts it short.
+## Play an idle clip now (debug menu); moving still cuts it short.
 ## False if there's no such clip.
 func play_now(clip: StringName) -> bool:
 	return _motor != null and _motor.visual != null and _play(_motor.visual, clip)

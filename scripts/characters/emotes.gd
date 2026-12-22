@@ -3,21 +3,16 @@ extends RefCounted
 ## The emotes the player can pick from the emote picker, in its order
 ## (clockwise from the top on the radial, top to bottom on the drum), and
 ## doing one (proposal: the set and order are placeholders for the owner to
-## replace). Each is a clip from the shared animation set, a clap,
-## or a face pulled for a moment. Moving cuts a clip or clap short, as it
-## does the idles.
+## replace). Each is a clap, or a face pulled for a moment. Idle animations
+## (IdleFidgets, its waves included) aren't emotes: they don't go here.
 
-## Each: [id, kind, what]. Kinds: &"clip" plays `what` once,
-## &"clap" claps for `what` seconds, &"face" pulls face key `what`.
+## Each: [id, kind, what]. Kinds: &"clap" claps for `what` seconds, &"face"
+## pulls face key `what`.
 const LIST := [
-	[&"wave", &"clip", &"wave"],
-	[&"wave_big", &"clip", &"wave_big"],
 	[&"clap", &"clap", 2.5],
 	[&"smile", &"face", &"cheery"],
 	[&"annoyed", &"face", &"annoyed"],
 	[&"scowl", &"face", &"scowl"],
-	[&"sneeze", &"clip", &"fidget_sneeze"],
-	[&"dust_off", &"clip", &"fidget_dust"],
 ]
 ## How long a pulled face holds (seconds).
 const FACE_TIME := 2.5
@@ -44,21 +39,13 @@ static func can_emote(who: CharacterMotor) -> bool:
 			and not (who.ragdoll and (who.ragdoll.limp or who.ragdoll.rising))
 
 
-## `who` does emote `id`: false if it can't now (see can_emote) or has no
-## such clip.
+## `who` does emote `id`: false if it can't (see can_emote).
 static func perform(who: CharacterMotor, id: StringName) -> bool:
 	var i := index_of(id)
 	if i < 0 or not can_emote(who):
 		return false
 	var what = LIST[i][2]
 	match LIST[i][1]:
-		&"clip":
-			# Through the idles where he has them, so their moments (a
-			# sneeze's shut eyes) come with it.
-			var fidgets := who.get_node_or_null(^"IdleFidgets") as IdleFidgets
-			if fidgets:
-				return fidgets.play_now(what)
-			return who.visual.play_action(what)
 		&"clap":
 			if not &"celebrate_left" in who.visual:
 				return false

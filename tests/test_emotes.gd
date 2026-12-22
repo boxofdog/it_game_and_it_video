@@ -2,11 +2,11 @@ extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_emotes.gd.
 ## The emote picker: the controls in use (InputMode) follow whichever was
 ## touched last. D-pad up on a gamepad brings up the radial (the right stick
-## picks a slot); B or the scroll wheel's click on mouse and keyboard the
+## picks a slice); B or the scroll wheel's click on mouse and keyboard the
 ## drum (the arrows or the wheel turn it, round and round). He stands still
 ## and his gaze lets go of the stick meanwhile. Held, letting go does the
-## pick; tapped, it stays up till pressed again. The pick is a clip, a clap
-## or a face, held a while. With nothing picked, or cancelled, nothing
+## pick; tapped, it stays up till pressed again. The pick is a clap or
+## a face, held a while. With nothing picked, or cancelled, nothing
 ## happens.
 
 var failures := 0
@@ -128,17 +128,19 @@ func _initialize() -> void:
 	await _send(up)
 	check(not picker.is_open() and picked[0] == &"", "tapped again with nothing picked: it goes")
 	await _press(up)
-	# Up, round to the left: slot 0 is straight up, counting clockwise.
-	var cases := [["look_forward", 0], ["look_right", Emotes.count() / 4], ["look_back", Emotes.count() / 2], ["look_left", Emotes.count() * 3 / 4]]
+	# Slice 0 is straight up, counting clockwise.
 	var aims := ""
-	for c in cases:
-		Input.action_press(c[0])
+	for i in Emotes.count():
+		var lean := Vector2.UP.rotated(TAU * i / Emotes.count())
+		var pushed := {"look_right": lean.x, "look_left": -lean.x, "look_back": lean.y, "look_forward": -lean.y}
+		for a in pushed:
+			if pushed[a] > 0.01: Input.action_press(a, pushed[a])
 		await process_frame
 		await process_frame
-		Input.action_release(c[0])
-		if picker.selected != c[1]:
-			aims += "%s gave %d, not %d; " % [c[0], picker.selected, c[1]]
-	check(aims == "", "the stick picks the slot it points at %s" % aims)
+		for a in pushed: Input.action_release(a)
+		if picker.selected != i:
+			aims += "%d gave %d; " % [i, picker.selected]
+	check(aims == "", "the stick picks the slice it points at %s" % aims)
 	Input.action_press("look_forward")
 	await process_frame
 	await process_frame
@@ -146,15 +148,23 @@ func _initialize() -> void:
 	for i in 5: await process_frame
 	check(picker.selected == 0, "it stays picked when the stick springs back")
 	await _release(up)
-	await process_frame
-	check(picked[0] == Emotes.id_of(0) and visual.current == &"wave" and visual.is_playing_action(), "letting go does it: %s (%s)" % [picked[0], visual.current])
-	for i in 60: await physics_frame
+	clapped = 0.0
+	for i in 30:
+		await process_frame
+		clapped = maxf(clapped, visual.clap_smack())
+	check(picked[0] == &"clap" and clapped > 0.5, "letting go does it: %s (%.2f)" % [picked[0], clapped])
+	for i in 180: await physics_frame
 	await _press(up)
 	await _send(_pad_button(JOY_BUTTON_B))
 	check(not picker.is_open(), "B puts it away")
 	await _release(up)
 
-	print("Pictures")
+	print("The list")
+	var idles := ""
+	for e in Emotes.LIST:
+		if e[2] is StringName and (e[2] in IdleFidgets.FIDGETS or e[2] in IdleFidgets.WAVES):
+			idles += "%s " % e[0]
+	check(idles == "", "no idle animation is an emote %s" % idles)
 	var missing := ""
 	for i in picker.count():
 		if picker.icon_of(i) == null:
@@ -178,7 +188,7 @@ func _initialize() -> void:
 	check(top > 0.95, "a full scowl (%.2f)" % top)
 	player.ragdoll.go_limp(Vector3.ZERO)
 	for i in 5: await physics_frame
-	check(not Emotes.perform(player, &"wave"), "no emoting while limp")
+	check(not Emotes.perform(player, &"smile"), "no emoting while limp")
 	_finish()
 
 

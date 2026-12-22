@@ -8,11 +8,11 @@ extends Control
 ## <icon_folder>/<id>.png, see assets/ui/README.md.
 ##
 ## - On a gamepad (InputMode.pad) it's a radial round the Imp: lean the
-##   right stick toward a slot to pick it (it stays picked when the stick
+##   right stick toward a slice to pick it (it stays picked when the stick
 ##   springs back). Let go with nothing picked and it just goes away.
 ## - On mouse and keyboard it's a drum to his right: the up and down arrows
-##   or the scroll wheel turn it, and the row in the band across the middle
-##   is the pick. It opens on the last one done. A left click does it at once.
+##   or the scroll wheel turn it, and the big picture in the middle is the
+##   pick. It opens on the last one done. A left click does it at once.
 ##
 ## While it's up he stands still (the arrows turn the drum, not him) and
 ## doesn't look along the right stick. Esc, the pad's B or a right click puts
@@ -24,18 +24,24 @@ signal chosen(id: StringName)
 
 enum Style { RADIAL, DRUM }
 
-## Radial, round whoever the controls drive (feet to the top of the head): how far out
-## the slots sit at least (further for someone tall on screen) and how big
-## they are (UI pixels), and how far the stick must lean to pick one.
+## Radial, round whoever the controls drive (feet to the top of the head): a
+## ring cut into a slice per pick, its picture in the middle of the slice.
+## How far out the ring's middle sits at least (further for someone tall on
+## screen), how wide it is and the gap between slices (UI pixels), and how
+## far the stick must lean to pick one.
 @export var ring_radius := 200.0
-@export var slot_radius := 60.0
+@export var ring_width := 144.0
+@export var slice_gap := 8.0
 @export_range(0.1, 1.0) var stick_pick := 0.5
-## Drum: where its middle sits from their middle on screen, its width
-## and row height (UI pixels), and how many rows show either side of the pick.
+## Drum: pictures floating beside them, the pick in the middle and one above
+## and below. Where the pick sits from their middle on screen, how big its
+## picture is and how far apart they sit (UI pixels), and how big (a share of
+## the pick's) and how solid the ones above and below are.
 @export var drum_offset := Vector2(170.0, 0.0)
-@export var drum_width := 104.0
-@export var drum_row := 78.0
-@export var drum_rows := 3
+@export var drum_size := 104.0
+@export var drum_row := 100.0
+@export_range(0.1, 1.0) var drum_side := 0.7
+@export_range(0.0, 1.0) var drum_fade := 0.45
 ## Let go of the button sooner than this (seconds) with nothing picked
 ## while holding it, and it stays up (a tap); otherwise letting go does it.
 @export var tap_time := 0.25
@@ -62,13 +68,10 @@ var _shown := 0.0  # 0 away .. 1 up
 var _turned := 0  # the drum's row, counted on round and round (selected is it wrapped)
 var _turn_at := 0.0  # where the drum shows, easing to _turned
 var _last := 0  # the last one done: the drum opens on it
-var _grow := Transform2D.IDENTITY  # popping up: drawn scaled about their middle
 var _middle := Vector2.ZERO  # their middle on screen (UI units)
 var _ring := 0.0  # the radial's radius now
 var _icons := {}  # id: its picture, loaded on first showing (null: none)
 @onready var _modes := get_node(^"/root/InputMode")
-@onready var _panel := _rounded(PANEL, 18)
-@onready var _band := _rounded(CREAM, 12)
 
 
 func _ready() -> void:
@@ -158,7 +161,7 @@ func _process(delta: float) -> void:
 	if _open and style == Style.RADIAL:
 		var stick := Input.get_vector(&"look_left", &"look_right", &"look_forward", &"look_back")
 		if stick.length() >= stick_pick:
-			# Clockwise from straight up, like the slots.
+			# Clockwise from straight up, like the slices.
 			var step := TAU / count()
 			selected = posmod(roundi(atan2(stick.x, -stick.y) / step), count())
 			_picked = true
@@ -258,7 +261,7 @@ func _frame_driven() -> void:
 	var feet := display.world_to_ui(who.global_position)
 	var crown := display.world_to_ui(top)
 	_middle = (feet + crown) * 0.5
-	_ring = maxf(ring_radius, feet.distance_to(crown) * 0.5 + slot_radius + 20.0)
+	_ring = maxf(ring_radius, feet.distance_to(crown) * 0.5 + ring_width * 0.5 + 8.0)
 
 
 func _display() -> PixelDisplay:
@@ -273,14 +276,13 @@ func _controller() -> Node:
 	return imp.get_node_or_null(^"Controller") if imp else null
 
 
-# --- drawing (placeholder look: rounded panels, cream on dusk) ---
+# --- drawing (placeholder look: the ring cream on dusk) ---
 
 func _draw() -> void:
 	if _shown <= 0.0:
 		return
 	var grow := lerpf(0.85, 1.0, ease(_shown, 0.4))
-	_grow = Transform2D(0.0, Vector2.ONE * grow, 0.0, _middle * (1.0 - grow))
-	draw_set_transform_matrix(_grow)
+	draw_set_transform(_middle * (1.0 - grow), 0.0, Vector2.ONE * grow)  # popping up about their middle
 	if style == Style.RADIAL:
 		_draw_radial(_middle)
 	else:
@@ -290,51 +292,26 @@ func _draw() -> void:
 
 func _draw_radial(middle: Vector2) -> void:
 	var n := count()
-	draw_arc(middle, _ring, 0.0, TAU, 96, PANEL, slot_radius * 2.0 + 24.0, true)
+	var half := PI / n - slice_gap * 0.5 / _ring
+	# As big as sits clear of the slice's edges, many slices or few.
+	var side := minf(ring_width, 2.0 * _ring * sin(minf(PI / n, PI * 0.5))) * 0.7
 	for i in n:
 		var angle := TAU * i / n - PI * 0.5
-		var at := middle + Vector2(cos(angle), sin(angle)) * _ring
 		var picked := i == selected
-		draw_circle(at, slot_radius * (1.12 if picked else 0.92), CREAM if picked else Color(CREAM, 0.14), true, -1.0, true)
-		_draw_icon(at, slot_radius * (1.45 if picked else 1.2), i, 1.0 if picked else 0.85)
+		# Plenty of points: the ends are cut square to the last little segment.
+		draw_arc(middle, _ring, angle - half, angle + half, 160, CREAM if picked else PANEL, ring_width, true)
+		_draw_icon(middle + Vector2.from_angle(angle) * _ring, side, i, 1.0 if picked else 0.85)
 
 
 func _draw_drum(middle: Vector2) -> void:
-	var n := count()
-	# No more rows either side than there are others, so none shows twice.
-	var rows := mini(drum_rows, (n - 1) / 2)
-	var tall := drum_row * (rows * 2 + 1) * 0.82
-	draw_style_box(_panel, Rect2(middle - Vector2(drum_width, tall) * 0.5, Vector2(drum_width, tall)))
-	draw_style_box(_band, Rect2(middle - Vector2(drum_width - 16.0, drum_row * 0.86) * 0.5, Vector2(drum_width - 16.0, drum_row * 0.86)))
-	# Rows on a turning drum: spaced by `drum_row` at the middle, squashed and
-	# fading toward its top and bottom edges.
-	var step := PI * 0.5 / (rows + 0.7)
-	var radius := drum_row / step
 	var first := floori(_turn_at)
-	for k in range(-rows - 1, rows + 2):
-		var row := first + k
-		var angle := (row - _turn_at) * step
-		if absf(angle) >= PI * 0.5:
-			continue
-		var squash := cos(angle)
-		var at := middle + Vector2(0.0, sin(angle) * radius)
-		var picked := posmod(row, n) == selected and absf(row - _turn_at) < 0.5
-		var flat := Vector2(1.0, squash)
-		draw_set_transform_matrix(_grow * Transform2D(0.0, flat, 0.0, at * (Vector2.ONE - flat)))
-		_draw_icon(at, drum_row * (0.82 if picked else 0.7), posmod(row, n), 1.0 if picked else 0.95 * squash)
-	draw_set_transform_matrix(_grow)
-	# Little arrows above and below: it turns.
-	for s in [-1.0, 1.0]:
-		var tip := middle + Vector2(0.0, s * (tall * 0.5 + 16.0))
-		var base := tip - Vector2(0.0, s * 10.0)
-		draw_colored_polygon(PackedVector2Array([tip, base + Vector2(10.0, 0.0), base - Vector2(10.0, 0.0)]), Color(CREAM, 0.8))
-
-
-static func _rounded(color: Color, corner: int) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(corner)
-	return box
+	for row in range(first - 1, first + 3):
+		var off := row - _turn_at  # rows below the middle
+		var away := absf(off)
+		# Three show at rest. As it turns the next fades in, the last one out.
+		var side := drum_size * lerpf(1.0, drum_side, minf(away, 1.0))
+		var opacity := lerpf(1.0, drum_fade, away) if away < 1.0 else drum_fade * maxf(2.0 - away, 0.0)
+		_draw_icon(middle + Vector2(0.0, off * drum_row), side, posmod(row, count()), opacity)
 
 
 ## Pick `i`'s picture centred on `at`, `side` UI pixels square, at

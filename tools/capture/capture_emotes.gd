@@ -1,9 +1,10 @@
 extends "res://tools/capture/capture_base.gd"
 ## The emote picker, the whole screen (UI included): on mouse and keyboard
-## the drum comes up, the wheel turns it two rows and letting go claps; then
-## on a gamepad the radial comes up, the stick sweeps round to the top and
-## letting go waves. Real speed, <out>/frame_*.png at 30 fps, plus stills
-## <out>/drum.png and <out>/radial.png.
+## the drum comes up, the wheel turns it two rows and letting go pulls that
+## face; then on a gamepad the radial comes up, the stick sweeps round to the
+## top and letting go claps. Real speed, <out>/frame_*.png at 30 fps, plus
+## stills <out>/drum.png, <out>/radial.png and, for the look of the same
+## picker with fewer slices, the abilities' <out>/ability_radial.png.
 
 var modes: Node
 
@@ -23,7 +24,7 @@ func run() -> void:
 		await screen(10)
 	await still("drum")
 	press(&"emote", false)
-	await screen(80)
+	await screen(60)
 	modes.set_pad(true)
 	press(&"emote", true)
 	await screen(10)
@@ -34,4 +35,9 @@ func run() -> void:
 	await screen(6)
 	await still("radial")
 	press(&"emote", false)
-	await screen(100)
+	await screen(80)
+	press(&"ability", true)
+	Input.action_press(&"look_left")
+	await settle(12)
+	Input.action_release(&"look_left")
+	await still("ability_radial")
