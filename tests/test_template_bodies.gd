@@ -5,7 +5,8 @@ extends SceneTree
 ## the villager shares the whole animation set: every clip and face key
 ## (blink, scowl, cheery, annoyed, subjugated, spin_smear, squint_r, wide, sad) the Imp has (assets/models/README.md).
 ## Subjugated arms hang straight down. The head ball is on a ball joint.
-## Getting up, they round their backs and never slide a planted foot.
+## Getting up, they swing an arm over with the hand trailing, round their backs
+## and never slide a planted foot.
 
 func _initialize() -> void:
 	var player := _body(load("res://assets/models/character_template/character_template.glb"))
@@ -40,7 +41,8 @@ func _initialize() -> void:
 		print("%s wrenched head: the rest of the body moves %.1f mm, the ball shifts %.1f cm, the face swings %.0f cm" % [path.get_file(), j.x * 1000, j.y * 100, j.z * 100])
 		ok = ok and j.x < 0.001 and j.y < 0.015 and j.z > 0.1
 		var up := _getting_up(load(path))
-		print("%s getting up: planted feet slide %.1f cm, the back rounds %.0f deg and arches %.0f deg" % [path.get_file(), up.slide * 100, up.round, up.arch])
+		print("%s getting up: the hand trails the arm swung over by %.0f deg, planted feet slide %.1f cm, the back rounds %.0f deg and arches %.0f deg" % [path.get_file(), up.trail, up.slide * 100, up.round, up.arch])
+		ok = ok and up.trail > 25.0
 		ok = ok and up.slide < 0.02 and up.round > 15.0 and up.arch > 8.0  # (the import rounds keys: about a centimetre in all)
 	quit(0 if ok else 1)
 
@@ -148,9 +150,11 @@ func _arm_hang(scene: PackedScene) -> Vector2:
 	return worst
 
 
-## Getting up off the hands (get_up_prone), all in the skeleton's own space:
-## how far the feet slide while down (`slide`, metres in all), and how far the
-## back rounds forward and then arches as they come up (`round`, `arch`, degrees).
+## Getting up (get_up_prone), all in the skeleton's own space: how far the
+## hand hangs back behind the arm swung over (`trail`, degrees, less than none
+## if it goes ahead), how far the feet slide while down (`slide`, metres in
+## all), and how far the back rounds forward and then arches as they come up
+## (`round`, `arch`, degrees).
 func _getting_up(scene: PackedScene) -> Dictionary:
 	var model := scene.instantiate()
 	root.add_child(model)
@@ -160,9 +164,15 @@ func _getting_up(scene: PackedScene) -> Dictionary:
 		var i := sk.find_bone(bone)
 		var up := (sk.get_bone_global_pose(i).basis * sk.get_bone_global_rest(i).basis.inverse()).orthonormalized() * Vector3.UP
 		return rad_to_deg(atan2(up.z, up.y))
-	var out := {"slide": 0.0, "round": 0.0, "arch": 0.0}
+	var out := {"trail": 0.0, "slide": 0.0, "round": 0.0, "arch": 0.0}
 	var was := {}
 	player.play(&"get_up_prone")
+	player.seek(0.55, true)
+	var joint := func(bone: String) -> Vector3: return sk.get_bone_global_pose(sk.find_bone(bone)).origin
+	var chest := sk.find_bone("chest")
+	var back := (sk.get_bone_global_pose(chest).basis * sk.get_bone_global_rest(chest).basis.inverse()).orthonormalized() * Vector3.FORWARD
+	var behind := func(from: String, to: String) -> float: return rad_to_deg(asin((joint.call(to) - joint.call(from)).normalized().dot(back)))
+	out.trail = behind.call("forearm.R", "hand.R") - behind.call("upper_arm.R", "forearm.R")
 	for f in range(100, 181):  # sixtieths: from both feet planted to the end
 		player.seek(f / 60.0, true)
 		for foot: String in ["foot.L", "foot.R"]:

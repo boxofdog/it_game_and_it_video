@@ -2284,24 +2284,26 @@ fidget("wave_both", FLAG_END,
 # steering can interrupt the catch in sync with Ragdoll (30 frames/s).
 PRONE_ROLL_END = 34
 PRONE_FRAMES = 90
+PRONE_TRAIL = 36  # degrees the hand hangs back behind the arm he swings over
 PRONE_KEYS = dict(
     roll=[(5, 180), (PRONE_ROLL_END, 0)],
     pitch=[(0, 80), (18, 82), (34, 80), (46, 81), (49, 77), (57, 62),
            (65, 12), (70, -13), (75, 5), (80, -3), (85, 1), (90, 0)],
-    # The back's own bend, forward (+): he presses his chest up first, rounds
-    # over as his hips lift, then unrolls and sways, each part after the one below.
-    curl=[(34, 0), (42, 4), (49, -14), (54, -9), (62, 27), (65, 25), (71, -15), (76, 13), (81, -6), (85, 2), (89, 0)],
-    nod=[(44, 0), (49, -12), (57, -22), (63, 0)],
+    # The back's own bend, forward (+): he slaps down on his belly, presses his
+    # chest up, rounds over as his hips lift, then unrolls and sways, each part
+    # after the one below.
+    curl=[(22, 0), (29, -10), (35, 0), (41, 1), (49, -14), (54, -9), (62, 27), (65, 25), (71, -15), (76, 13), (81, -6), (85, 2), (89, 0)],
+    nod=[(23, 0), (30, -9), (37, 0), (43, 0), (49, -12), (57, -22), (63, 0)],
     stretch=[(0, 1), (42, 0.94), (49, 0.92), (60, 0.95), (66, 1.16),
              (71, 1.07), (75, 0.88), (80, 1.03), (84, 0.99), (90, 1)],
     fling=[(60, 0), (68, 1), (73, 1), (82, 0)],
-    stand=[(57, 0), (67, 1)],
+    stand=[(57, 0), (65, 1)],
     sway=[(56, 0), (60, -0.018), (66, 0.02), (72, 0.014), (78, -0.006), (83, 0)],  # over whichever foot is down
     sink=[(65, 0), (68, 0.008), (72, 0.032), (78, 0.026), (82, 0), (85, 0.006), (89, 0)],  # knees give as he catches himself
 )
 # Frames his feet are off the ground on the way up, so neither ever slides:
 # the left steps in under him, the right swings and stamps back down to catch him.
-PRONE_STEP, PRONE_CATCH, PRONE_CLOSE = (56, 63), (63, 72), (78, 82)
+PRONE_STEP, PRONE_CATCH, PRONE_CLOSE = (56, 61), (62, 72), (78, 82)
 
 
 def brace_arm(sx, chest, target):
@@ -2363,14 +2365,26 @@ def prone_pose(f, lift):
         y = -0.285 + (0.155 * env(f, 10, 19, 21, 30) if side == "L" else 0)
         target = Vector((x, y, 0.053))
         if side == "R":
-            swing = chest @ Vector((-0.36, track([(0, 0.14), (9, 0.12), (24, -0.14)], f), 0.48))
+            # The upper arm pulls ahead of him as he turns over (owner request)...
+            ahead = 0.08 * env(f, 3, 10, 19, 27)
+            swing = chest @ Vector((-0.36, track([(0, 0.14), (9, 0.12), (24, -0.14)], f) - ahead, 0.48))
             target = swing.lerp(target, smooth01((f - 18) / 12))
         arm, bend = brace_arm(sx, chest, target)
+        elbow = Quaternion(X, math.radians(-bend))
+        if side == "R" and f < 29:
+            # ...and the hand trails after it, whipping over to land last.
+            mirror = Vector((sx, 1, 1))
+            straight = (FIST - ELBOW) * mirror
+            swung = ((FIST - JOINT) * mirror).rotation_difference(chest.inverted() @ target - JOINT * mirror)
+            lag = (swung @ straight).normalized() + Vector((0, math.tan(math.radians(PRONE_TRAIL * smooth01((f - 6) / 7))), 0))
+            down = smooth01((f - 19) / 10)
+            elbow = straight.rotation_difference(swung.inverted() @ lag).slerp(elbow, down)
+            arm = swung.slerp(arm, down)
         # Release into the windmill and the original stumbling catch.
         free = as_quat([(X, -32 * fling * mill * sx), (Y, -sx * lerp(6, 95 + 15 * mill, fling))])
-        release = smooth01((f - 59) / 8)
+        release = smooth01((f - (58 if side == "L" else 60)) / 8)  # one hand, then the other
         rots[f"upper_arm.{side}"] = arm.slerp(free, release)
-        rots[f"forearm.{side}"] = [(X, -lerp(bend, lerp(8, 30 + 25 * abs(mill), fling), release))]
+        rots[f"forearm.{side}"] = elbow.slerp(Quaternion(X, -math.radians(lerp(8, 30 + 25 * abs(mill), fling))), release)
     ankles = {}
     for side, sx in (("L", 1), ("R", -1)):
         th = rig.data.bones[f"thigh.{side}"].head_local
@@ -2387,9 +2401,10 @@ def prone_pose(f, lift):
             plant[1] += high * math.sin(math.pi * t)
             if (off, on) == PRONE_CATCH:  # forward and back again
                 plant[0] -= 0.06 * math.sin(math.pi * t) ** 2
-        t = smooth01((f - (34 if sx < 0 else 38)) / 10)
+        lie = (lie[0], lie[1] + 0.04 * math.sin(math.pi * smooth01((f - 27) / 8)), *lie[2:])  # kicked up as he lands on his belly
+        t = smooth01((f - (34 if sx < 0 else 38)) / 7)  # snapped in under him
         a = [lerp(u, v, t) for u, v in zip(lie, plant)]
-        a[1] += 0.025 * math.sin(math.pi * t)
+        a[1] += 0.03 * math.sin(math.pi * t)
         ankles[side] = a
     legs(rots, pelvis, shift, ankles)
     pose(f, rots, {})

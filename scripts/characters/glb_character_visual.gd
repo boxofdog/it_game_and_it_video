@@ -65,6 +65,7 @@ const CLIP_FACES := {
 	# up at you before he looks away.
 	&"wave_both": [[0.15, 3.2, &"wide"], [3.2, 4.0, &"shut"], [4.0, 4.4, &"wide"], [6.95, 7.1, &"shut"], [4.4, 8.7, &"sad"]],
 	&"flop": [[0.35, 1.6, &"wide"], [1.6, 2.0, &"shut"]],  # shut as he hits the ground
+	&"get_up_prone": [[0.9, 1.15, &"shut"], [2.15, 2.6, &"wide"]],  # flat on his belly; about to topple back
 }
 const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit", &"flop_lie"]
 
