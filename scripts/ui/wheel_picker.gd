@@ -27,11 +27,11 @@ enum Style { RADIAL, DRUM }
 ## Radial, round whoever the controls drive (feet to the top of the head): a
 ## ring cut into a slice per pick, its picture in the middle of the slice.
 ## How far out the ring's middle sits at least (further for someone tall on
-## screen), how wide it is and the gap between slices (UI pixels), and how
+## screen), how wide it is and the line between slices (UI pixels), and how
 ## far the stick must lean to pick one.
 @export var ring_radius := 200.0
 @export var ring_width := 144.0
-@export var slice_gap := 8.0
+@export var slice_line := 3.0
 @export_range(0.1, 1.0) var stick_pick := 0.5
 ## Drum: pictures floating beside them, the pick in the middle and one above
 ## and below. Where the pick sits from their middle on screen, how big its
@@ -51,6 +51,7 @@ enum Style { RADIAL, DRUM }
 
 const PANEL := Color(0.09, 0.08, 0.11, 0.74)
 const CREAM := Color(0.98, 0.94, 0.85)
+const LINE := Color(0.09, 0.08, 0.11)
 
 ## The button that brings it up (an input action) and the folder of the
 ## picks' pictures, <id>.png each (set by each picker).
@@ -292,15 +293,22 @@ func _draw() -> void:
 
 func _draw_radial(middle: Vector2) -> void:
 	var n := count()
-	var half := PI / n - slice_gap * 0.5 / _ring
+	var half := PI / n
+	draw_arc(middle, _ring, 0.0, TAU, 160, PANEL, ring_width, true)
+	if selected >= 0:
+		var angle := _slice_angle(selected)
+		draw_arc(middle, _ring, angle - half, angle + half, 160, CREAM, ring_width, true)
 	# As big as sits clear of the slice's edges, many slices or few.
-	var side := minf(ring_width, 2.0 * _ring * sin(minf(PI / n, PI * 0.5))) * 0.7
+	var side := minf(ring_width, 2.0 * _ring * sin(minf(half, PI * 0.5))) * 0.7
 	for i in n:
-		var angle := TAU * i / n - PI * 0.5
-		var picked := i == selected
-		# Plenty of points: the ends are cut square to the last little segment.
-		draw_arc(middle, _ring, angle - half, angle + half, 160, CREAM if picked else PANEL, ring_width, true)
-		_draw_icon(middle + Vector2.from_angle(angle) * _ring, side, i, 1.0 if picked else 0.85)
+		var edge := Vector2.from_angle(_slice_angle(i) + half)
+		draw_line(middle + edge * (_ring - ring_width * 0.5), middle + edge * (_ring + ring_width * 0.5), LINE, slice_line, true)
+		_draw_icon(middle + Vector2.from_angle(_slice_angle(i)) * _ring, side, i, 1.0 if i == selected else 0.85)
+
+
+## The middle of slice `i`: clockwise from straight up.
+func _slice_angle(i: int) -> float:
+	return TAU * i / count() - PI * 0.5
 
 
 func _draw_drum(middle: Vector2) -> void:
