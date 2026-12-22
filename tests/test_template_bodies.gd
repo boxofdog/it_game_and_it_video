@@ -3,7 +3,7 @@ extends SceneTree
 ## The player mesh omits covered faces. Every remaining body point must match
 ## the plain villager, including its skin weights so both deform together. And
 ## the villager shares the whole animation set: every clip and face key
-## (blink, scowl, cheery, annoyed, subjugated, spin_smear, squint_r) the Imp has (assets/models/README.md).
+## (blink, scowl, cheery, annoyed, subjugated, spin_smear, squint_r, wide, sad) the Imp has (assets/models/README.md).
 ## Subjugated arms hang straight down. The head ball is on a ball joint.
 
 func _initialize() -> void:
@@ -23,7 +23,7 @@ func _initialize() -> void:
 	var imp_keys := _face_keys(load("res://assets/models/character_template/character_template.glb"))
 	print("Villager face keys: ", keys, "; the Imp's: ", imp_keys)
 	var ok := mismatches == 0 and not player.is_empty() and missing.is_empty() and imp_clips.has("stomp_walk")
-	for k in ["blink", "scowl", "cheery", "annoyed", "subjugated", "spin_smear", "splay", "spin_ring", "sub_wince", "sub_blink", "squint_r"]:
+	for k in ["blink", "scowl", "cheery", "annoyed", "subjugated", "spin_smear", "splay", "spin_ring", "sub_wince", "sub_blink", "squint_r", "wide", "sad"]:
 		ok = ok and keys.has(k) and imp_keys.has(k)
 	# Subjugated arms are slack (owner: totally loose, not held plumb): hanging
 	# down at its sides, lower than the rest pose's A, the game's loose springs

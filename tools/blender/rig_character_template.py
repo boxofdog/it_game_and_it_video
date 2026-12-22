@@ -449,9 +449,11 @@ for side, sx in (("L", 1), ("R", -1)):
     m = Vector((sx, 1, 1))
     bone(f"upper_arm.{side}", JOINT * m, ELBOW * m, "chest")  # swivels on the ball joint
     pts = arm_points(m)
+    # Not connected (Blender pins a connected bone's joint): the arm stretches
+    # by sliding them apart (`long` in a clip).
     for k, b in enumerate(FOREARM):
-        bone(f"{b}.{side}", pts[k + 1], pts[k + 2], f"{FOREARM[k - 1] if k else 'upper_arm'}.{side}", True)
-    bone(f"hand.{side}", WRIST * m, (FIST + (FIST - WRIST)) * m, f"{FOREARM[-1]}.{side}", True)
+        bone(f"{b}.{side}", pts[k + 1], pts[k + 2], f"{FOREARM[k - 1] if k else 'upper_arm'}.{side}")
+    bone(f"hand.{side}", WRIST * m, (FIST + (FIST - WRIST)) * m, f"{FOREARM[-1]}.{side}")
     bone(f"thigh.{side}", HIP * m, KNEE * m, "hips")
     bone(f"shin.{side}", KNEE * m, (sx * HIP.x, HIP.y, ANKLE), f"thigh.{side}", True)
     bone(f"foot.{side}", (sx * HIP.x, HIP.y, ANKLE), (sx * HIP.x, HIP.y - 0.03, 0.0), f"shin.{side}", True)
@@ -570,25 +572,33 @@ print("blink: %d eye pills" % len(islands))
 # the eyes glare. The game drives it (Blinker.scowl) for the tantrum.
 SCOWL_OUTER = 0.55   # the lid's height at the outer edge (fraction of the half-height above the middle)
 SCOWL_INNER = -0.35  # and at the inner edge, by the nose
-scowl = body.shape_key_add(name="scowl", from_mix=False)
-for isl in islands:
-    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
-    n = (c - ball).normalized()
-    up = (Vector((0, 0, 1)) - n * n.z).normalized()
-    inward = n.cross(up)
-    if inward.dot(Vector((-c.x, 0, 0))) < 0:
-        inward = -inward  # pointing toward his nose
-    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
-    wide = max(abs((me.vertices[i].co - c).dot(inward)) for i in isl)
-    for i in isl:
-        v = me.vertices[i].co
-        u = (v - c).dot(up)
-        s_ = (v - c).dot(inward) / wide  # -1 outer .. 1 inner
-        lid = half * (SCOWL_OUTER + (SCOWL_INNER - SCOWL_OUTER) * (s_ + 1) / 2)
-        u2 = -half + (u + half) * (lid + half) / (2 * half)
-        moved = v + up * (u2 - u)
-        scowl.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
-scowl.value = 0.0
+def slanted_lids(name, outer, inner):
+    """A shape key pressing the top of each pill down into a slanting lid."""
+    key = body.shape_key_add(name=name, from_mix=False)
+    for isl in islands:
+        c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+        n = (c - ball).normalized()
+        up = (Vector((0, 0, 1)) - n * n.z).normalized()
+        inward = n.cross(up)
+        if inward.dot(Vector((-c.x, 0, 0))) < 0:
+            inward = -inward  # pointing toward his nose
+        half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
+        wide = max(abs((me.vertices[i].co - c).dot(inward)) for i in isl)
+        for i in isl:
+            v = me.vertices[i].co
+            u = (v - c).dot(up)
+            s_ = (v - c).dot(inward) / wide  # -1 outer .. 1 inner
+            lid = half * (outer + (inner - outer) * (s_ + 1) / 2)
+            u2 = -half + (u + half) * (lid + half) / (2 * half)
+            moved = v + up * (u2 - u)
+            key.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
+    key.value = 0.0
+slanted_lids("scowl", SCOWL_OUTER, SCOWL_INNER)
+# A shape key "sad" (proposal): the scowl's slant the other way, lids drooping
+# at the outer corners. The game drives it (Blinker.sad) when nobody waves back.
+SAD_OUTER = -0.25
+SAD_INNER = 0.85
+slanted_lids("sad", SAD_OUTER, SAD_INNER)
 # A shape key "cheery" (smiling eyes, a "smize"; owner request): each pill
 # becomes an arch (^ ^): a band of even thickness bent over the eye's middle,
 # with a clear hollow under it. It is laid out as the game camera sees the
@@ -723,6 +733,24 @@ def on_shell(o, shell):
     b_ = o.dot(toward_cam)
     k = -b_ + math.sqrt(max(0.0, b_ * b_ - (o.dot(o) - shell * shell)))
     return ball + o + toward_cam * k
+# A shape key "wide" (proposal): eyes popped wide open ("hey! over here!"). Each
+# pill grows into a big round-ended oval about its own middle, as the camera
+# sees it, sliding out a little so the two stay apart. The game drives it
+# (Blinker.wide) while he waves harder.
+WIDE_ACROSS = 1.6   # how much wider the eye gets
+WIDE_TALL = 1.22    # and taller
+WIDE_OUT = 0.3      # how far it slides away from the nose (fraction of the pill's half-width)
+wide_key = body.shape_key_add(name="wide", from_mix=False)
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    out_ = 1.0 if c.x > 0 else -1.0  # away from the nose
+    half_w = max(abs((me.vertices[i].co - c).dot(view_right)) for i in isl)
+    shell = max((me.vertices[i].co - ball).length for i in isl)
+    for i in isl:
+        d = me.vertices[i].co - c
+        o = c + view_right * (d.dot(view_right) * WIDE_ACROSS + WIDE_OUT * half_w * out_) + view_up * (d.dot(view_up) * WIDE_TALL)
+        wide_key.data[i].co = on_shell(o - ball, shell)
+wide_key.value = 0.0
 # At lock-up the pills slide intact along the sphere. Only the later
 # spin swaps them for the blank eyes, trailing first in dark then purple.
 splay = body.shape_key_add(name="splay", from_mix=False)
@@ -1962,7 +1990,9 @@ for f in range(0, 91, 3):
 # sideways, `swing` brings a raised arm round to the front, `bend` bends the
 # elbow forward, `fold` turns the forearm in toward his middle, `up` bends the
 # forearm up/out in the arm's own sideways plane (for waving), `hand` tips the
-# fist, `twist` turns it. Feet stay planted by IK unless a clip lifts them.
+# fist, `twist` turns it, `long` stretches the arm to that many times its
+# length by sliding its joints apart (it keeps its thickness, and the fist its
+# shape). Feet stay planted by IK unless a clip lifts them.
 def track(keys, f):
     if not isinstance(keys, list):
         return keys
@@ -1979,7 +2009,7 @@ def env(f, a, b, c, d):
 REST = dict(pelvis_x=0.0, pelvis_y=0.0, pelvis_z=0.0, drop=0.0, shift_x=0.0, shift_y=0.0,
             chest_x=0.0, chest_y=0.0, chest_z=0.0, head_x=0.0, head_y=0.0, head_z=0.0, stretch=1.0,
             sit=0.0, feet_in=1.0, hop=0.0, jiggle=0.0)
-ARM_REST = dict(fwd=0.0, out=-2.0, swing=0.0, bend=6.0, fold=0.0, up=0.0, hand=0.0, twist=0.0)
+ARM_REST = dict(fwd=0.0, out=-2.0, swing=0.0, bend=6.0, fold=0.0, up=0.0, hand=0.0, twist=0.0, long=1.0)
 
 def fidget_pose(f, p, arms):
     p = {**REST, **p}
@@ -1993,8 +2023,13 @@ def fidget_pose(f, p, arms):
         "chest": [(X, p["chest_x"]), (Y, p["chest_y"]), (Z, p["chest_z"])],
         "head": [(X, p["head_x"]), (Y, p["head_y"]), (Z, p["head_z"])],
     }
+    offsets = {"hips": tuple(shift)}
     for side, sx in (("L", 1), ("R", -1)):
         a = {**ARM_REST, **arms.get(side, {})}
+        m = Vector((sx, 1, 1))
+        joints = [JOINT * m, *arm_points(m)[1:]]
+        for name, near, far in zip((*FOREARM, "hand"), joints, joints[1:]):
+            offsets[f"{name}.{side}"] = tuple((far - near) * (a["long"] - 1))
         rots[f"upper_arm.{side}"] = [(Z, -sx * a["swing"]), (X, -a["fwd"]), (Y, -sx * a["out"])]
         rots[f"forearm.{side}"] = [(Z, -sx * a["fold"]), (X, -a["bend"]), (Y, -sx * a["up"])]
         rots[f"hand.{side}"] = [(X, -a["hand"]), (Z, sx * a["twist"])]
@@ -2002,7 +2037,7 @@ def fidget_pose(f, p, arms):
     legs(rots, pelvis, shift, {"L": (out, p["hop"] + 0.02 * sit, -25 * sit),
                                "R": (out, p["hop"] + 0.02 * sit, -25 * sit)})
     # jiggle: + squashes his belly and bum down (landing), - lifts them
-    pose(f, rots, {"hips": tuple(shift)}, {"chest": p["stretch"], "belly": 1 - p["jiggle"], "bum": 1 - 0.8 * p["jiggle"]})
+    pose(f, rots, offsets, {"chest": p["stretch"], "belly": 1 - p["jiggle"], "bum": 1 - 0.8 * p["jiggle"]})
 
 def fidget(name, frames, body, arms, slow=1.0):
     """`body` and each `arms[side]` map a parameter to a value or to keys
@@ -2107,72 +2142,140 @@ fidget("fidget_sway", 184,
                                                "hand": -sx * 14 * twist(f, 12)})(1 if side == "L" else -1)}
         for side in ("L", "R")})
 
-# Waving at the camera after a long wait (the game turns him to face it): he
-# looks up and waves his whole arm, straight, side to side from the shoulder;
-# then waves it harder, bouncing on his toes; then both arms, hopping about,
-# like flagging down a plane.
-def waving(f, a, b, period):
-    return math.sin(math.tau * (f - a) / period) * env(f, a, a + 8, b - 8, b)
-fidget("wave", 120,
-       {"head_x": [(0, 0), (12, -14), (108, -14), (120, 0)], "head_y": [(0, 0), (14, 5), (106, 5), (120, 0)],
-        "chest_y": [(0, 0), (14, 4), (106, 4), (120, 0)],
-        "extra": lambda f: {"head_y": 2 * waving(f, 14, 106, 30), "chest_y": 2 * waving(f, 14, 106, 30)}},
-       {"R": {"out": [(0, -2), (14, 118), (106, 118), (120, -2)], "swing": [(0, 0), (14, 22), (106, 22), (120, 0)],
-              "bend": [(0, 6), (14, 3), (106, 3), (120, 6)],
-              "extra": lambda f: {"out": 20 * waving(f, 14, 106, 30), "hand": 10 * waving(f, 14, 106, 30)}}})
-bounce = lambda f, a, b, period: abs(math.sin(math.pi * (f - a) / period)) * env(f, a, a + 8, b - 8, b)
-fidget("wave_big", 126,
-       {"head_x": [(0, -8), (10, -16), (114, -16), (126, 0)],
-        "extra": lambda f: {"drop": 0.014 * bounce(f, 10, 114, 13), "chest_y": 6 * waving(f, 10, 114, 26),
-                            "head_y": 7 * waving(f, 10, 114, 26), "head_z": 4 * waving(f, 10, 114, 13),
-                            "stretch": -0.04 * bounce(f, 10, 114, 13)}},
-       {"R": {"out": [(0, -2), (10, 116), (114, 116), (126, -2)], "swing": [(0, 0), (10, 22), (114, 22), (126, 0)],
-              "bend": [(0, 6), (10, 3), (114, 3), (126, 6)],
-              "extra": lambda f: {"out": 30 * waving(f, 10, 114, 26), "hand": 16 * waving(f, 10, 114, 26)}},
-        "L": {"out": [(0, -2), (10, 16), (114, 16), (126, -2)],
-              "extra": lambda f: {"out": 8 * waving(f, 10, 114, 26), "fwd": 6 * waving(f, 10, 114, 13)}}})
-# Both arms (owner: as wiggly and jiggly as the rest of him): an excited
-# "OVER HERE!" flag-down. Both arms wipe side to side together overhead, the
-# forearms whipping round a beat behind and the fists flopping after them; he
-# hops at each end of the swing and squashes landing (belly and bum too),
+# Waving at the camera after a long wait (the game turns him to face it), in
+# three goes that build (owner approved): hopeful, insistent, frantic, then
+# the letdown. Each clip ends on the pose the next one starts from, so his mood
+# carries over, and his arms stretch so his fists clear his big head. The game
+# puts a face to each beat (CLIP_FACES in GlbCharacterVisual) and droops the
+# Imp's hair in the slump (IdleFidgets.EVENTS): keep them in step.
+def swaying(f, a, b, periods, lag=0.0):
+    """A side-to-side wave between frames a and b whose beat eases from the
+    first of `periods` (frames) to the last."""
+    f = f - lag
+    t = max(0.0, min(1.0, (f - a) / (b - a)))
+    p0, p1 = periods
+    turns = (b - a) * (t / p0 + (1 / p1 - 1 / p0) * t * t / 2)
+    return math.sin(math.tau * turns) * env(f, a, a + 6, b - 8, b)
+WAVE_LONG = 2.0  # the arm's length up in a wave (its reach, fist and all, is about 1.7x)
+
+# Hopeful: a little dip to wind up, then the arm pops up past where it settles
+# and he sways along with it, quick and cheerful, slowing as nobody answers.
+# Then "hello?": leaning in, head cocked, still looking at you.
+HELLO = dict(head_x=-17, head_y=21, chest_x=8, chest_y=5, shift_x=0.006)
+hopeful = lambda f, lag=0.0: swaying(f, 17, 88, (19, 28), lag)
+fidget("wave", 146,
+       {"drop": [(0, 0), (8, 0.03), (13, 0), (100, 0)],
+        "stretch": [(0, 1), (8, 0.9), (14, 1.07), (20, 1.0)],
+        "head_x": [(0, 0), (8, 6), (15, -16), (88, -13), (104, -10), (124, -10), (130, HELLO["head_x"])],
+        "head_y": [(0, 0), (8, -7), (16, 7), (88, 3), (97, -2), (107, 17), (113, 14), (123, 14), (130, HELLO["head_y"] + 2), (135, HELLO["head_y"])],
+        "chest_x": [(0, 0), (8, 5), (15, -3), (92, 0), (107, 2), (123, 2), (131, HELLO["chest_x"])],  # "...hello?", closer
+        "chest_y": [(0, 0), (8, -8), (16, 5), (90, 2), (107, HELLO["chest_y"])],
+        "shift_x": [(0, 0), (92, 0), (107, HELLO["shift_x"])],
+        "extra": lambda f: {"chest_y": 8 * hopeful(f, -2), "pelvis_y": -3 * hopeful(f, -1), "shift_x": 0.012 * hopeful(f, -1),
+                            "head_y": 6 * hopeful(f, 3), "chest_z": 4 * hopeful(f, 1),
+                            "hop": 0.02 * env(f, 11, 14, 14, 18)}},
+       {"R": {"out": [(0, -2), (8, -10), (15, 120), (19, 103), (88, 103), (97, 40), (106, -2)],
+              "swing": [(0, 0), (15, 8), (88, 8), (100, 0)],
+              "bend": [(0, 6), (8, 26), (15, 3), (88, 3), (98, 24), (110, 6)],
+              "long": [(0, 1), (8, 0.92), (15, WAVE_LONG + 0.15), (20, WAVE_LONG), (86, WAVE_LONG), (98, 1.0)],
+              "extra": lambda f: {"out": 23 * hopeful(f), "up": 14 * hopeful(f, 2), "hand": 16 * hopeful(f, 4)}},
+        "L": {"out": [(0, -2), (8, 6), (16, 10), (90, 6), (104, -2)],
+              "extra": lambda f: {"out": 5 * hopeful(f, 3)}}})
+
+# Insistent: his head snaps up, eyes popping, and he bounces right off his toes
+# with every swing, wilder as he goes. Then he stops dead with the arm still
+# half up and stares at you, one impatient flop of the fist, then another.
+FED_UP = dict(head_x=-13, head_y=-7, chest_y=-7, shift_x=-0.014, pelvis_y=4)
+BIG = (17, 92)
+insistent = lambda f, lag=0.0: swaying(f, *BIG, (22, 16), lag) * lerp(0.75, 1.0, smooth01((f - BIG[0]) / 50))
+def insistent_hop(f, lag=0.0):  # up at each end of the swing, landing as the arm crosses over
+    return abs(insistent(f, lag)) ** 1.5
+def insistent_land(f):
+    return (1 - min(1.0, abs(insistent(f, 1)))) ** 4 * env(f, BIG[0] + 4, BIG[0] + 8, BIG[1] - 6, BIG[1])
+flop = lambda f, at: env(f, at, at + 3, at + 4, at + 11)
+fidget("wave_big", 138,
+       {"drop": [(0, 0), (5, 0), (11, 0.04), (16, 0)],
+        "stretch": [(0, 1), (5, 1.03), (11, 0.88), (16, 1.08), (21, 1.0), (92, 1.0), (102, 0.96), (110, 0.98)],
+        "head_x": [(0, HELLO["head_x"]), (6, -4), (11, 4), (16, -20), (90, -16), (102, FED_UP["head_x"])],
+        "head_y": [(0, HELLO["head_y"]), (5, 0), (92, 0), (103, FED_UP["head_y"])],
+        "chest_x": [(0, HELLO["chest_x"]), (6, -4), (11, 6), (16, -5), (92, 0)],
+        "chest_y": [(0, HELLO["chest_y"]), (6, 0), (11, -8), (16, 5), (90, 3), (102, FED_UP["chest_y"])],
+        "shift_x": [(0, HELLO["shift_x"]), (8, 0), (92, 0), (102, FED_UP["shift_x"])],
+        "pelvis_y": [(0, 0), (92, 0), (102, FED_UP["pelvis_y"])],
+        "extra": lambda f: {"hop": 0.045 * insistent_hop(f), "jiggle": 0.14 * insistent_land(f) - 0.05 * insistent_hop(f),
+                            "stretch": 0.05 * insistent_hop(f) - 0.07 * insistent_land(f),
+                            "chest_y": 11 * insistent(f, -2), "pelvis_y": -5 * insistent(f, -1),
+                            "chest_z": 6 * insistent(f, 1), "head_y": 9 * insistent(f, 3), "head_z": 6 * insistent(f, 4)}},
+       {"R": {"out": [(0, -2), (11, -12), (17, 122), (21, 101), (90, 101), (102, 74)],
+              "swing": [(0, 0), (17, 8), (90, 8), (102, 10)],
+              "bend": [(0, 6), (11, 30), (17, 3), (90, 3), (102, 10)],
+              "up": [(0, 0), (92, 0), (103, 52)],
+              "long": [(0, 1), (11, 0.9), (17, WAVE_LONG + 0.2), (22, WAVE_LONG), (90, WAVE_LONG), (103, 1.5)],
+              "extra": lambda f: {"out": 28 * insistent(f), "up": 22 * insistent(f, 2) - 75 * (flop(f, 107) + flop(f, 120)),
+                                  "hand": 26 * insistent(f, 4) - 40 * (flop(f, 109) + flop(f, 122))}},
+        "L": {"out": [(0, -2), (11, 4), (17, 34), (90, 30), (102, 2)],
+              "extra": lambda f: {"out": 12 * insistent(f, 2), "fwd": 8 * insistent(f, 3)}}})
+
+# Frantic, both arms (owner: as wiggly and jiggly as the rest of him): "OVER
+# HERE!", flagging down a plane. Both arms wipe side to side together overhead,
+# the forearms whipping round a beat behind and the fists flopping after them;
+# he hops at each end of the swing and squashes landing (belly and bum too),
 # leaning into each swing with his hips swaying the other way and his head
-# tilting after it, late. It builds to frantic, with one big excited jump,
-# then his arms drop and he wobbles to a stop.
-FLAG_BEAT = 22  # frames per side-to-side wave
-def flag(f, lag=0.0):
-    return math.sin(math.tau * (f - 14 - lag) / FLAG_BEAT)
-def flag_k(f):  # how into it he is: waving, frantic, then winding down
-    return env(f, 12, 22, 148, 160) * (0.65 + 0.35 * env(f, 30, 70, 110, 140))
+# tilting after it, late. It builds to one great jump with his eyes screwed
+# shut, both arms flung straight up.
+# Then the letdown: he lands, waits a breath with his arms still up, and it all
+# goes out of him. Arms flop, he sags, head hanging. One last glance up at you,
+# then he looks away.
+FLAG = (10, 94)
+JUMP = (94, 101, 109, 116)  # crouched, off the ground, at the top, landed
+SAG, GLANCE, AWAY, FLAG_END = 134, 182, 212, 276
+flag = lambda f, lag=0.0: swaying(f, *FLAG, (22, 15), lag) * lerp(0.7, 1.0, smooth01((f - FLAG[0]) / 45))
+flopped = lambda f: math.sin(math.tau * (f - SAG) / 13) * env(f, SAG, SAG + 4, SAG + 8, SAG + 32)  # his dropped arms swinging out
 def flag_body(f):
-    k = flag_k(f)
-    up = abs(flag(f, 3)) ** 1.5  # off his toes at each end of the swing
-    land = (1 - abs(flag(f, 5))) ** 4  # just after touching down
-    jump = env(f, 84, 92, 92, 100)  # the big one
-    jump_land = env(f, 99, 101, 101, 110)
-    settle = math.sin(math.tau * (f - 152) / 12) * env(f, 150, 154, 160, 172)
-    return {"hop": 0.022 * k * up + 0.07 * jump,
-            "stretch": 0.05 * k * up - 0.06 * k * land + 0.08 * jump - 0.12 * jump_land,
-            "jiggle": 0.12 * k * land + 0.2 * jump_land - 0.06 * jump,
-            "chest_y": 11 * k * flag(f, 2), "pelvis_y": -4 * k * flag(f), "shift_x": -0.01 * k * flag(f, 1),
-            "chest_z": 6 * k * flag(f, 5), "chest_x": -5 * k * up - 6 * jump,
-            "head_y": 13 * k * flag(f, 7) + 6 * settle, "head_z": 7 * k * flag(f, 9),
-            "head_x": 6 * k * land - 8 * jump + 4 * settle}
+    up = abs(flag(f, 1)) ** 1.5  # off his toes at each end of the swing
+    land = (1 - min(1.0, abs(flag(f, 3)))) ** 4 * env(f, FLAG[0] + 4, FLAG[0] + 8, FLAG[1] - 6, FLAG[1])
+    air = max(0.0, 1 - ((f - JUMP[2]) / (JUMP[2] - JUMP[1] if f < JUMP[2] else JUMP[3] - JUMP[2])) ** 2)  # a thrown arc
+    jump_land = env(f, JUMP[3] - 1, JUMP[3] + 2, JUMP[3] + 2, JUMP[3] + 11)
+    return {"hop": 0.04 * up + 0.13 * air,
+            "stretch": 0.05 * up - 0.07 * land + 0.1 * air - 0.14 * jump_land,
+            "jiggle": 0.14 * land + 0.24 * jump_land - 0.08 * air,
+            "drop": 0.03 * jump_land,
+            "chest_y": 12 * flag(f, -1) + 2 * flopped(f), "pelvis_y": -5 * flag(f, -2), "shift_x": -0.012 * flag(f, -1),
+            "chest_z": 6 * flag(f, 3), "chest_x": -5 * up - 6 * air + 7 * jump_land,
+            "head_y": 13 * flag(f, 5), "head_z": 7 * flag(f, 7),
+            "head_x": 6 * land - 8 * air + 8 * jump_land}
 def flag_arm(sx):
     def extra(f):
-        k = flag_k(f)
-        jump = env(f, 84, 92, 92, 100)
-        return {"out": sx * 34 * k * flag(f) + 14 * jump,  # both arms tip the same way: a wipe
-                "up": 20 * k + sx * 30 * k * flag(f, 4),       # the forearm whips round after it
-                "hand": sx * 30 * k * flag(f, 7),              # and the fist flops after that
-                "swing": 10 * k * abs(flag(f, 2))}
-    return extra
-fidget("wave_both", 172,
-       {"head_x": [(0, -8), (12, -22), (160, -22), (172, 0)], "extra": flag_body},
-       {side: {"out": [(0, -2), (12, 112), (160, 112), (166, 20), (172, -2)],
-               "swing": [(0, 0), (12, 14), (160, 14), (172, 0)],
-               "bend": [(0, 6), (12, 4), (160, 4), (166, 20), (172, 6)],
-               "extra": flag_arm(1 if side == "L" else -1)}
-        for side in ("L", "R")})
+        return {"out": sx * 30 * flag(f),       # both arms tip the same way: a wipe
+                "up": sx * 26 * flag(f, 2),     # the forearm whips round after it
+                "hand": sx * 30 * flag(f, 5),   # and the fist flops after that
+                "fwd": 16 * flopped(f)}
+    start = {"out": 74, "swing": 10, "bend": 10, "up": 52, "long": 1.5} if sx < 0 else {"out": 2, "swing": 0, "bend": 6, "up": 0, "long": 1.0}
+    keys = {"out": [(7, -10), (13, 112), (92, 112), (JUMP[0] + 3, 40), (JUMP[1] + 3, 124), (JUMP[3], 118), (JUMP[3] + 6, 104),
+                    (SAG - 8, 98), (SAG + 2, -4), (SAG + 14, -10), (AWAY + 34, -10), (FLAG_END - 4, -2)],
+            "swing": [(9, 6), (JUMP[3], 6), (SAG, 0)],
+            "bend": [(7, 30), (13, 4), (92, 4), (JUMP[0] + 3, 30), (JUMP[1] + 3, 2), (JUMP[3], 6), (SAG - 6, 26), (SAG + 4, 4), (AWAY + 34, 4), (FLAG_END - 4, 6)],
+            "up": [(8, 0), (JUMP[1], 0), (SAG - 8, 10), (SAG, 0)],
+            "fwd": [(SAG - 4, 0), (SAG + 12, 20), (GLANCE, 20), (GLANCE + 8, 12), (AWAY + 34, 12), (FLAG_END - 4, 0)],
+            "long": [(7, 0.9), (13, WAVE_LONG + 0.1), (18, WAVE_LONG), (92, WAVE_LONG), (JUMP[0] + 3, 1.1), (JUMP[1] + 3, WAVE_LONG + 0.3),
+                     (JUMP[3], WAVE_LONG), (SAG - 6, WAVE_LONG - 0.35), (SAG + 4, 1.25), (SAG + 16, 1.0)]}
+    return {**{k: [(0, start.get(k, 0.0)), *v] for k, v in keys.items()}, "extra": extra}
+fidget("wave_both", FLAG_END,
+       {"drop": [(0, 0), (7, 0.045), (12, 0), (90, 0), (JUMP[0] + 4, 0.045), (JUMP[1], 0), (SAG - 2, 0), (SAG + 14, 0.03),
+                 (GLANCE, 0.03), (GLANCE + 8, 0.016), (AWAY + 34, 0.016), (FLAG_END, 0)],
+        "stretch": [(0, 0.98), (7, 0.88), (12, 1.07), (17, 1), (90, 1), (JUMP[0] + 4, 0.86), (JUMP[1] + 2, 1.04), (JUMP[3], 1), (SAG - 8, 1.03),
+                    (SAG + 6, 0.9), (SAG + 20, 0.93), (GLANCE, 0.93), (GLANCE + 8, 0.97), (AWAY + 34, 0.96), (FLAG_END, 1)],
+        "head_x": [(0, FED_UP["head_x"]), (7, 8), (13, -20), (90, -20), (JUMP[0] + 4, 6), (JUMP[1] + 2, -20), (JUMP[3] + 8, -14), (SAG - 6, -12),
+                   (SAG + 12, 13), (SAG + 20, 5), (GLANCE - 2, 6), (GLANCE + 7, -15), (AWAY, -13), (AWAY + 12, 1), (AWAY + 34, 0), (FLAG_END, 0)],
+        "head_y": [(0, FED_UP["head_y"]), (8, 0), (GLANCE - 2, 0), (GLANCE + 8, 3), (AWAY, 3), (AWAY + 12, -4), (AWAY + 34, -4), (FLAG_END, 0)],
+        "head_z": [(0, 0), (AWAY - 1, 0), (AWAY + 12, -30), (AWAY + 34, -27), (FLAG_END, 0)],
+        "chest_x": [(0, 0), (SAG - 4, 0), (SAG + 14, 9), (GLANCE, 9), (GLANCE + 8, 7), (AWAY + 34, 7), (FLAG_END, 0)],
+        "chest_y": [(0, FED_UP["chest_y"]), (8, 0)],
+        "chest_z": [(0, 0), (AWAY, 0), (AWAY + 14, -10), (AWAY + 34, -9), (FLAG_END, 0)],
+        "shift_x": [(0, FED_UP["shift_x"]), (8, 0)],
+        "pelvis_y": [(0, FED_UP["pelvis_y"]), (8, 0)],
+        "extra": flag_body},
+       {side: flag_arm(1 if side == "L" else -1) for side in ("L", "R")})
 
 # --- prone get-up and tantrum (owner request; proposal) ----------------------------
 # The clip starts on the back. Keep the face-down entry and the point where

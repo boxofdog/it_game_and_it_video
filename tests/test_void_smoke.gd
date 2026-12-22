@@ -3,7 +3,8 @@ extends SceneTree
 ## The Imp's void smoke keeps time with what he's doing: a sneeze and his
 ## tantrum's plume burst out as he snaps, a shake flings smoke only while his
 ## head swings and never over his face, scratching off-gasses from under his
-## fist (which really touches his cheek), and being knocked down ends it all.
+## fist (which really touches his cheek), his hair hangs while he slumps, and
+## being knocked down ends it all.
 ## His eyes shine through it, and glow at night only.
 
 ## As much of its life as loose smoke takes to burst to full size (size_at in
@@ -88,6 +89,17 @@ func _initialize() -> void:
 		front = maxf(front, smoke._puffs_pos[i].distance_to(face))
 	check(blast.size() >= 20 and out_there == blast.size(), "all the smoke is out at full size 0.17 s after the choo (%d of %d)" % [out_there, blast.size()])
 	check(front > 0.6, "blasted well clear of his face by then (%.2f m)" % front)
+	await _calm()
+
+	print("Slumped, nobody waved back")
+	var perky := _hair_top()
+	fidgets.play_now(&"wave_both")
+	for i in 400: await process_frame
+	var limp := _hair_top()
+	check(limp < 0.75 * perky, "his hair hangs (its tips %.2f m above his head's middle, from %.2f)" % [limp, perky])
+	player.visual.stop_action()
+	for i in 120: await process_frame
+	check(smoke.droop == 0.0 and _hair_top() > 0.9 * perky, "cut short, it lifts again (%.2f m)" % _hair_top())
 	await _calm()
 
 	print("Blowing his top")
@@ -194,3 +206,11 @@ class _FistSkin:
 			middle += at / _points.size()
 		gap = nearest - _guard.head_ball_radius()
 		ahead = (middle - _centre).dot(-_visual.global_basis.z.normalized())
+
+
+## How far his hair's tips stand above the middle of his head, on average.
+func _hair_top() -> float:
+	var sum := 0.0
+	for pts in smoke.strands:
+		sum += pts[pts.size() - 1].y - smoke._centre.global_position.y
+	return sum / smoke.strands.size()

@@ -162,6 +162,10 @@ const SHED_POOL := 240
 @export var on_end_spread := 0.45
 @export var on_end_crackle := 0.35
 @export var on_end_time := 0.15
+## Deflated (nobody waved back): the hair goes limp and hangs, pulled down this
+## hard, streaming half as fast. Comes and goes over `droop_time` seconds.
+@export var droop_weight := 1.1
+@export var droop_time := 0.9
 
 ## Smoke puffs flung off by shakes so far (for tests).
 var puffs_flung := 0
@@ -208,6 +212,9 @@ var _has_last := false
 var _pending_delta := 0.0
 var _shake_left := 0.0
 var _scratching := false
+## How limp the hair is now (0..1).
+var droop := 0.0
+var _drooping := false
 var _scratch_debt := 0.0
 var _jolt := 0.0
 var _to_bone := Basis()  # character frame -> head bone frame
@@ -352,6 +359,10 @@ func _on_motion(event: StringName) -> void:
 			_scratching = true
 		&"scratch_end":
 			_scratching = false
+		&"droop_start":
+			_drooping = true
+		&"droop_end":
+			_drooping = false
 		&"sneeze":
 			_sneeze()
 		&"tantrum_seethe":
@@ -425,6 +436,7 @@ func _after_pose() -> void:
 	if channel != null:
 		agitation = maxf(agitation, channel_agitation * smoothstep(0.0, 1.0, float(channel)))
 	var stand = _visual.get(&"hair_on_end") if _visual else null
+	droop = move_toward(droop, 1.0 if _drooping else 0.0, delta / droop_time)
 	on_end = move_toward(on_end, clampf(float(stand), 0.0, 1.0) if stand != null else 0.0, delta / on_end_time)
 	if grump > 0.0 and not _seething and _plume_left <= 0.0:
 		# Simmering: bubbles off the top and sides of his skull, rising away.
@@ -520,7 +532,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	var back := (_visual.global_basis.z * Vector3(1, 0, 1)).normalized()
 	# Drag grows with the square of speed (scaled to match `air_drag` at walking pace).
 	var wind := _wind * air_drag * maxf(1.0, _wind.length() / drag_ref_speed)
-	var base_pull := Vector3.UP * buoyancy + back * back_lean + wind
+	var base_pull := Vector3.UP * lerpf(buoyancy, -droop_weight, droop) + back * back_lean + wind
 	var t := clampf(_wind.length() / full_length_speed, 0.0, 1.0)
 	var grow := maxf(maxf(1.0 - (1.0 - t) * (1.0 - t), clampf(agitation, 0.0, 1.0)), on_end)
 	_length = lerpf(_length, lerpf(rest_length, 1.0, grow), 1.0 - exp(-length_rate * delta))
@@ -610,7 +622,7 @@ func _blob(pos: Vector3, size: float, axis: Vector3) -> Transform3D:
 ## then dwindle away, so the strand itself never shows.
 func _draw_wisps(delta: float, agitation: float) -> void:
 	var mm := hair.multimesh
-	_flow_time += delta * wisp_flow * (1.0 + 1.5 * agitation)
+	_flow_time += delta * wisp_flow * (1.0 + 1.5 * agitation) * (1.0 - 0.5 * droop)
 	var shown := 0
 	for k in strands.size():
 		var pts := strands[k]

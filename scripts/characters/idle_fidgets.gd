@@ -4,13 +4,14 @@ extends Node
 ## list). A child of the CharacterMotor. On a steady rhythm he fidgets,
 ## slowly, since he's only waiting (scratches his head, sneezes, admires his
 ## nails, dusts himself off, twists about like a little kid), each one once
-## in a shuffled order; last of all he turns to the camera and waves, then
-## waves harder, then waves both arms to get your attention, and after that
-## just stands there until you move. Moving cuts any of it short and starts
-## the rhythm over.
+## in a shuffled order; last of all he turns to the camera and waves
+## hopefully, then harder, then both arms, frantic, to get your attention;
+## then he slumps, and after that just stands there until you move. Moving
+## cuts any of it short and starts the rhythm over.
 ##
 ## Moments the void head reacts to go out as the motor's `motion` signal:
-## &"scratch_start" / &"scratch_end" and &"sneeze".
+## &"scratch_start" / &"scratch_end", &"sneeze" and &"droop_start" /
+## &"droop_end".
 
 const FIDGETS := [&"fidget_scratch", &"fidget_sneeze", &"fidget_hand", &"fidget_dust", &"fidget_sway"]
 const WAVES := [&"wave", &"wave_big", &"wave_both"]
@@ -19,6 +20,7 @@ const WAVES := [&"wave", &"wave_big", &"wave_both"]
 const EVENTS := {
 	&"fidget_scratch": [[0.75, &"scratch_start"], [3.5, &"scratch_end"]],
 	&"fidget_sneeze": [[1.73, &"sneeze"]],
+	&"wave_both": [[4.4, &"droop_start"], [8.2, &"droop_end"]],
 }
 ## Seconds into a clip at which his eyes screw shut, and for how long.
 const EYES_SHUT := {
@@ -33,8 +35,6 @@ enum State { STANDING, TURNING, WAVING, DONE }
 @export var gap := 20.0
 ## Fidgets before the wave (each one once, then the wave, then nothing).
 @export var fidgets_before_wave := 5
-## Pause between the three waves.
-@export var wave_gap := 1.2
 ## How fast he turns to face the camera (radians per second, eased).
 @export var turn_rate := 5.0
 
@@ -49,7 +49,6 @@ var _clip := &""
 var _clip_time := 0.0
 var _sent := 0
 var _wave := 0
-var _wave_wait := 0.0
 
 
 func _ready() -> void:
@@ -99,19 +98,14 @@ func _physics_process(delta: float) -> void:
 			if absf(diff) < deg_to_rad(6.0):
 				state = State.WAVING
 				_wave = 0
-				_wave_wait = 0.0
 		State.WAVING:
 			if visual.is_playing_action():
-				return
-			_wave_wait -= delta
-			if _wave_wait > 0.0:
 				return
 			if _wave >= WAVES.size():
 				state = State.DONE  # nobody came; he just waits now
 				return
-			_play(visual, WAVES[_wave])
+			_play(visual, WAVES[_wave])  # each starts from the pose the last ended on
 			_wave += 1
-			_wave_wait = wave_gap
 
 
 func _play(visual: CharacterVisual, clip: StringName) -> bool:

@@ -52,8 +52,17 @@ const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r"]
 const AUTO_END_TRANSITIONS := [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
-## Seconds into fidget_scratch that the fist lands on the cheek and lifts off.
-const SCRATCH_CONTACT := Vector2(0.5, 3.5)
+## Faces that go with a clip: [from, to, face] in seconds into it, in step with
+## the rig's clips (tools/blender/rig_character_template.py). A face is a face
+## key, or &"shut". Any mood he's in, or a face being pulled, wins over them.
+const CLIP_FACES := {
+	&"fidget_scratch": [[0.5, 3.5, &"squint_r"]],  # while the fist is on the cheek
+	&"wave": [[0.2, 3.1, &"cheery"], [3.9, 4.0, &"shut"]],  # hopeful, then a puzzled blink
+	&"wave_big": [[0.1, 3.05, &"wide"], [3.15, INF, &"annoyed"]],
+	# Frantic, eyes screwed shut for the big jump, then let down: a slow blink
+	# up at you before he looks away.
+	&"wave_both": [[0.15, 3.2, &"wide"], [3.2, 4.0, &"shut"], [4.0, 4.4, &"wide"], [6.95, 7.1, &"shut"], [4.4, 8.7, &"sad"]],
+}
 const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
@@ -289,10 +298,15 @@ var scowl_hold := false
 var cheery_hold := false
 ## A furrowed brow (the "annoyed" key), easing in and out; a scowl wins over it.
 var annoyed_hold := false
+## Eyes popped wide (the "wide" key), easing in and out; a scowl wins over it.
+var wide_hold := false
+## Drooping lids (the "sad" key), easing in and out; a scowl wins over it.
+var sad_hold := false
 ## A face pulled for a moment (pull_face): which key, seconds in, and for how long.
 var _face := &""
 var _face_t := 0.0
 var _face_len := 0.0
+var _shut := 0.0  # how shut a clip has his eyes, eased
 var _action_playing := false
 var _last_speed := 0.0
 var _accel := 0.0
@@ -629,7 +643,9 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			blinker.scowl = smoothstep(0.0, 0.15, elapsed) * smoothstep(0.0, 0.6, remaining)
 			blinker.squint = 0.12 * blinker.scowl
 		_face_t += delta
-		var pulled := _face if _face_t < _face_len else &""
+		var pulled := _face if _face_t < _face_len else _clip_face()
+		_shut = move_toward(_shut, 1.0 if pulled == &"shut" else 0.0, delta / 0.07)
+		blinker.squint = maxf(blinker.squint, _shut)
 		if scowl_hold:
 			blinker.scowl = 1.0
 			blinker.squint = 0.12
@@ -653,6 +669,10 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 		blinker.cheery = move_toward(blinker.cheery, smile, delta / 0.25)
 		var furrow := 1.0 if (annoyed_hold or pulled == &"annoyed") and blinker.scowl == 0.0 else 0.0
 		blinker.annoyed = move_toward(blinker.annoyed, furrow, delta / 0.25)
+		var popped := 1.0 if (wide_hold or pulled == &"wide") and blinker.scowl == 0.0 else 0.0
+		blinker.wide = move_toward(blinker.wide, popped, delta / 0.1)
+		var glum := 1.0 if (sad_hold or pulled == &"sad") and blinker.scowl == 0.0 else 0.0
+		blinker.sad = move_toward(blinker.sad, glum, delta / 0.25)
 		if current == &"be_subjugated" and _action_playing:
 			# One face at a time. Blending halfway between the recessed pills
 			# and the hidden rings would bury both inside the head.
@@ -662,16 +682,13 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			blinker.scowl = 0.0
 			blinker.cheery = 0.0
 			blinker.annoyed = 0.0
+			blinker.wide = 0.0
+			blinker.sad = 0.0
 		else:
 			blinker.splay = 0.0
 			var beaten := 1.0 if subjugated and blinker.scowl == 0.0 else 0.0
 			blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
-		# Rubbing his cheek squeezes that eye, as long as his fist is on it. One
-		# face at a time: another expression keeps the eye to itself.
-		var rubbing := current == &"fidget_scratch" and _action_playing \
-				and animation_player.current_animation_position > SCRATCH_CONTACT.x and animation_player.current_animation_position < SCRATCH_CONTACT.y
-		var plain := maxf(maxf(blinker.scowl, blinker.cheery), maxf(blinker.annoyed, blinker.subjugated)) == 0.0
-		blinker.squint_r = move_toward(blinker.squint_r, 1.0 if rubbing and plain else 0.0, delta / 0.12)
+		blinker.squint_r = move_toward(blinker.squint_r, 1.0 if pulled == &"squint_r" else 0.0, delta / 0.12)
 	if twitch:
 		twitch.amount = move_toward(twitch.amount, subjugated_twitch if subjugated else 0.0, delta / twitch_fade)
 	_update_follow(delta)
@@ -962,6 +979,18 @@ func _jab_arm(e: float, target: Vector3, lunge: float, lead := Vector3.ZERO) -> 
 	_follow.reach_straight = 1.0
 	_follow.lunge = e * lunge
 	_follow.lunge_angles = Vector3(deg_to_rad(push_twist), deg_to_rad(push_lean), deg_to_rad(push_tilt))
+
+
+## The face the playing clip has him make now, if no mood has his face.
+func _clip_face() -> StringName:
+	if not _action_playing or subjugated or scowl_hold or cheery_hold or annoyed_hold \
+			or wide_hold or sad_hold or grumpy > 0.0:
+		return &""
+	var at := animation_player.current_animation_position
+	for beat: Array in CLIP_FACES.get(current, []):
+		if at >= beat[0] and at < beat[1]:
+			return beat[2]
+	return &""
 
 
 func pull_face(key: StringName, seconds: float) -> bool:

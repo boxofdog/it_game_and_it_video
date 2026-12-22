@@ -17,6 +17,7 @@ const HANDOFFS := [
 	[&"run", -1.0, &"sit_slide", 0.0, 0.12], [&"get_up", 1.0, &"run", 0.0, 0.2],
 	[&"subjugated_idle", -1.0, &"subjugated_walk", 0.0, 0.2], [&"subjugated_walk", -1.0, &"subjugated_idle", 0.0, 0.2],
 	[&"idle", -1.0, &"be_subjugated", 0.0, 0.04], [&"be_subjugated", 1.0, &"subjugated_idle", 0.0, 0.2],
+	[&"wave", 1.0, &"wave_big", 0.0, 0.2], [&"wave_big", 1.0, &"wave_both", 0.0, 0.2], [&"wave_both", 1.0, &"idle", 0.0, 0.2],
 ]
 ## A handoff turning a bone faster than this per frame reads as a cut.
 const HANDOFF_CUT_DEG := 12.0

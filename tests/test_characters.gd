@@ -554,9 +554,11 @@ func _initialize() -> void:
 	fid._reset()
 	var seen: Array[StringName] = []
 	var facing_err := 180.0
+	var waves := _WaveWatch.new(own)
 	for i in 3000:
 		await physics_frame
 		var c: StringName = own.current if own.is_playing_action() else &""
+		waves.look(c, void_head.droop)
 		if c != &"" and (c in IdleFidgets.FIDGETS or c in IdleFidgets.WAVES) and (seen.is_empty() or seen[-1] != c):
 			seen.append(c)
 			if c in IdleFidgets.WAVES:
@@ -570,11 +572,33 @@ func _initialize() -> void:
 	for i in 1200:
 		await physics_frame
 		if not own.is_playing_action(): break
+		waves.look(own.current, void_head.droop)
+	print("The waves build, each with a face")
+	var beats := waves.beats
+	check(beats[&"wave"].cheery == 1.0 and beats[&"wave"].wide == 0.0, "hopeful: smiling eyes")
+	check(beats[&"wave_big"].wide == 1.0 and beats[&"wave_big"].annoyed == 1.0, "insistent: eyes popped wide, then fed up")
+	check(beats[&"wave_both"].wide == 1.0 and beats[&"wave_both"].shut_up_high == 1.0, "frantic: wide, then screwed shut at the top of the jump")
+	check(beats[&"wave_both"].sad == 1.0 and beats[&"wave_both"].droop > 0.9, "then let down: sad lids and limp hair (%.2f)" % beats[&"wave_both"].droop)
+	for clip: StringName in IdleFidgets.WAVES:
+		check(beats[clip].fist > 0.0, "%s: his fist gets above the middle of his head (%.0f cm)" % [clip, beats[clip].fist * 100.0])
+	check(beats[&"wave"].feet < beats[&"wave_big"].feet and beats[&"wave_big"].feet < beats[&"wave_both"].feet and beats[&"wave_big"].feet > 0.035,
+		"bouncing higher each time (%.1f, %.1f, %.1f cm)" % [beats[&"wave"].feet * 100.0, beats[&"wave_big"].feet * 100.0, beats[&"wave_both"].feet * 100.0])
+	check(waves.idle_between <= 3, "no dropping back to standing between them (%d frames)" % waves.idle_between)
 	for i in 240:
 		await physics_frame
 		if own.is_playing_action() and own.current in IdleFidgets.FIDGETS:
 			after_wave = true
 	check(not after_wave and fid.state == IdleFidgets.State.DONE, "and after the wave he just waits (%s)" % fid.describe())
+	check(void_head.droop == 0.0 and own.blinker.sad == 0.0, "his hair and his face back to normal")
+	var wrist := own.get_skeleton().find_bone("hand.R")
+	var hand_rest := own.get_skeleton().get_bone_rest(wrist).origin.length()
+	fid.play_now(&"wave_both")
+	for i in 60: await physics_frame
+	var stretched := own.get_skeleton().get_bone_pose_position(wrist).length() / hand_rest
+	own.stop_action()
+	for i in 40: await physics_frame
+	var after := own.get_skeleton().get_bone_pose_position(wrist).length() / hand_rest
+	check(stretched > 1.7 and absf(after - 1.0) < 0.01, "cut short, his stretched arms go back to their length (%.2f, then %.2f)" % [stretched, after])
 	player.move_direction = Vector3(1, 0, 0)
 	for i in 10: await physics_frame
 	player.move_direction = Vector3.ZERO
@@ -895,6 +919,13 @@ func _initialize() -> void:
 	var vb0 := vil.blinker.count
 	vil.motion_event(&"pivot_left")
 	check(vil.blinker.count == vb0 + 1, "blinks as his head whips round (a pivot)")
+	vil.play_action(&"wave")
+	var grin := 0.0
+	for i in 60:
+		vil.update_locomotion(0.0, 4.0, 7.0, 1.0 / 60.0)
+		await physics_frame
+		grin = maxf(grin, vil.blinker.cheery)
+	check(grin == 1.0, "a villager waves with the same smile (%.2f)" % grin)
 	vil.queue_free()
 	animal.free()
 
@@ -1011,3 +1042,44 @@ func _find_deep_water(grid: WorldGrid) -> Vector3:
 			if grid.get_water_depth_at(p) > grid.deadly_depth + 0.5:
 				return p
 	return Vector3.ZERO
+
+
+## What each of his idle waves gets up to, measured from the pose as drawn.
+class _WaveWatch:
+	var beats := {}
+	var idle_between := 0  # frames back in an ordinary clip between two waves
+	var _own: GlbCharacterVisual
+	var _fist := Vector3.ZERO  # his higher fist, from the middle of his head
+	var _feet := 0.0  # how far off the ground he is: his lower foot
+
+	func _init(own: GlbCharacterVisual) -> void:
+		_own = own
+		var sk := own.get_skeleton()
+		var feet := [sk.find_bone("foot.L"), sk.find_bone("foot.R")]
+		sk.skeleton_updated.connect(func() -> void:
+			if not sk.is_inside_tree():
+				return  # his visual was swapped out
+			var head := sk.global_transform * own.guard.head_centre()
+			_fist = Vector3.DOWN
+			for side: String in own.guard._arms:
+				var arm: Dictionary = own.guard._arms[side]
+				var at := sk.global_transform * (sk.get_bone_global_pose(arm.hand) * (arm.fist as Vector3)) - head
+				if at.y > _fist.y:
+					_fist = at
+			_feet = INF
+			for foot: int in feet:
+				_feet = minf(_feet, sk.get_bone_global_pose(foot).origin.y - sk.get_bone_global_rest(foot).origin.y))
+
+	func look(clip: StringName, droop: float) -> void:
+		if not clip in IdleFidgets.WAVES:
+			if not beats.is_empty():
+				idle_between += 1
+			return
+		var b: Dictionary = beats.get_or_add(clip, {"cheery": 0.0, "wide": 0.0, "annoyed": 0.0, "sad": 0.0, "shut_up_high": 0.0, "fist": -INF, "feet": 0.0, "droop": 0.0})
+		for face: String in ["cheery", "wide", "annoyed", "sad"]:
+			b[face] = maxf(b[face], _own.blinker.get(face))
+		if _feet > 0.1:
+			b.shut_up_high = maxf(b.shut_up_high, _own.blinker.amount)
+		b.fist = maxf(b.fist, _fist.y)
+		b.feet = maxf(b.feet, _feet)
+		b.droop = maxf(b.droop, droop)

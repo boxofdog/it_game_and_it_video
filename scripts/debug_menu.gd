@@ -419,6 +419,26 @@ func set_imp_annoyed(on: bool) -> void:
 	_set_imp_visual(&"annoyed_hold", on)
 
 
+## Villagers' eyes pop wide (on any head with a "wide" key).
+func set_villager_wide(on: bool) -> void:
+	_set_villager_visual(&"wide_hold", on)
+
+
+## The Imp's eyes pop wide.
+func set_imp_wide(on: bool) -> void:
+	_set_imp_visual(&"wide_hold", on)
+
+
+## Villagers' lids droop (on any head with a "sad" key).
+func set_villager_sad(on: bool) -> void:
+	_set_villager_visual(&"sad_hold", on)
+
+
+## The Imp's lids droop.
+func set_imp_sad(on: bool) -> void:
+	_set_imp_visual(&"sad_hold", on)
+
+
 ## A fresh stick on the ground just ahead of whoever the controls drive.
 func spawn_stick() -> Stick:
 	var controller := _controller()
@@ -699,6 +719,8 @@ func _build() -> void:
 	_toggle(grid, "Quick idles", false, set_quick_idles)
 	_toggle(grid, "Cheery eyes", false, set_imp_cheery)
 	_toggle(grid, "Annoyed eyes", false, set_imp_annoyed)
+	_toggle(grid, "Wide eyes", false, set_imp_wide)
+	_toggle(grid, "Sad eyes", false, set_imp_sad)
 	grid = _section(box, "Ragdoll", 2, "Closes the menu. Steer to get him up.")
 	_button(grid, "Go limp", ragdoll_player.bind(Vector3.ZERO))
 	_button(grid, "Shove over", ragdoll_player.bind(Vector3(0, 1.2, 0)))
@@ -726,6 +748,8 @@ func _build() -> void:
 	_toggle(grid, "Scowl", false, set_villager_scowl)
 	_toggle(grid, "Cheery eyes", false, set_villager_cheery)
 	_toggle(grid, "Annoyed eyes", false, set_villager_annoyed)
+	_toggle(grid, "Wide eyes", false, set_villager_wide)
+	_toggle(grid, "Sad eyes", false, set_villager_sad)
 	grid = _section(box, "Ragdoll", 2, "Closes the menu.")
 	_button(grid, "Go limp", ragdoll_villagers)
 	_button(grid, "Everyone up", everyone_up)

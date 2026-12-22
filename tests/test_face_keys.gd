@@ -318,6 +318,28 @@ func _initialize() -> void:
 					gap = minf(gap, absf(p.x - q.x))
 			check(gap >= 2.0, "and stay two pixels or more apart (%.2f px)" % gap)
 
+	print("Wide eyes pop, sad lids droop at the outer corners")
+	for who: CharacterMotor in [player, villager]:
+		var label := "the Imp" if who == player else "the villager"
+		for mi in who.visual.find_children("*", "MeshInstance3D", true, false):
+			var wide := eyes_on_screen(mi, &"wide", cam, px)
+			var sad := eyes_on_screen(mi, &"sad", cam, px)
+			var level := eyes_on_screen(mi, &"annoyed", cam, px)
+			if wide.is_empty() or sad.is_empty() or level.is_empty():
+				continue
+			var l := _bounds(wide[0])
+			var r := _bounds(wide[1])
+			var plain := _bounds(level[0])  # the annoyed lid leaves the width alone
+			check(l.size.x > 1.4 * plain.size.x and minf(l.size.x, r.size.x) >= 7.0 and r.position.x - l.end.x >= 2.0,
+				"%s's eyes pop to %.1f px wide from %.1f, still %.1f px apart" % [label, l.size.x, plain.size.x, r.position.x - l.end.x])
+			var slants := []
+			for side in 2:
+				var box := _bounds(sad[side])
+				var tops := [column(sad[side], lerpf(box.position.x, box.end.x, 0.2)), column(sad[side], lerpf(box.position.x, box.end.x, 0.8))]
+				# Screen heights count down; his nose is to the right of the left eye.
+				slants.append((tops[0].x - tops[1].x) * (1.0 if side == 0 else -1.0))
+			check(slants.min() >= 2.0 and absf(slants[0] - slants[1]) < 0.3, "sad, their lids fall %.1f px from the nose outward, both alike" % slants.min())
+
 	print("Rubbing his cheek squeezes the eye on that side")
 	for who: CharacterMotor in [player, villager]:
 		var label := "the Imp" if who == player else "the villager"
@@ -410,6 +432,8 @@ func _initialize() -> void:
 		var setters := {
 			"cheery": func(on: bool) -> void: (menu.set_imp_cheery if who == player else menu.set_villager_cheery).call(on),
 			"annoyed": func(on: bool) -> void: (menu.set_imp_annoyed if who == player else menu.set_villager_annoyed).call(on),
+			"wide": func(on: bool) -> void: (menu.set_imp_wide if who == player else menu.set_villager_wide).call(on),
+			"sad": func(on: bool) -> void: (menu.set_imp_sad if who == player else menu.set_villager_sad).call(on),
 		}
 		if who == villager:
 			setters["scowl"] = func(on: bool) -> void: menu.set_villager_scowl(on)
