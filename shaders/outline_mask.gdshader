@@ -9,7 +9,7 @@
 
 shader_type spatial;
 render_mode world_vertex_coords, unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-stencil_mode write, compare_always, 1;
+stencil_mode read, write, compare_greater, 1;  // where unmarked: void keeps its own
 
 #include "res://shaders/world_curve.gdshaderinc"
 

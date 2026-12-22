@@ -20,7 +20,7 @@
 
 shader_type spatial;
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-stencil_mode read, compare_not_equal, 1;
+stencil_mode read, compare_greater, 1;  // only where it's unmarked (void marks it 2 or 3)
 
 #include "res://shaders/world_curve.gdshaderinc"
 

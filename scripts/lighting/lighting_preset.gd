@@ -70,6 +70,11 @@ extends Resource
 ## How lit the lamps are (PracticalLight: lanterns, lit windows), 0 off .. 1.
 @export_range(0.0, 1.0) var practicals := 0.0
 
+@export_group("Night")
+## How much it's night, 0 day .. 1 night: what only shows after dark follows it
+## (the Imp's glowing eyes; see LightingRig.NIGHT_GROUP).
+@export_range(0.0, 1.0) var night := 0.0
+
 ## The fields `blend` mixes: every exported number and colour.
 static var _blended: Array[Dictionary] = []
 

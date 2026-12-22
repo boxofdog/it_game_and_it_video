@@ -7,13 +7,17 @@ extends Node3D
 ## chain of world-space points that floats up, blooms out from the head and is
 ## held back by the air, so it drifts up when he stands, sweeps back as he
 ## walks and streams out behind at a sprint. The strands themselves are
-## unseen: soft dithered puffs of smoke ride along them. Shaking himself
-## off whips the strands about and flings smoke off his swinging head;
-## scratching his head lets a little void off-gas where he scratches, and a
-## sneeze blasts a puff of it out of his face (see IdleFidgets).
+## unseen: blobs of smoke ride along them, pitch black and running together
+## like ink in water, with one dithered purple rim round the lot (owner's
+## pick; see void_ink.gdshaderinc). Shaking himself off whips the strands about
+## and flings smoke off his swinging head; scratching his head lets a little
+## void off-gas from under his fist, and a sneeze blasts it out of his face
+## (see IdleFidgets).
 
 const HEAD_SHADER := preload("res://shaders/void_head.gdshader")
+const EYES_THROUGH_SHADER := preload("res://shaders/void_eyes_through.gdshader")
 const PUFF_SHADER := preload("res://shaders/void_puff.gdshader")
+const PUFF_RIM_SHADER := preload("res://shaders/void_puff_rim.gdshader")
 const PUFF_MASK_SHADER := preload("res://shaders/void_puff_mask.gdshader")
 
 ## Smoke hair roots: degrees down from the crown, degrees round from the back
@@ -31,22 +35,26 @@ const SHED_POOL := 240
 @export var head_surface := 1
 @export var eye_surface := 2
 @export var eye_color := Color(1.0, 0.98, 0.93)
-@export var smoke_color := Color(0.03, 0.0, 0.05)
-## The smoke is black, flaring purple (proposal): now and then a strand
-## lights up purple out along its outer half (over `flare_charge` seconds),
-## pops a few purple poofs out of his skull at its root that drift out and up
-## over `flare_life` seconds (slowed by `flare_drag`, lifted by `flare_rise`;
-## each a pixel at first, swelling, then hollowing into a ring that dissolves;
-## owner's brief), and goes back to black for a
-## while (`flare_gap` seconds, shorter when he's agitated). Flung smoke
-## dithers from black to purple as it thins. All slow on purpose, so it never
+## At night his eyes glow as a subjugated villager's do (owner's brief): this
+## many times brighter than by day, so they bloom. Half as bright as theirs (SUB_WHITE_GLOW
+## in the rig script): against black that much bloom fogs his whole face grey.
+@export var eye_glow := 6.0
+@export var smoke_color := Color(0.0, 0.0, 0.0)
+## The smoke's rim, purple, and how wide it is (game pixels). It flares
+## (proposal): now and then a strand's rim widens out along its outer half
+## (over `flare_charge` seconds), it pops a few blobs out of his skull at its
+## root that drift out and up over `flare_life` seconds (slowed by
+## `flare_drag`, lifted by `flare_rise`; each a pixel at first, slowly swelling,
+## then dwindling away; owner's brief), and settles for a while (`flare_gap`
+## seconds, shorter when he's agitated). All slow on purpose, so it never
 ## grates on repeat.
-@export var smoke_fringe := Color(0.46, 0.2, 0.66)
+@export var smoke_rim := Color(0.46, 0.2, 0.66)
+@export var smoke_rim_pixels := 3.0
 @export var flare_gap := Vector2(4.0, 8.0)
 @export var flare_charge := 1.0
 @export var flare_puffs := 2
 @export var flare_speed := 0.9
-@export var flare_life := 4.0
+@export var flare_life := 3.0
 @export var flare_drag := 2.0
 @export var flare_rise := 0.45
 ## The outline round his void head and body: purple, so his void-black limbs
@@ -78,10 +86,11 @@ const SHED_POOL := 240
 @export var rest_length := 0.5
 @export var full_length_speed := 4.0
 @export var length_rate := 3.0
-## The smoke itself: soft dithered puffs that bubble out of his head and
-## ride each strand outward, swelling then shrinking and fading as they go.
+## The smoke itself: blobs that well up out of his head and ride each strand
+## outward, drawn out along it (`wisp_stretch`), swelling then dwindling.
 @export var wisps_per_strand := 6
-@export var wisp_size := 0.25
+@export var wisp_size := 0.26
+@export var wisp_stretch := 1.2
 ## Strand lengths travelled per second (faster when he shakes or sneezes).
 @export var wisp_flow := 0.8
 @export var wisp_drift := 0.05
@@ -94,42 +103,49 @@ const SHED_POOL := 240
 @export var hair_damping := 5.0
 
 @export_group("Shake off")
-## Puffs flung off per second while he shakes, and how much of the head's
-## swing speed they keep.
-@export var shake_puffs_per_second := 70.0
-@export var fling := 0.55
+## Puffs flung off per second while his head swings at `shake_swing` radians a
+## second or faster (fewer as it slows, none under a third of that: he's only
+## settling), and how much of the swing's speed they keep. Off the top, sides
+## and back: never his face.
+@export var shake_puffs_per_second := 80.0
+@export var shake_swing := 12.0
+@export var fling := 0.6
 @export var shake_time := 1.2
-@export var puff_life := 1.1
-## Loose smoke slows down (per second) and drifts up (m/s²).
+@export var shake_puff_size := 0.62
+## Loose smoke bursts out at full size, slows down (per second), drifts up
+## (m/s²), is drawn out the way it's going (per m/s) and curls as it goes
+## (m/s²), dwindling to nothing over `puff_life` seconds.
+@export var puff_life := 1.0
 @export var puff_drag := 4.5
 @export var puff_rise := 0.5
-@export var puff_size := 1.0
+@export var puff_stretch := 0.32
+@export var puff_curl := 1.6
 
 @export_group("Fidgets")
 ## Puffs a second off-gassing while he scratches, and puffs in a sneeze.
-@export var scratch_puffs_per_second := 16.0
-@export var sneeze_puffs := 36
-@export var sneeze_speed := 2.6
+@export var scratch_puffs_per_second := 14.0
+@export var sneeze_puffs := 30
+## The sneeze's slowest and fastest smoke (m/s): it leaves strung out in a jet.
+@export var sneeze_speed := Vector2(1.0, 4.8)
 
-## Smoke puffs flung off by shakes so far (for tests).
 @export_group("Tantrum")
 ## Blowing his top (the Imp's tantrum, &"tantrum_blow"): a plume of void
 ## smoke shooting straight up out of his head for `plume_time` seconds.
 @export var plume_time := 0.8
-@export var plume_puffs_per_second := 110.0
-@export var plume_speed := 2.4
+@export var plume_puffs_per_second := 90.0
+@export var plume_speed := 3.6
 ## Plume smoke slows far less than flung smoke, so it climbs into a column.
-@export var plume_drag := 1.4
-@export var plume_life := 1.9
-@export var plume_size := 1.25
+@export var plume_drag := 1.7
+@export var plume_life := 1.8
+@export var plume_size := 1.3
 ## Seething before he blows (&"tantrum_seethe" to &"tantrum_blow"): smoke
-## bubbles out of his face, faster as he builds up, and flows up over his head
+## bubbles out round his face, faster as he builds up, and flows up over his head
 ## into where the plume comes out.
 @export var bubble_puffs_per_second := Vector2(25.0, 90.0)
 @export var bubble_life := 1.0
 @export var bubble_rise := 2.6
 @export var bubble_drag := 2.4
-@export var bubble_size := Vector2(0.3, 0.55)
+@export var bubble_size := Vector2(0.38, 0.7)
 ## In a grump after (Ragdoll.get_grumpy, owner's brief): his head simmers,
 ## bubbling smoke off his skull (`simmer_puffs_per_second`) and his hair kept
 ## worked up (`grump_agitation`: standing up longer, swaying harder, flaring
@@ -147,7 +163,9 @@ const SHED_POOL := 240
 @export var on_end_crackle := 0.35
 @export var on_end_time := 0.15
 
+## Smoke puffs flung off by shakes so far (for tests).
 var puffs_flung := 0
+var _eyes: Array[ShaderMaterial] = []  # their own material, and through smoke
 var plume_puffs := 0
 var _plume_left := 0.0
 var bubble_puffs := 0
@@ -174,7 +192,7 @@ var _length := 1.0  # current fraction of full strand length
 var _puffs: MultiMeshInstance3D
 var _puffs_pos: Array[Vector3] = []
 var _puffs_vel: Array[Vector3] = []
-var _puffs_age: Array[float] = []
+var _puffs_age: Array[float] = []  # 0 just out .. 1 gone
 var _puffs_scale: Array[float] = []
 enum Puff { LOOSE, EMBER, PLUME, BUBBLE }
 var _puffs_kind := PackedInt32Array()
@@ -255,9 +273,17 @@ func _apply(visual: CharacterVisual) -> void:
 		body.set_surface_override_material(i, mat)
 	var eyes := ShaderMaterial.new()
 	eyes.shader = HEAD_SHADER
-	eyes.set_shader_parameter("core", eye_color)
+	var through := ShaderMaterial.new()  # his own smoke never puts them out
+	through.shader = EYES_THROUGH_SHADER
+	eyes.next_pass = through
+	_eyes = [eyes, through]
+	for m in _eyes:
+		m.set_shader_parameter("core", eye_color)
 	eyes.set_shader_parameter("rim", 0.0)
 	body.set_surface_override_material(eye_surface, eyes)
+	add_to_group(LightingRig.NIGHT_GROUP)
+	var lighting := get_tree().get_first_node_in_group(LightingRig.GROUP) as LightingRig
+	set_night(lighting.night if lighting else 0.0)
 
 	_attach = BoneAttachment3D.new()
 	_attach.name = "VoidHead"
@@ -309,7 +335,13 @@ func _apply(visual: CharacterVisual) -> void:
 	_puffs_age.resize(SHED_POOL)
 	_puffs_kind.resize(SHED_POOL)
 	_puffs_kind.fill(Puff.LOOSE)
-	_puffs_age.fill(puff_life)
+	_puffs_age.fill(1.0)
+
+
+## Called by the LightingRig: 0 by day (his eyes plain cream) .. 1 at night.
+func set_night(amount: float) -> void:
+	for m in _eyes:
+		m.set_shader_parameter("energy", lerpf(1.0, eye_glow, amount))
 
 
 func _on_motion(event: StringName) -> void:
@@ -341,11 +373,13 @@ func _sneeze() -> void:
 	if not is_instance_valid(_attach):
 		return
 	_jolt = 0.5
-	var centre := _centre.global_position
-	var ahead := _head_dir(Vector3(0, 0.1, -1))
+	var ahead := _head_dir(Vector3(0, 0.25, -1))
+	var mouth := _centre.global_position + ahead * head_radius * 1.05
+	# Strung out from big and slow at his face to small and fast at the front.
 	for i in sneeze_puffs:
-		var spray := (ahead + Vector3(_rng.randf_range(-0.45, 0.45), _rng.randf_range(-0.3, 0.45), _rng.randf_range(-0.45, 0.45))).normalized()
-		_add_puff(centre + ahead * head_radius * 0.9, spray * sneeze_speed * _rng.randf_range(0.5, 1.0), _rng.randf_range(0.6, 1.0))
+		var front := float(i) / maxi(1, sneeze_puffs - 1)
+		var spread := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.7, 0.9), _rng.randf_range(-1, 1)) * lerpf(0.42, 0.22, front)
+		_add_puff(mouth, (ahead + spread).normalized() * lerpf(sneeze_speed.x, sneeze_speed.y, front), lerpf(0.95, 0.5, front) * _rng.randf_range(0.8, 1.2))
 		fidget_puffs += 1
 
 
@@ -375,6 +409,10 @@ func _after_pose() -> void:
 	var jumped := _has_last and xform.origin.distance_to(_last_xform.origin) > 1.0
 	if strands.is_empty() or jumped:
 		_reset_strands(xform)
+	if _motor.ragdoll and _motor.ragdoll.limp:  # knocked down: whatever he was at is over
+		_shake_left = 0.0
+		_plume_left = 0.0
+		_seething = false
 	var shaking := _shake_left > 0.0
 	_shake_left = maxf(0.0, _shake_left - delta)
 	var agitation := sin(PI * clampf(_shake_left / shake_time, 0.0, 1.0)) if shaking else 0.0
@@ -397,23 +435,28 @@ func _after_pose() -> void:
 			_add_puff(xform.origin + dir * head_radius * 1.02, dir * 0.3 + Vector3.UP * 0.25, _rng.randf_range(bubble_size.x, bubble_size.y), Puff.BUBBLE)
 			simmer_puffs += 1
 	if _scratching:
-		# Off-gassing where his right hand is scratching (his right, up a bit).
+		# Off-gassing from under his right fist, wherever it's scratching.
 		_scratch_debt += scratch_puffs_per_second * delta
+		var fist := _visual.get_attachment(CharacterVisual.ATTACH_HAND_R)
+		var under := (fist.global_position - xform.origin).normalized() if fist else _head_dir(Vector3.RIGHT)
 		while _scratch_debt >= 1.0:
 			_scratch_debt -= 1.0
-			var at := _head_dir(Vector3(0.75, 0.55, _rng.randf_range(-0.3, 0.3)))
-			_add_puff(xform.origin + at * head_radius * 1.05, (at * 0.9 + Vector3.UP * 0.45) * _rng.randf_range(0.6, 1.2), _rng.randf_range(0.6, 0.9))
+			# Away past his fist and up, so it doesn't swallow the hand.
+			var away := Vector3(under.x, 0, under.z) + Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * 0.4
+			_add_puff(xform.origin + under * head_radius * 1.02, away * _rng.randf_range(1.5, 3.5) + Vector3.UP * _rng.randf_range(1.0, 3.0), _rng.randf_range(0.2, 0.42))
 			fidget_puffs += 1
 	if _seething:
-		# Bubbling out over his face (wherever his shaking head has it), more
-		# and more as the pressure builds; they rise up over his head.
+		# Bubbling out of his face (wherever his shaking head has it), more
+		# and more as the pressure builds; they rise up over his head. From his
+		# cheeks up round his brow: black on black, it would only hide his glare.
 		_seethe_time += delta
 		_seething = _seethe_time < 1.5  # (in case the tantrum is cut short)
 		var build := clampf(_seethe_time / 0.9, 0.0, 1.0)
 		_bubble_debt += lerpf(bubble_puffs_per_second.x, bubble_puffs_per_second.y, build) * delta
 		while _bubble_debt >= 1.0:
 			_bubble_debt -= 1.0
-			var dir := _head_dir(Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.35, 0.45), -1.0))
+			var side := _rng.randf_range(-1.0, 1.0)
+			var dir := _head_dir(Vector3(side, lerpf(0.75, -0.1, absf(side)) + _rng.randf_range(0.0, 0.25), -0.8))
 			_add_puff(xform.origin + dir * head_radius * 1.02, dir * 0.35 + Vector3.UP * 0.3, _rng.randf_range(bubble_size.x, bubble_size.y), Puff.BUBBLE)
 			bubble_puffs += 1
 	if _plume_left > 0.0:
@@ -434,7 +477,8 @@ func _after_pose() -> void:
 	_draw_wisps(delta, agitation)
 
 	if shaking and _has_last:
-		_puff_debt += shake_puffs_per_second * (0.4 + 0.6 * agitation) * delta
+		var swing := (xform.basis * _last_xform.basis.inverse()).get_rotation_quaternion().get_angle() / delta
+		_puff_debt += shake_puffs_per_second * clampf(inverse_lerp(shake_swing * 0.3, shake_swing, swing), 0.0, 1.0) * delta
 		while _puff_debt >= 1.0:
 			_puff_debt -= 1.0
 			_fling(xform, delta)
@@ -528,32 +572,42 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 		_prev[k] = prev
 
 
-## A pool of camera-facing dithered puffs (0.22 m across before scaling).
+## A pool of camera-facing blobs of smoke (0.22 m across before scaling): the
+## black, its rim and its share of the world-outline prohibition.
 func _puff_multimesh(count: int) -> MultiMesh:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.22, 0.22)
 	var mat := ShaderMaterial.new()
 	mat.shader = PUFF_SHADER
 	mat.set_shader_parameter("core", smoke_color)
-	mat.set_shader_parameter("fringe", smoke_fringe)
+	var rim := ShaderMaterial.new()
+	rim.shader = PUFF_RIM_SHADER
+	rim.set_shader_parameter("color", smoke_rim)
 	var mask := ShaderMaterial.new()  # keeps the world outline out of the smoke
 	mask.shader = PUFF_MASK_SHADER
 	mask.render_priority = -128
-	mat.next_pass = mask
+	for m: ShaderMaterial in [mat, rim, mask]:
+		m.set_shader_parameter("rim_pixels", smoke_rim_pixels)
+	mat.next_pass = rim
+	rim.next_pass = mask
 	quad.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.use_custom_data = true  # r: how far along its strand (or how old), for the purple
+	mm.use_custom_data = true  # see void_ink.gdshaderinc
 	mm.mesh = quad
 	mm.instance_count = count
 	mm.visible_instance_count = 0
 	return mm
 
 
+## A blob's instance transform: `size` across, drawn out along `axis`.
+func _blob(pos: Vector3, size: float, axis: Vector3) -> Transform3D:
+	return Transform3D(Vector3.RIGHT * size, axis, Vector3.BACK * size, pos)
+
+
 ## The smoke: each strand carries a stream of puffs from root to tip, evenly
 ## staggered, drifting a little as they go. They swell over the first third,
-## then shrink and fade out, so the strand itself never shows.
+## then dwindle away, so the strand itself never shows.
 func _draw_wisps(delta: float, agitation: float) -> void:
 	var mm := hair.multimesh
 	_flow_time += delta * wisp_flow * (1.0 + 1.5 * agitation)
@@ -570,15 +624,15 @@ func _draw_wisps(delta: float, agitation: float) -> void:
 			var drift := Vector3(sin(_time * 1.3 + ph), 0.5 * sin(_time * 1.7 + ph * 2.0), cos(_time * 1.1 + ph * 3.0)) * wisp_drift * u
 			var pos := pts[i].lerp(pts[i + 1], x - i) + drift
 			var grow := lerpf(0.5, 1.0, u / 0.3) if u < 0.3 else lerpf(1.0, 0.15, (u - 0.3) / 0.7)
-			mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * size_k * grow), pos))
-			mm.set_instance_color(shown, Color(smoke_color, 0.9 * (1.0 - u) * smoothstep(0.0, 0.06, u)))
-			mm.set_instance_custom_data(shown, Color(_flare[k] * smoothstep(0.15, 0.6, u) if k < _flare.size() else 0.0, 0, 0, 0))
+			mm.set_instance_transform(shown, _blob(pos, size_k * grow, (pts[i + 1] - pts[i]).normalized() * wisp_stretch))
+			var lit := _flare[k] * smoothstep(0.15, 0.6, u) if k < _flare.size() else 0.0
+			mm.set_instance_custom_data(shown, Color(lit, u, 0.0, fmod(seed + j * 0.37, 1.0)))
 			shown += 1
 	mm.visible_instance_count = shown
 
 
-## Each strand in turn: black for a while, lighting up purple, then popping
-## purple poofs out of his skull at its root (see `flare_gap`).
+## Each strand in turn: calm for a while, its rim flaring, then popping
+## blobs out of his skull at its root (see `flare_gap`).
 func _update_flares(xform: Transform3D, delta: float, agitation: float) -> void:
 	if _flare.size() != strands.size():
 		_flare.resize(strands.size())
@@ -596,7 +650,7 @@ func _update_flares(xform: Transform3D, delta: float, agitation: float) -> void:
 		var pts := strands[k]
 		for n in flare_puffs:
 			# Out of the skull at the strand's root, a pixel at first (see
-			# void_puff.gdshader), drifting out through the smoke as it swells.
+			# void_ink.gdshaderinc), drifting out through the smoke as it swells.
 			var jitter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 1), _rng.randf_range(-1, 1)) * 0.35
 			var out := ((pts[0] - xform.origin).normalized() + jitter * 0.4).normalized()
 			var at := xform.origin + out * head_radius * 1.02
@@ -609,20 +663,20 @@ func _update_flares(xform: Transform3D, delta: float, agitation: float) -> void:
 func _add_puff(pos: Vector3, vel: Vector3, scale: float, kind := Puff.LOOSE) -> void:
 	_puffs_kind[_next_puff] = kind
 	_puffs_pos[_next_puff] = pos
-	_puffs_vel[_next_puff] = vel.limit_length(2.5)
+	_puffs_vel[_next_puff] = vel.limit_length(5.0)
 	_puffs_age[_next_puff] = 0.0
 	_puffs_scale[_next_puff] = scale
 	_next_puff = (_next_puff + 1) % SHED_POOL
 
 
-## Throw one puff off a random point on the upper head, moving as that point
-## of the swinging head does, plus a little outward.
+## Throw one puff off a random point on the top, sides or back of his head,
+## moving as that point of the swinging head does, plus a little outward.
 func _fling(xform: Transform3D, delta: float) -> void:
-	var dir := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.2, 1), _rng.randf_range(-1, 1)).normalized()
+	var dir := (_to_bone * Vector3(_rng.randf_range(-1, 1), _rng.randf_range(0.1, 1), _rng.randf_range(0, 1))).normalized()
 	var local := dir * head_radius
 	var now := xform * local
 	var vel := (now - _last_xform * local) / delta * fling + xform.basis * dir * 0.4
-	_add_puff(now, vel, puff_size)
+	_add_puff(now, vel, shake_puff_size * _rng.randf_range(0.7, 1.3))
 	puffs_flung += 1
 
 
@@ -633,22 +687,21 @@ func _update_puffs(delta: float) -> void:
 	var rises: Array[float] = [puff_rise, flare_rise, puff_rise, bubble_rise]
 	var shown := 0
 	for i in SHED_POOL:
-		if _puffs_age[i] >= puff_life:
+		if _puffs_age[i] >= 1.0:
 			continue
 		var kind := _puffs_kind[i]
-		var ember := kind == Puff.EMBER
-		_puffs_age[i] += delta * puff_life / lives[kind]
-		_puffs_vel[i] = _puffs_vel[i] * exp(-drags[kind] * delta) + Vector3(0, rises[kind] * delta, 0)
-		_puffs_pos[i] += _puffs_vel[i] * delta
-		var t := _puffs_age[i] / puff_life
-		if t >= 1.0:
+		_puffs_age[i] += delta / lives[kind]
+		if _puffs_age[i] >= 1.0:
 			continue
-		# A poof: the shader grows it from a pixel, hollows and dissolves it by
-		# its age (custom g); this is its full size.
-		var scale := _puffs_scale[i] * 1.5
-		mm.set_instance_transform(shown, Transform3D(Basis().scaled(Vector3.ONE * scale), _puffs_pos[i]))
-		mm.set_instance_color(shown, Color(smoke_color, 1.0))
-		mm.set_instance_custom_data(shown, Color(1.0 if ember else t, t, 1.0, 0))
+		var seed := fmod(i * 0.618, 1.0)
+		var curl := Vector3(sin(_time * 3.0 + seed * 40.0), 0.0, cos(_time * 2.6 + seed * 60.0)) * puff_curl
+		var vel := _puffs_vel[i] * exp(-drags[kind] * delta) + (curl + Vector3.UP * rises[kind]) * delta
+		_puffs_vel[i] = vel
+		_puffs_pos[i] += vel * delta
+		# Its full size: the shader sizes it by its age (see void_ink.gdshaderinc).
+		var axis := vel.normalized() * (1.0 + puff_stretch * vel.length())
+		mm.set_instance_transform(shown, _blob(_puffs_pos[i], _puffs_scale[i] * 1.25, axis))
+		mm.set_instance_custom_data(shown, Color(1.0 if kind == Puff.EMBER else 0.0, _puffs_age[i], 1.0, seed))
 		shown += 1
 	mm.visible_instance_count = shown
 

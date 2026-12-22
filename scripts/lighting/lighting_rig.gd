@@ -9,6 +9,8 @@ extends Node
 ## saved resources. It owns the level's GroundMist.
 
 const GROUP := &"lighting_rig"
+## Nodes in this group have set_night(0..1) called as night comes and goes.
+const NIGHT_GROUP := &"follows_night"
 ## Seconds of clock time between refreshes of the day cycle's look.
 const REFRESH_SECONDS := 10.0
 ## Texels across the cloud noise (it spans CLOUD_SIZE metres in the shader).
@@ -33,8 +35,10 @@ var clock: WorldClock
 ## The look currently shown while following the clock.
 var shown := LightingPreset.new()
 var _refreshed := -1  # the refresh slot last shown
-## How lit the lamps are and how cloudy it is (the shown preset's).
+## How lit the lamps are, how much it's night and how cloudy it is (the shown
+## preset's).
 var lamps := 0.0
+var night := 0.0
 var clouds := 0.0
 var _cloud_levels := PackedInt32Array()
 
@@ -161,8 +165,10 @@ func apply(p: LightingPreset) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_color", p.cloud_color)
 	RenderingServer.global_shader_parameter_set(&"dew", p.dew)
 	lamps = p.practicals
+	night = p.night
 	if is_inside_tree():
 		get_tree().call_group(PracticalLight.GROUP, &"set_lit", lamps)
+		get_tree().call_group(NIGHT_GROUP, &"set_night", night)
 	# Indoors the camera has the room's environment: leave its outline be.
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam and cam.has_method("sync_fog") and _env and cam.environment == null:

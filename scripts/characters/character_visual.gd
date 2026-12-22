@@ -16,7 +16,8 @@ const ATTACH_HAND_R := &"attach_hand_r"  # held items
 const ATTACH_BACK := &"attach_back"      # backpacks, capes
 const ATTACH_BODY := &"attach_body"      # chest: badges, cult sigils
 const ATTACH_POINTS: Array[StringName] = [ATTACH_HEAD, ATTACH_NECK, ATTACH_FACE, ATTACH_HAND_L, ATTACH_HAND_R, ATTACH_BACK, ATTACH_BODY]
-## Fist ball geometry (skeleton space, metres), shared by HeadGuard, Balance and StairContacts.
+## Fist ball geometry (skeleton space, metres), shared by Balance and StairContacts
+## (HeadGuard measures the fist itself, and falls back on this).
 const FIST_OFFSET := 0.072
 const FIST_RADIUS := 0.08
 

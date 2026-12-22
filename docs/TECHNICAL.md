@@ -31,7 +31,7 @@
 | Emotes and abilities | [Emotes](../scripts/characters/emotes.gd) · [Abilities](../scripts/characters/abilities.gd) · [Picker](../scripts/ui/wheel_picker.gd) · [Emote picker](../scripts/ui/emote_picker.gd) · [Ability picker](../scripts/ui/ability_picker.gd) · [Pictures](../assets/ui/README.md) | [Emotes](../tests/test_emotes.gd) · [Abilities](../tests/test_abilities.gd) · [Emote capture](../tools/capture/capture_emotes.gd) · [Ability capture](../tools/capture/capture_abilities.gd) |
 | Gaze and reactions | [Balance](../scripts/characters/balance.gd) · [Follow-through](../scripts/characters/follow_through.gd) · [Head clearance](../scripts/characters/head_guard.gd) | [Reactions](../tests/test_reactions.gd) · [Wall brace capture](../tools/capture/capture_brace.gd) |
 | Expressions | [Face keys](../scripts/characters/blinker.gd) | [Poses](../tests/test_face_keys.gd) |
-| Effects | [Void head](../scripts/characters/void_head.gd) · [Puffs](../shaders/void_puff.gdshader) | |
+| Effects | [Void head](../scripts/characters/void_head.gd) · [Ink shape](../shaders/void_ink.gdshaderinc) · [Black](../shaders/void_puff.gdshader) · [Purple rim](../shaders/void_puff_rim.gdshader) | [Void smoke](../tests/test_void_smoke.gd) |
 | Villagers and physics | [Brain and modes](../scripts/characters/villager_brain.gd) · [Ragdoll](../scripts/characters/ragdoll.gd) · [Fitting to the mesh](../scripts/characters/skin_fit.gd) · [Pose blending](../scripts/characters/pose_fade.gd) | [States](../tests/test_villager_states.gd) |
 | Stairs | [Limb contacts](../scripts/characters/stair_contacts.gd) | [Crossings](../tests/test_stairs.gd) |
 

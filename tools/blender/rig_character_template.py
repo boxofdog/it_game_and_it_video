@@ -1997,18 +1997,21 @@ def fidget(name, frames, body, arms, slow=1.0):
             return out
         fidget_pose(f_out, sample(body), {side: sample(spec) for side, spec in arms.items()})
 
-# Scratches his head: right hand up to the side of the head ball, head tilting
-# into it, a good long lazy scratch, then down. (The game off-gasses void
-# meanwhile: IdleFidgets' scratch events are frames 15 and 70, times `slow`.)
+# Scratches his face: right fist up to his cheek, head leaning well into it, a
+# good long lazy rub from jaw to cheek and back, then down. The arm is posed so
+# that the fist sinks a couple of centimetres into the head ball all along the
+# stroke: the game's HeadGuard rests it on the skin, so it never lifts off.
+# (The game off-gasses void meanwhile: IdleFidgets' scratch events are frames 15
+# and 70, times `slow`.)
 scratch = lambda f: math.sin(math.tau * f / 7) * env(f, 12, 16, 66, 70)
+hold = lambda v, rest=0.0: [(0, rest), (12, v), (70, v), (82, rest)]
 fidget("fidget_scratch", 84,
-       {"head_y": [(0, 0), (12, -14), (70, -14), (82, 0)], "head_x": [(0, 0), (12, 8), (70, 8), (82, 0)],
-        "chest_y": [(0, 0), (12, 5), (70, 5), (82, 0)],
+       {"head_y": hold(-22), "head_x": hold(6), "chest_y": hold(5),
         "extra": lambda f: {"head_y": -3 * scratch(f)}},
-       {"R": {"out": [(0, -2), (12, 80), (70, 80), (82, -2)], "swing": [(0, 0), (12, 30), (70, 30), (82, 0)],
-              "up": [(0, 0), (12, 68), (70, 68), (82, 0)], "bend": 6.0,
-              "hand": [(0, 0), (12, 25), (70, 25), (82, 0)],
-              "extra": lambda f: {"up": 10 * scratch(f), "hand": 18 * scratch(f)}}}, slow=1.5)
+       {"R": {"out": hold(70, -2), "swing": hold(63), "fwd": hold(-5), "up": hold(41), "fold": hold(-61),
+              "bend": hold(3, 6), "hand": hold(20),
+              "extra": lambda f: {k: v * scratch(f) for k, v in dict(
+                  out=4.1, swing=-10.8, fwd=1.0, up=-27.8, fold=18.1, bend=6.1, hand=18).items()}}}, slow=1.5)
 
 # Sneezes: a long "ah... ah... aaah..." (head tipping back, chest filling, arms
 # lifting a little), a sharp "CHOO!" (snapping forward and down, squashing),

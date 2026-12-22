@@ -25,9 +25,9 @@
 
 ## Characters
 
-The Imp has a faceted black void for a head, cream pill eyes, a purple rim, smoke hair and a priest’s collar. His void limbs glow at the edges. The temporary waist-length coat matches his collar and keeps its dark outline. The hooded figure remains a placeholder.
+The Imp has a faceted black void for a head, cream pill eyes that glow at night, a purple rim, smoke hair and a priest’s collar. His void limbs glow at the edges. The temporary waist-length coat matches his collar and keeps its dark outline. The hooded figure remains a placeholder.
 
-- Smoke forms a soft tuft at rest, streams back at speed and trails head motion. Purple flares swell into hollow rings and dissolve gently.
+- Smoke forms a soft tuft at rest, streams back at speed and trails head motion. It is pitch-black ink with a ragged, dithered purple outline (owner's pick).
 - Keep a round, soft belly and seat, short pegs, ball fists and flexible arms that hold their thickness. Hands can touch the head without passing through it.
 - Villagers share the Imp’s anatomy and movement. Species vary through heads, ears, tails and antlers. Void effects belong to the Imp alone. See [model conventions](../assets/models/README.md).
 

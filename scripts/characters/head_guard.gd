@@ -9,25 +9,25 @@ extends SkeletonModifier3D
 ##
 ## The head ball is measured from the meshes (head bone to the top of the
 ## tallest mesh, as for hats) unless head_radius is set; it works for any head
-## roughly ball-shaped (animal heads too, near enough).
+## roughly ball-shaped (animal heads too, near enough). The fists are measured
+## from the skin that moves with each hand, so a reshaped fist still touches.
 
 @export var enabled_guard := true
 ## Head ball radius; 0 = measure it (half the head bone's height to the top).
 @export var head_radius := 0.0
-## Fist ball: radius, and how far its centre sits along the hand bone.
-@export var fist_radius := CharacterVisual.FIST_RADIUS
-@export var fist_offset := CharacterVisual.FIST_OFFSET
 ## The noodle arm's thickness (radius), checked at each arm joint.
 @export var arm_radius := 0.036
-## Room left between the hand and the head.
+## Room left between the arm and the head, and how far a fist presses into it
+## (so a touch reads as one, their outlines meeting).
 @export var margin := 0.005
+@export var press := 0.01
 
 const ARM_CHAIN := ["forearm", "forearm_mid", "forearm_end"]
 const SIDES := ["L", "R"]
 const STEPS := 10
 
 var _head := -1
-var _arms := {}  # side -> {upper, parent, joints: [bone...], hand}
+var _arms := {}  # side -> {upper, parent, joints: [bone...], hand, fist: middle in the hand's space, fist_radius}
 var _radius := 0.29
 var pushes := 0  # frames a push was needed (for tests)
 var deepest_before := 0.0  # the deepest an arm sank into the head before its push (for tests)
@@ -40,6 +40,7 @@ func _ready() -> void:
 	if sk == null:
 		return
 	_head = sk.find_bone("head")
+	var skin := SkinFit.points_by_bone(sk)
 	for side: String in SIDES:
 		var upper := sk.find_bone("upper_arm." + side)
 		var hand := sk.find_bone("hand." + side)
@@ -51,6 +52,7 @@ func _ready() -> void:
 			if i >= 0:
 				joints.append(i)
 		_arms[side] = {"upper": upper, "parent": sk.get_bone_parent(upper), "joints": joints, "hand": hand}
+		_arms[side].merge(_fit_fist(sk, hand, skin.get(hand, PackedVector3Array())))
 	_radius = head_radius if head_radius > 0.0 else _measure_head(sk)
 
 
@@ -61,6 +63,17 @@ func _measure_head(sk: Skeleton3D) -> float:
 	for mesh: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
 		top = maxf(top, (mesh.transform * mesh.get_aabb()).end.y)
 	return maxf(0.0, (top - sk.get_bone_global_rest(_head).origin.y) * 0.5)
+
+
+## The ball that best fits a hand's skin (`points`, at rest in skeleton space):
+## its middle (in the hand bone's space) and its radius.
+func _fit_fist(sk: Skeleton3D, hand: int, points: PackedVector3Array) -> Dictionary:
+	if points.is_empty():
+		return {"fist": Vector3(0, CharacterVisual.FIST_OFFSET, 0), "fist_radius": CharacterVisual.FIST_RADIUS}
+	var box := AABB(points[0], Vector3.ZERO)
+	for p in points:
+		box = box.expand(p)
+	return {"fist": sk.get_bone_global_rest(hand).affine_inverse() * SkinFit.middle(points), "fist_radius": (box.size.x + box.size.y + box.size.z) / 6.0}
 
 
 ## The head ball's centre, in skeleton space, as posed now.
@@ -122,8 +135,8 @@ func _process_modification() -> void:
 ## The deepest penetration of this arm into the head ball (sets `_worst_point`).
 func _worst(sk: Skeleton3D, arm: Dictionary, c: Vector3) -> float:
 	var hand_pose := sk.get_bone_global_pose(arm.hand)
-	var fist := hand_pose * Vector3(0, fist_offset, 0)
-	var best_d := _radius + fist_radius + margin - fist.distance_to(c)
+	var fist: Vector3 = hand_pose * (arm.fist as Vector3)
+	var best_d: float = _radius + arm.fist_radius - press - fist.distance_to(c)
 	_worst_point = fist
 	var base := _radius + arm_radius + margin
 	for b: int in arm.joints:

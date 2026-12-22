@@ -842,14 +842,16 @@ func _initialize() -> void:
 	print("Hands and arms stay out of the head (HeadGuard)")
 	var guard := own.guard
 	check(guard != null and absf(guard.head_ball_radius() - 0.29) < 0.02, "measures the head ball (r %.3f m)" % (guard.head_ball_radius() if guard else 0.0))
-	for clip: StringName in [&"wave_both", &"fidget_scratch"]:
+	# Waving dives deep; the scratch is posed to rest on his cheek, only just in.
+	var dives := {&"wave_both": 0.1, &"fidget_scratch": 0.01}
+	for clip: StringName in dives:
 		guard.deepest_before = 0.0
 		guard.deepest_after = 0.0
 		own.play_action(clip, 2.0)
 		var t0 := Time.get_ticks_msec()
 		while own.is_playing_action() and Time.get_ticks_msec() - t0 < 8000:
 			await process_frame
-		check(guard.deepest_before > 0.1 and guard.deepest_after < 0.002,
+		check(guard.deepest_before > dives[clip] and guard.deepest_after < 0.002,
 			"%s: a fist that would sink %.2f m into the head rests on it (%.4f m)" % [clip, guard.deepest_before, guard.deepest_after])
 
 	print("A real shadow: his body casts one")
