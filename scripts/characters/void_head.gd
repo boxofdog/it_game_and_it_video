@@ -170,6 +170,7 @@ const SHED_POOL := 240
 ## Smoke puffs flung off by shakes so far (for tests).
 var puffs_flung := 0
 var _eyes: Array[ShaderMaterial] = []  # their own material, and through smoke
+var _round_head: Array[ShaderMaterial] = []  # those that need to know where his head is
 var plume_puffs := 0
 var _plume_left := 0.0
 var bubble_puffs := 0
@@ -284,6 +285,7 @@ func _apply(visual: CharacterVisual) -> void:
 	through.shader = EYES_THROUGH_SHADER
 	eyes.next_pass = through
 	_eyes = [eyes, through]
+	_round_head = [through]
 	for m in _eyes:
 		m.set_shader_parameter("core", eye_color)
 	eyes.set_shader_parameter("rim", 0.0)
@@ -417,6 +419,9 @@ func _after_pose() -> void:
 	delta = minf(delta, 1.0 / 20.0)
 	_time += delta
 	var xform := _centre.global_transform
+	var ball := Vector4(xform.origin.x, xform.origin.y, xform.origin.z, head_radius)
+	for m: ShaderMaterial in _round_head:
+		m.set_shader_parameter("head", ball)
 	var jumped := _has_last and xform.origin.distance_to(_last_xform.origin) > 1.0
 	if strands.is_empty() or jumped:
 		_reset_strands(xform)
@@ -592,6 +597,7 @@ func _puff_multimesh(count: int) -> MultiMesh:
 	var mat := ShaderMaterial.new()
 	mat.shader = PUFF_SHADER
 	mat.set_shader_parameter("core", smoke_color)
+	_round_head.append(mat)
 	var rim := ShaderMaterial.new()
 	rim.shader = PUFF_RIM_SHADER
 	rim.set_shader_parameter("color", smoke_rim)

@@ -49,6 +49,19 @@ func _initialize() -> void:
 	check([2, 23].all(func(h: int) -> bool: return seen[h].min() > 3.0), "glow at night, bright enough to bloom (%s)" % seen)
 	check([9, 14, 19].all(func(h: int) -> bool: return seen[h] == [1.0, 1.0]), "and not by day")
 
+	print("No hairline")
+	var told: Array = [smoke.hair, smoke._puffs].map(func(m: MultiMeshInstance3D) -> Material: return (m.multimesh.mesh as QuadMesh).material) + [through]
+	var lost := 0.0
+	for i in 40:
+		player.facing_yaw += 0.1  # (the smoke behind his head is drawn on it, so it has to know where that is)
+		await process_frame
+	await player.visual.get_skeleton().skeleton_updated
+	for m: ShaderMaterial in told:
+		var head: Vector4 = m.get_shader_parameter("head")
+		lost = maxf(lost, Vector3(head.x, head.y, head.z).distance_to(smoke._centre.global_position))
+		check(is_equal_approx(head.w, smoke.head_radius), "the smoke knows how big his head is")
+	check(lost < 0.03, "and where, to melt into it (%.1f cm off at most)" % (lost * 100.0))
+
 	print("Scratching his face")
 	var skin := _FistSkin.new(player.visual)
 	var gap := -INF
