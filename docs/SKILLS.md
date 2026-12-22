@@ -1,6 +1,6 @@
 # Skills
 
-Skills are routines the owner can start with a short phrase. Each one is a file under [.claude/skills](../.claude/skills) with its procedure, project conventions and tools. Any agent working here follows the file, plus the [workflow](WORKFLOW.md). Chain them freely: "rig, then capture the smize, then ship". When a routine repeats, add a skill.
+Skills are routines the owner can start with a short phrase. Each one lives under [.claude/skills](../.claude/skills) and is symlinked in [.agents/skills](../.agents/skills) for Codex and Gemini/Antigravity. Every agent follows the skill plus [WORKFLOW.md](WORKFLOW.md) (only Gemini is barred from animation skills; see [GEMINI.md](../GEMINI.md)). Chain them freely: "rig, then capture the smize, then ship". When a routine repeats, add a skill.
 
 ## Basic
 

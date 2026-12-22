@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FEATURES = "docs/FEATURES.md"
 MILESTONES = "docs/MILESTONES.md"
 ENTRY = ("AGENTS.md", "CLAUDE.md")
+AGENT_EXTRA = ("GEMINI.md",)
 
 
 def check():
@@ -24,10 +25,15 @@ def check():
             errors.append(f"{name} stale shared text or backlinks. Run python3 tools/sync_docs.py")
     except ValueError as exc:
         errors.append(str(exc))
+    shared_entry = docs.get(ENTRY[0], "").strip()
     for name in ENTRY:
         text = docs.get(name, "").strip()
-        if not text.startswith("<!-- mirror:agent-workflow -->") or not text.endswith("<!-- /shared -->") or text != docs.get(ENTRY[0], "").strip():
+        if not text.startswith("<!-- mirror:agent-workflow -->") or not text.endswith("<!-- /shared -->") or text != shared_entry:
             errors.append(f"{name} must share the same generated workflow link as {ENTRY[0]}")
+    for name in AGENT_EXTRA:
+        text = docs.get(name, "").strip()
+        if not text.startswith(shared_entry):
+            errors.append(f"{name} must start with the same generated workflow mirror as {ENTRY[0]}")
 
     graph = {}
     playtests = set()
