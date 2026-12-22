@@ -47,7 +47,7 @@ const CYCLE_CLIPS := [&"idle", &"walk", &"run", &"clamber", &"sit"]
 ## Walks a mood swaps in for the gaits (same pace, different look).
 const MOODY_GAITS := [&"stomp_walk", &"subjugated_walk"]
 ## Transitions locomotion can't interrupt but steering again can.
-const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
+const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r"]
 ## One-shot transitions that hand control back to locomotion when finished.
 const AUTO_END_TRANSITIONS := [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r"]
 ## Motion events he blinks at.
@@ -329,6 +329,7 @@ var _on_stairs := false
 var _follow: FollowThrough
 var guard: HeadGuard
 var twitch: Twitch
+var turn_steps: TurnSteps
 var _jostles := 0.0
 ## How far into channelling his powers he is (0..1, eased; VoidHead reads it).
 var channel := 0.0
@@ -411,6 +412,11 @@ func _ready() -> void:
 	blinker.name = "Blinker"
 	add_child(blinker)
 	if _skeleton:
+		turn_steps = TurnSteps.new()  # first: the rest treat its steps as part of the clip
+		turn_steps.name = "TurnSteps"
+		_skeleton.add_child(turn_steps)
+		if has_clip(&"turn_step"):
+			turn_steps.setup(animation_player.get_animation(clips[&"turn_step"]))
 		twitch = Twitch.new()  # before FollowThrough, which then lags its jerks
 		twitch.name = "Twitch"
 		_skeleton.add_child(twitch)
@@ -669,7 +675,12 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 	if twitch:
 		twitch.amount = move_toward(twitch.amount, subjugated_twitch if subjugated else 0.0, delta / twitch_fade)
 	_update_follow(delta)
-	_update_bank(speed, walk_speed, sprint_speed, delta)
+	var turned := 0.0 if is_nan(_last_yaw) else angle_difference(_last_yaw, rotation.y)
+	_last_yaw = rotation.y
+	var still := standing and speed < 0.3 and (transition == &"" or transition in SOFT_TRANSITIONS)
+	if turn_steps and turn_steps.update(turned, still, _action_playing or channel > 0.0, delta):
+		_stretch_vel -= 0.25  # dips into each pair of steps
+	_update_bank(turned, speed, walk_speed, sprint_speed, delta)
 	_update_springs(delta)
 	_scramble = maxf(_scramble - delta, 0.0)
 	_jostles = maxf(_jostles - 1.2 * delta, 0.0)
@@ -987,11 +998,8 @@ func _update_swat(delta: float) -> void:
 
 ## Bank into curves: sideways acceleration is speed x turning rate. Not while
 ## a transition clip (skid, pivot...) has the body, or he'd bank mid-spin.
-func _update_bank(speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
-	var yaw := rotation.y
-	var rate := 0.0 if is_nan(_last_yaw) else angle_difference(_last_yaw, yaw) / maxf(delta, 0.001)
-	_last_yaw = yaw
-	_turn_rate = lerpf(_turn_rate, rate, clampf(15.0 * delta, 0.0, 1.0))
+func _update_bank(turned: float, speed: float, walk_speed: float, sprint_speed: float, delta: float) -> void:
+	_turn_rate = lerpf(_turn_rate, turned / maxf(delta, 0.001), clampf(15.0 * delta, 0.0, 1.0))
 	var sprint := clampf((speed - walk_speed) / maxf(sprint_speed - walk_speed, 0.01), 0.0, 1.0)
 	var limit := lerpf(max_bank_walk, max_bank_sprint, sprint) * clampf(speed / maxf(walk_speed, 0.01), 0.0, 1.0)
 	var target := 0.0 if transition != &"" else clampf(speed * _turn_rate * bank_per_ms2, -limit, limit)
@@ -1085,17 +1093,14 @@ func motion_event(event: StringName, amount := 1.0) -> void:
 		&"start", &"start_sprint":
 			# Dip first, then the acceleration stretches him up and away.
 			_stretch_vel -= sprint_start_dip if event == &"start_sprint" else start_dip
-			if transition in SOFT_TRANSITIONS and transition != &"turn_step":
-				_end_transition()
-		&"turn_step":
-			# Pattering round on the spot; a bigger turn gets a little hop.
 			if transition in SOFT_TRANSITIONS:
 				_end_transition()
-			_play_transition(&"turn_step", 0.06)
-			_stretch_vel -= 0.25 + 0.6 * smoothstep(0.55, 1.0, amount)
-		&"turn_done":
-			if transition == &"turn_step":
+		&"turn_step":
+			# Setting off round on the spot (TurnSteps does the feet): a
+			# bigger turn gets a little hop.
+			if transition in SOFT_TRANSITIONS:
 				_end_transition()
+			_stretch_vel -= 0.6 * smoothstep(0.55, 1.0, amount)
 		&"hard_stop":
 			# After a proper sprint (the motor decides) he skids and settles.
 			_replace_transition(&"stop", 0.12)
@@ -1198,13 +1203,6 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
-	if transition == &"turn_step" and animation_player:
-		# Still going round: his feet keep pattering, left then right, until
-		# "turn_done" (a long turn takes several), never stopping to idle.
-		animation_player.play(clips[&"turn_step"], 0.0)
-		animation_player.seek(0.0, true)
-		_stretch_vel -= 0.25
-		return
 	if transition in AUTO_END_TRANSITIONS:
 		_end_transition()
 
@@ -1234,6 +1232,7 @@ func is_playing_action() -> bool:
 
 
 func forget_motion() -> void:
+	_last_yaw = NAN
 	if _follow:
 		_follow.reset()
 

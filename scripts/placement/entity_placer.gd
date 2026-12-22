@@ -34,8 +34,8 @@ const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
 ## How far from the Imp (m, along the ground) he can put something.
 @export var reach := 8.0
 ## He turns on the spot once it's this far (degrees) off where he faces, and
-## keeps turning until it's in front, in shuffling half-steps: each one his
-## peg feet's little turn_step patter (or `step_time` seconds without the
+## keeps turning until it's in front, in shuffling half-steps: each lasts as
+## long as his peg feet's turn_step patter (or `step_time` seconds without the
 ## clip), turning him at most `step_angle` degrees, eased round while his
 ## foot is up.
 @export var turn_after := 35.0
@@ -219,8 +219,6 @@ func _finish() -> void:
 		_player.frozen = _was_frozen
 		if _player.visual:
 			_player.visual.channel_target = null
-			if _turning or _step_left > 0.0:
-				_player.visual.motion_event(&"turn_done")
 	_turning = false
 	_step_left = 0.0
 	placing = ""
@@ -339,8 +337,6 @@ func _channel(delta: float) -> void:
 	if absf(err) > deg_to_rad(turn_after):
 		_turning = true
 	elif absf(err) < deg_to_rad(4.0):
-		if _turning and v:
-			v.motion_event(&"turn_done")
 		_turning = false
 	if not _turning:
 		return
@@ -352,8 +348,6 @@ func _channel(delta: float) -> void:
 		_step_length = v.clip_length(&"turn_step")
 	_step_left = _step_length
 	steps_taken += 1
-	if v:
-		v.motion_event(&"turn_step", absf(_step_turn) / PI)  # small: a patter, no hop
 
 
 ## Aim at whatever is under screen point `at` of camera `cam`.

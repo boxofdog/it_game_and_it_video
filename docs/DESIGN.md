@@ -37,7 +37,7 @@ The Imp has a faceted black void for a head, cream pill eyes that glow at night,
 - Let eyes lead a gentle head turn. Mouse and right stick control gaze independently of travel. A cursor left still for 4 seconds, or moved off the window, lets go and he looks where he is going. Screen height guides pitch. Ease gaze back toward travel for nearby or rear targets.
 - Patter around from rest and bank through curves. Skid after a sustained sprint. Hop through a hairpin or pivot on one peg and scramble out of a full reversal. A late second key (or both briefly held) still counts as a reversal, and the spin runs from the skid straight into the stride.
 - Shorten uphill steps, lean back downhill and clamber up stairs on all fours. A fast descent can become a seated slide. Carry momentum onto flat ground as hips rise, spine unrolls and head follows.
-- Emphasize weight through springy follow-through. Repeated turns spread the arms. Frantic reversals provoke a squinting shake and a puff of smoke.
+- Emphasize weight through springy follow-through. Whatever turns a character where it stands, its feet step round. Repeated turns spread the arms. Frantic reversals provoke a squinting shake and a puff of smoke.
 - Idle scratches (that eye squinting), sneezes, nail checks, dusting and twists culminate in an increasingly desperate two-arm wave and a jump. Wait quietly afterward until the player moves.
 - Keep expressions readable. A blink waits until the expression clears.
 

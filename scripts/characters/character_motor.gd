@@ -631,8 +631,8 @@ func _in_turn_maneuver() -> bool:
 
 
 ## Turning round on the spot: from a standstill (or nearly) to a heading well
-## away from his facing. The motor turns him at a steady rate while the visual
-## patters his feet round; "turn_done" once he's round or lets go.
+## away from his facing. The motor turns him at a steady rate and TurnSteps
+## patters his feet round.
 func _update_turn_on_spot(want: float, steering: bool, on_stairs: bool, ground: Vector2, delta: float) -> void:
 	var err := angle_difference(facing_yaw, want)
 	if not turning_on_spot:
@@ -644,7 +644,6 @@ func _update_turn_on_spot(want: float, steering: bool, on_stairs: bool, ground: 
 		return
 	if not steering or absf(err) < deg_to_rad(12.0) or _in_turn_maneuver():
 		turning_on_spot = false
-		_motion_event(&"turn_done")
 		return
 	facing_yaw = rotate_toward(facing_yaw, want, deg_to_rad(turn_spot_rate) * delta)
 
@@ -771,6 +770,7 @@ func _finish_move(on_stairs: bool, delta: float) -> void:
 	if visual:
 		visual.ledge_direction = Vector3.ZERO if _ledge_pivot else ledge_direction
 		visual.set_facing(facing_yaw)
+		visual.standing = is_on_floor() and not (sliding or shaking or _in_turn_maneuver())
 		_probe_shoulders(delta)
 		visual.set_immersion(clampf(get_water_depth() / _grid.deadly_depth, 0.0, 1.0) if _grid else 0.0)
 		visual.update_ground(incline, on_stairs, _grid.stair_support(global_position) if _grid else null, delta)

@@ -14,7 +14,6 @@ const HANDOFFS := [
 	[&"run", -1.0, &"hairpin_l", 0.0, 0.06], [&"run", -1.0, &"hairpin_r", 0.0, 0.06],
 	[&"hairpin_l", 1.0, &"run", 0.0, 0.2], [&"hairpin_r", 1.0, &"run", 0.0, 0.2],
 	[&"run", -1.0, &"stop", 0.0, 0.12], [&"stop", 1.0, &"idle", 0.0, 0.2],
-	[&"idle", -1.0, &"turn_step", 0.0, 0.06],
 	[&"run", -1.0, &"sit_slide", 0.0, 0.12], [&"get_up", 1.0, &"run", 0.0, 0.2],
 	[&"subjugated_idle", -1.0, &"subjugated_walk", 0.0, 0.2], [&"subjugated_walk", -1.0, &"subjugated_idle", 0.0, 0.2],
 	[&"idle", -1.0, &"be_subjugated", 0.0, 0.04], [&"be_subjugated", 1.0, &"subjugated_idle", 0.0, 0.2],

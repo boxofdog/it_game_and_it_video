@@ -35,6 +35,8 @@ func _initialize() -> void:
 	player.teleport(spawn)
 	await _turn_on_spot()
 	player.teleport(spawn)
+	await _always_steps(main)
+	player.teleport(spawn)
 	await _gaze()
 	player.teleport(spawn)
 	await _spin()
@@ -72,16 +74,25 @@ func _noodles() -> void:
 				capped = capped and (ft.noodle_offsets[side][j] as Vector3).length() <= ft.noodle_max + 1e-3
 	check(biggest > 3.0 and biggest <= rad_to_deg(ft.noodle_max) + 0.1, "walking swings the fist %.1f deg off the arm's line (cap %.0f)" % [biggest, rad_to_deg(ft.noodle_max)])
 	check(capped, "every joint stays inside its cap, so the arm can't kink")
-	Input.action_release("move_left")
+	# How often it swings across depends on where in the stride he stops, so
+	# stop at a few different moments of it.
 	var trace := []
-	for i in 120:
-		await physics_frame
-		trace.append(_hand_bend())
 	var flips := 0
-	for i in range(1, trace.size()):
-		if absf(trace[i]) > 1.0 and absf(trace[i - 1]) > 1.0 and signf(trace[i]) != signf(trace[i - 1]):
-			flips += 1
-	check(flips >= 2, "stopping, the fist wobbles back and forth (%d swings)" % flips)
+	var stops := 5
+	for stop in stops:
+		if stop > 0:
+			Input.action_press("move_left" if stop % 2 == 0 else "move_right")
+			await _wait(50 + 3 * stop)
+		Input.action_release("move_left")
+		Input.action_release("move_right")
+		trace.clear()
+		for i in 120:
+			await physics_frame
+			trace.append(_hand_bend())
+		for i in range(1, trace.size()):
+			if absf(trace[i]) > 1.0 and absf(trace[i - 1]) > 1.0 and signf(trace[i]) != signf(trace[i - 1]):
+				flips += 1
+	check(flips >= 2 * stops, "stopping, the fist wobbles back and forth (%.1f swings a stop)" % (float(flips) / stops))
 	check(absf(trace[-1]) < 2.0, "and settles (%.1f deg after 2 s)" % trace[-1])
 
 
@@ -143,6 +154,96 @@ func _settle() -> void:
 	await _wait(90)
 
 
+## Whatever turns a body where it stands, its feet step round with it. The
+## facing is set directly here, as villagers, idles and cutscenes do.
+func _always_steps(main: Node) -> void:
+	print("Any turn where they stand: feet step round")
+	var controller := player.get_node("Controller")
+	controller.process_mode = Node.PROCESS_MODE_DISABLED
+	player.move_direction = Vector3.ZERO
+	var villager: CharacterMotor = main.find_child("TestVillager", true, false)
+	for child in villager.get_children():
+		if child is VillagerBrain:
+			child.process_mode = Node.PROCESS_MODE_DISABLED
+	villager.move_direction = Vector3.ZERO
+	await _wait(60)
+	for who: CharacterMotor in [player, villager]:
+		var name_ := "the Imp" if who == player else "a villager"
+		for turn: Array in [[30.0, 150.0], [90.0, 30.0], [170.0, 150.0], [170.0, 720.0]]:
+			await _check_steps(who, turn[0], turn[1], "%s, %.0f° at %.0f°/s" % [name_, turn[0], turn[1]])
+		who.visual.play_action(&"wave")
+		await _check_steps(who, 170.0, 300.0, name_ + ", in the middle of a clip")
+		who.visual.stop_action()
+	player.frozen = true
+	await _check_steps(player, 170.0, 300.0, "the Imp, frozen")
+	player.frozen = false
+	player.visual.channel_target = player.global_position + Vector3(2.0, 0.6, 0.0)
+	await _check_steps(player, 170.0, 720.0, "the Imp, using his powers")
+	player.visual.channel_target = null
+	villager.visual.subjugated = true
+	await _wait(40)
+	await _check_steps(villager, 170.0, 150.0, "a villager, subjugated")
+	villager.visual.subjugated = false
+	await _wait(40)
+
+	var pairs := own.turn_steps.pairs
+	for i in 120:
+		player.facing_yaw += deg_to_rad(0.5) * sin(i * 0.9)
+		await physics_frame
+	check(own.turn_steps.pairs == pairs, "a waver of a degree or so doesn't set him stepping")
+	player.facing_yaw += PI
+	await _wait(20)
+	check(own.turn_steps.pairs == pairs, "nor does being put down facing the other way")
+	var hung: Array[float] = []
+	for degrees: float in [0.0, 60.0]:  # the same moment of the clip, unturned then turned
+		villager.visual.play_action(&"be_subjugated", 1.0, 1.0)
+		hung.append((await _turn_feet(villager, degrees, 180.0, 21 if degrees == 0.0 else 1)).moved)
+	check(absf(hung[1] - hung[0]) < 0.01, "hanging in the air, a villager's feet just hang as it's turned (%.1f cm of swing, %.1f unturned)" % [hung[1] * 100.0, hung[0] * 100.0])
+	villager.visual.stop_action()
+	controller.process_mode = Node.PROCESS_MODE_INHERIT
+	await _wait(30)
+
+
+func _check_steps(who: CharacterMotor, degrees: float, rate: float, what: String) -> void:
+	var feet := await _turn_feet(who, degrees, rate, 45)
+	check(feet.lifts[0] > 0.05 and feet.lifts[1] > 0.05 and feet.slid < maxf(12.0, rate * 0.05) and feet.low > -0.015 and not who.visual.turn_steps.stepping,
+		"%s: both feet pick up (%.1f, %.1f cm), sliding no more than %.0f° flat, %.1f cm into the ground, then they stop" % [
+			what, feet.lifts[0] * 100.0, feet.lifts[1] * 100.0, feet.slid, maxf(-feet.low, 0.0) * 100.0])
+
+
+## Turn `who` by `degrees` at `rate` a second and watch the feet as drawn:
+## how high each lifts, the lowest either gets (from its rest), how far they
+## move about under him, and the most he turns with both of them down.
+func _turn_feet(who: CharacterMotor, degrees: float, rate: float, settle: int) -> Dictionary:
+	var sk: Skeleton3D = who.visual.get_skeleton()
+	var bones := [sk.find_bone("foot.L"), sk.find_bone("foot.R")]
+	var at := [Vector3.ZERO, Vector3.ZERO]
+	var drawn := func() -> void:
+		for k in 2:
+			at[k] = sk.get_bone_global_pose(bones[k]).origin - sk.get_bone_global_rest(bones[k]).origin
+	sk.skeleton_updated.connect(drawn)
+	await _wait(2)
+	var from := at.duplicate()
+	var out := {"lifts": [0.0, 0.0], "low": INF, "slid": 0.0, "moved": 0.0}
+	var flat := 0.0
+	var want := who.facing_yaw + deg_to_rad(degrees)
+	var left := settle
+	while left > 0 or absf(angle_difference(who.facing_yaw, want)) > 0.001:
+		var was := who.facing_yaw
+		who.facing_yaw = rotate_toward(who.facing_yaw, want, deg_to_rad(rate) / 60.0)
+		if is_equal_approx(was, who.facing_yaw):
+			left -= 1
+		await physics_frame
+		for k in 2:
+			out.lifts[k] = maxf(out.lifts[k], at[k].y)
+			out.low = minf(out.low, at[k].y)
+			out.moved = maxf(out.moved, at[k].distance_to(from[k]))
+		flat = 0.0 if maxf(at[0].y, at[1].y) > 0.02 else flat + rad_to_deg(absf(angle_difference(was, who.facing_yaw)))
+		out.slid = maxf(out.slid, flat)
+	sk.skeleton_updated.disconnect(drawn)
+	return out
+
+
 func _turn_on_spot() -> void:
 	print("Turning on the spot: feet patter round, head leading; then he walks off")
 	await _wait(30)
@@ -154,19 +255,22 @@ func _turn_on_spot() -> void:
 	Input.action_press(act)
 	await physics_frame
 	await physics_frame
-	check(player.turning_on_spot and own.transition == &"turn_step", "a half turn from a standstill turns on the spot (%s)" % own.transition)
+	check(player.turning_on_spot, "a half turn from a standstill turns on the spot")
+	var stepped := false
 	var max_speed_turning := 0.0
 	var led := 0.0
 	var frames := 0
 	while player.turning_on_spot and frames < 60:
 		await physics_frame
 		frames += 1
+		stepped = stepped or own.turn_steps.stepping
 		if absf(angle_difference(player.facing_yaw, want)) > deg_to_rad(45.0):
 			max_speed_turning = maxf(max_speed_turning, player.velocity.length())
 		if absf(player.heading_lead) > deg_to_rad(60.0):
 			led = maxf(led, absf(own.head_look.y) * signf(own.head_look.y * player.heading_lead))
 	check(absf(angle_difference(player.facing_yaw, want)) < deg_to_rad(15.0) and frames <= 22,
 		"comes round in %.2f s" % (frames / 60.0))
+	check(stepped, "his feet stepping round")
 	check(max_speed_turning < 0.8, "barely moving until he's most of the way round (%.2f m/s)" % max_speed_turning)
 	check(led > 40.0, "his head turns into the turn first (%.0f deg ahead)" % led)
 	await _wait(20)

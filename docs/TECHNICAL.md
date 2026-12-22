@@ -24,7 +24,7 @@
 
 | System | Sources | Checks |
 |---|---|---|
-| Movement | [Motor](../scripts/characters/character_motor.gd) · [Controller](../scripts/characters/player_controller.gd) · [Idles](../scripts/characters/idle_fidgets.gd) | [Movement](../tests/test_movement_flow.gd) |
+| Movement | [Motor](../scripts/characters/character_motor.gd) · [Controller](../scripts/characters/player_controller.gd) · [Turn steps](../scripts/characters/turn_steps.gd) · [Idles](../scripts/characters/idle_fidgets.gd) | [Movement](../tests/test_movement_flow.gd) |
 | Visuals | [Interface](../scripts/characters/character_visual.gd) · [Animation](../scripts/characters/glb_character_visual.gd) · [Placeholders](../scenes/characters/visuals) | [Characters](../tests/test_characters.gd) · [Animation audit](../tests/test_animation_audit.gd) |
 | Models | [Authoring](../assets/models/README.md) · [Template](../assets/models/character_template) · [Rig generation](../tools/blender/rig_character_template.py) | [Parity](../tests/test_template_bodies.gd) |
 | Items | [Item](../scripts/items/item.gd) · [Hands](../scripts/items/item_holder.gd) · [Stick](../scripts/items/stick.gd) · [Stick scene](../scenes/items/stick.tscn) | [Items](../tests/test_items.gd) · [Capture](../tools/capture/capture_stick.gd) |

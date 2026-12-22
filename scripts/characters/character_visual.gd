@@ -37,6 +37,9 @@ var spin := 0.0
 ## A world point he's holding with his powers (EntityPlacer sets it while
 ## something is being placed), or null. Visuals that can, reach out to it.
 var channel_target = null
+## Set by the motor each physics frame: on the ground and in no move with
+## footwork of its own (a slide, a shake, a skid or pivot).
+var standing := true
 var _attachments: Dictionary = {}
 var _attachments_indexed := false
 var _skeleton: Skeleton3D

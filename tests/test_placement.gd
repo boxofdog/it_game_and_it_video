@@ -118,7 +118,7 @@ func _initialize() -> void:
 	var high := [-INF, -INF]
 	for i in 150:
 		await process_frame
-		if v.transition == &"turn_step":
+		if v.turn_steps.stepping:
 			pattering += 1
 		for k in 2:
 			var y: float = bone_at.call(feet[k]).y
@@ -132,11 +132,11 @@ func _initialize() -> void:
 	var expected := ceili(whole / deg_to_rad(placer.step_angle) - 0.02)
 	var steps := placer.steps_taken - steps_before
 	check(steps >= expected and steps <= expected + 1, "in half-steps: %d for %.0f°, each %.0f° at most" % [steps, rad_to_deg(whole), placer.step_angle])
-	check(pattering > 20, "his peg feet patter round (turn_step for %d frames)" % pattering)
+	check(pattering > 20, "his peg feet patter round (stepping for %d frames)" % pattering)
 	var lifts: Array[float] = [high[0] - low[0], high[1] - low[1]]
 	check(lifts.min() > 0.05, "each foot really picks up as he steps (left %.1f cm, right %.1f cm)" % [lifts[0] * 100.0, lifts[1] * 100.0])
 	check(rad_to_deg(biggest_frame) < 8.0, "his body eases round with each step, never snapping (%.1f° a frame at most)" % rad_to_deg(biggest_frame))
-	check(v.transition != &"turn_step", "and settles once he's facing it")
+	check(not v.turn_steps.stepping, "and settles once he's facing it")
 
 	print("Where it can't go")
 	placer.aim_at_world(player.global_position)
@@ -152,7 +152,7 @@ func _initialize() -> void:
 
 	print("Setting it down")
 	placer.aim_at_world(spot)
-	for i in 3: await process_frame
+	for i in 120: await process_frame  # round to face it, feet still again
 	Input.action_press(&"place_confirm")
 	await process_frame
 	Input.action_release(&"place_confirm")
