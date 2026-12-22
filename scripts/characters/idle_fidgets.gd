@@ -4,17 +4,19 @@ extends Node
 ## list). A child of the CharacterMotor. On a steady rhythm he fidgets,
 ## slowly, since he's only waiting (scratches his head, sneezes, admires his
 ## nails, dusts himself off, twists about like a little kid), each one once
-## in a shuffled order; last of all he turns to the camera and waves
-## hopefully, then harder, then both arms, frantic, to get your attention;
-## then he slumps, and after that just stands there until you move. Moving
-## cuts any of it short and starts the rhythm over.
+## in a shuffled order; then, on the same rhythm, he turns to the camera to
+## get your attention: waves hopefully, cocks his head, waves harder, stares,
+## fed up, and last of all waves both arms, frantic, and slumps. After that he
+## just stands there until you move. Moving cuts any of it short and starts
+## the rhythm over.
 ##
 ## Moments the void head reacts to go out as the motor's `motion` signal:
 ## &"scratch_start" / &"scratch_end", &"sneeze" and &"droop_start" /
 ## &"droop_end".
 
 const FIDGETS := [&"fidget_scratch", &"fidget_sneeze", &"fidget_hand", &"fidget_dust", &"fidget_sway"]
-const WAVES := [&"wave", &"wave_big", &"wave_both"]
+## Trying to get your attention, in this order, each its own idle.
+const WAVES := [&"wave", &"wave_hello", &"wave_big", &"wave_fed_up", &"wave_both"]
 ## Seconds into a clip at which to send a motion event (in step with the rig's
 ## clips in tools/blender/rig_character_template.py).
 const EVENTS := {
@@ -27,13 +29,13 @@ const EYES_SHUT := {
 	&"fidget_sneeze": [1.6, 0.4],  # through the "choo"
 }
 
-enum State { STANDING, TURNING, WAVING, DONE }
+enum State { STANDING, TURNING, DONE }
 
 ## Seconds standing still before the first fidget, and from the end of one
-## fidget to the start of the next (and from the last one to the wave).
+## fidget or wave to the start of the next.
 @export var first_wait := 20.0
 @export var gap := 20.0
-## Fidgets before the wave (each one once, then the wave, then nothing).
+## Fidgets before the first wave (each one once, then the waves, then nothing).
 @export var fidgets_before_wave := 5
 ## How fast he turns to face the camera (radians per second, eased).
 @export var turn_rate := 5.0
@@ -48,7 +50,7 @@ var _fidgets_done := 0
 var _clip := &""
 var _clip_time := 0.0
 var _sent := 0
-var _wave := 0
+var _waves_done := 0
 
 
 func _ready() -> void:
@@ -77,8 +79,11 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.STANDING:
 			if visual.is_playing_action():
-				if _fidgets_done > 0:
+				if _fidgets_done + _waves_done > 0:
 					_next_at = idle_time + gap  # the gap counts from the end
+				return
+			if _waves_done >= WAVES.size():
+				state = State.DONE  # nobody came; he just waits now
 				return
 			if idle_time < _next_at:
 				return
@@ -96,16 +101,10 @@ func _physics_process(delta: float) -> void:
 			var diff := angle_difference(_motor.facing_yaw, target)
 			_motor.facing_yaw += diff * (1.0 - exp(-turn_rate * delta))
 			if absf(diff) < deg_to_rad(6.0):
-				state = State.WAVING
-				_wave = 0
-		State.WAVING:
-			if visual.is_playing_action():
-				return
-			if _wave >= WAVES.size():
-				state = State.DONE  # nobody came; he just waits now
-				return
-			_play(visual, WAVES[_wave])  # each starts from the pose the last ended on
-			_wave += 1
+				state = State.STANDING
+				_play(visual, WAVES[_waves_done])
+				_waves_done += 1
+				_next_at = idle_time + gap
 
 
 func _play(visual: CharacterVisual, clip: StringName) -> bool:
@@ -172,12 +171,11 @@ func next_in() -> float:
 func describe() -> String:
 	match state:
 		State.TURNING: return "turning to wave"
-		State.WAVING: return "waving (%d/%d)" % [_wave, WAVES.size()]
 		State.DONE: return "done, waiting for you to move"
 	var t := next_in()
 	if t < 0.0:
-		return "fidgeting (%d/%d)" % [_fidgets_done, fidgets_before_wave]
-	var what := "wave" if _fidgets_done >= fidgets_before_wave else "fidget %d/%d" % [_fidgets_done + 1, fidgets_before_wave]
+		return "waving (%d/%d)" % [_waves_done, WAVES.size()] if _waves_done > 0 else "fidgeting (%d/%d)" % [_fidgets_done, fidgets_before_wave]
+	var what := "wave %d/%d" % [_waves_done + 1, WAVES.size()] if _fidgets_done >= fidgets_before_wave else "fidget %d/%d" % [_fidgets_done + 1, fidgets_before_wave]
 	return "%s in %.0f s" % [what, t]
 
 
@@ -186,4 +184,5 @@ func _reset() -> void:
 	state = State.STANDING
 	_next_at = first_wait
 	_fidgets_done = 0
+	_waves_done = 0
 	_deck.clear()

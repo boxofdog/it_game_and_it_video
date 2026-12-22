@@ -27,7 +27,8 @@ const STATIONS := [
 const IDLES := [
 	["Scratch", &"fidget_scratch"], ["Sneeze", &"fidget_sneeze"], ["Nails", &"fidget_hand"],
 	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Wave", &"wave"],
-	["Wave big", &"wave_big"], ["Wave both", &"wave_both"],
+	["Hello?", &"wave_hello"], ["Wave big", &"wave_big"], ["Fed up", &"wave_fed_up"],
+	["Wave both", &"wave_both"],
 ]
 ## Clips from the shared animation set (assets/models/README.md) for villagers
 ## to show off on demand; the rest play by themselves as they move or tumble.
@@ -35,7 +36,8 @@ const IDLES := [
 const VILLAGER_ANIMS := [
 	["Scratch", &"fidget_scratch"], ["Sneeze", &"fidget_sneeze"], ["Nails", &"fidget_hand"],
 	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Shake off", &"shake_off"],
-	["Wave", &"wave"], ["Wave big", &"wave_big"], ["Wave both", &"wave_both"],
+	["Wave", &"wave"], ["Hello?", &"wave_hello"], ["Wave big", &"wave_big"],
+	["Fed up", &"wave_fed_up"], ["Wave both", &"wave_both"],
 	["Tantrum", &"tantrum"],
 ]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]

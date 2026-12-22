@@ -2133,10 +2133,11 @@ fidget("fidget_sway", 184,
                                                "hand": -sx * 14 * twist(f, 12)})(1 if side == "L" else -1)}
         for side in ("L", "R")})
 
-# Waving at the camera after a long wait (the game turns him to face it), in
-# three goes that build (owner approved): hopeful, insistent, frantic, then
-# the letdown. Each clip ends on the pose the next one starts from, so his mood
-# carries over. His arms are short (owner: no stretching them), so they swing
+# Trying to get the player's attention after a long wait (the game turns him to
+# face the camera): five separate idles in this order, a long gap between each
+# (owner request), so every one starts and ends standing. A hopeful wave, a
+# puzzled "hello?", an insistent wave, a fed-up stare, then both arms, frantic,
+# and the letdown. His arms are short (owner: no stretching them), so they swing
 # out wide to clear his big head. The game puts a face to each beat (CLIP_FACES
 # in GlbCharacterVisual) and droops the Imp's hair in the slump
 # (IdleFidgets.EVENTS): keep them in step.
@@ -2151,17 +2152,14 @@ def swaying(f, a, b, periods, lag=0.0):
 
 # Hopeful: a little dip to wind up, then the arm pops up past where it settles
 # and he sways along with it, quick and cheerful, slowing as nobody answers.
-# Then "hello?": leaning in, head cocked, still looking at you.
-HELLO = dict(head_x=-17, head_y=21, chest_x=8, chest_y=5, shift_x=0.006)
 hopeful = lambda f, lag=0.0: swaying(f, 17, 88, (19, 28), lag)
-fidget("wave", 146,
+fidget("wave", 114,
        {"drop": [(0, 0), (8, 0.03), (13, 0), (100, 0)],
         "stretch": [(0, 1), (8, 0.9), (14, 1.07), (20, 1.0)],
-        "head_x": [(0, 0), (8, 6), (15, -16), (88, -13), (104, -10), (124, -10), (130, HELLO["head_x"])],
-        "head_y": [(0, 0), (8, -7), (16, 10), (88, 7), (97, 2), (107, 17), (113, 14), (123, 14), (130, HELLO["head_y"] + 2), (135, HELLO["head_y"])],
-        "chest_x": [(0, 0), (8, 5), (15, -3), (92, 0), (107, 2), (123, 2), (131, HELLO["chest_x"])],  # "...hello?", closer
-        "chest_y": [(0, 0), (8, -8), (16, 5), (90, 2), (107, HELLO["chest_y"])],
-        "shift_x": [(0, 0), (92, 0), (107, HELLO["shift_x"])],
+        "head_x": [(0, 0), (8, 6), (15, -16), (88, -13), (108, 0)],
+        "head_y": [(0, 0), (8, -7), (16, 10), (88, 7), (108, 0)],
+        "chest_x": [(0, 0), (8, 5), (15, -3), (92, 0)],
+        "chest_y": [(0, 0), (8, -8), (16, 5), (90, 2), (106, 0)],
         "extra": lambda f: {"chest_y": 8 * hopeful(f, -2), "pelvis_y": -3 * hopeful(f, -1), "shift_x": 0.012 * hopeful(f, -1),
                             "head_y": 6 * hopeful(f, 3), "chest_z": 4 * hopeful(f, 1),
                             "hop": 0.02 * env(f, 11, 14, 14, 18)}},
@@ -2172,38 +2170,56 @@ fidget("wave", 146,
         "L": {"out": [(0, -2), (8, 6), (16, 10), (90, 6), (104, -2)],
               "extra": lambda f: {"out": 5 * hopeful(f, 3)}}})
 
+# "...hello?": he looks up, cocks his head at you, blinks, then leans in closer
+# and cocks it further, and straightens up again.
+fidget("wave_hello", 86,
+       {"head_x": [(0, 0), (9, -10), (28, -10), (35, -17), (68, -17), (82, 0)],
+        "head_y": [(0, 0), (4, -3), (12, 17), (18, 14), (28, 14), (35, 23), (40, 21), (66, 21), (80, 0)],
+        "chest_x": [(0, 0), (12, 2), (28, 2), (36, 8), (66, 8), (80, 0)],
+        "chest_y": [(0, 0), (12, 5), (66, 5), (80, 0)],
+        "shift_x": [(0, 0), (12, 0.006), (66, 0.006), (80, 0)]}, {})
+
 # Insistent: his head snaps up, eyes popping, and he bounces right off his toes
-# with every swing, wilder as he goes. Then he stops dead with the arm still
-# half up and stares at you, one impatient flop of the fist, then another.
-FED_UP = dict(head_x=-13, head_y=-7, chest_y=-7, shift_x=-0.014, pelvis_y=4)
+# with every swing, wilder as he goes.
 BIG = (17, 92)
 insistent = lambda f, lag=0.0: swaying(f, *BIG, (22, 16), lag) * lerp(0.75, 1.0, smooth01((f - BIG[0]) / 50))
 def insistent_hop(f, lag=0.0):  # up at each end of the swing, landing as the arm crosses over
     return abs(insistent(f, lag)) ** 1.5
 def insistent_land(f):
     return (1 - min(1.0, abs(insistent(f, 1)))) ** 4 * env(f, BIG[0] + 4, BIG[0] + 8, BIG[1] - 6, BIG[1])
-flop = lambda f, at: env(f, at, at + 3, at + 4, at + 11)
-fidget("wave_big", 138,
+fidget("wave_big", 118,
        {"drop": [(0, 0), (5, 0), (11, 0.04), (16, 0)],
-        "stretch": [(0, 1), (5, 1.03), (11, 0.88), (16, 1.08), (21, 1.0), (92, 1.0), (102, 0.96), (110, 0.98)],
-        "head_x": [(0, HELLO["head_x"]), (6, -4), (11, 4), (16, -20), (90, -16), (102, FED_UP["head_x"])],
-        "head_y": [(0, HELLO["head_y"]), (5, 2), (16, 7), (88, 6), (103, FED_UP["head_y"])],
-        "chest_x": [(0, HELLO["chest_x"]), (6, -4), (11, 6), (16, -5), (92, 0)],
-        "chest_y": [(0, HELLO["chest_y"]), (6, 0), (11, -8), (16, 5), (90, 3), (102, FED_UP["chest_y"])],
-        "shift_x": [(0, HELLO["shift_x"]), (8, 0), (92, 0), (102, FED_UP["shift_x"])],
-        "pelvis_y": [(0, 0), (92, 0), (102, FED_UP["pelvis_y"])],
+        "stretch": [(0, 1), (5, 1.03), (11, 0.88), (16, 1.08), (21, 1.0), (92, 1.0), (101, 0.96), (112, 1.0)],
+        "head_x": [(0, 0), (5, -4), (11, 6), (16, -20), (90, -16), (110, 0)],
+        "head_y": [(0, 0), (11, -5), (16, 7), (88, 6), (108, 0)],
+        "chest_x": [(0, 0), (5, -3), (11, 6), (16, -5), (92, 0)],
+        "chest_y": [(0, 0), (11, -8), (16, 5), (90, 3), (106, 0)],
         "extra": lambda f: {"hop": 0.045 * insistent_hop(f), "jiggle": 0.14 * insistent_land(f) - 0.05 * insistent_hop(f),
                             "stretch": 0.05 * insistent_hop(f) - 0.07 * insistent_land(f),
                             "chest_y": 11 * insistent(f, -2), "pelvis_y": -5 * insistent(f, -1),
                             "chest_z": 6 * insistent(f, 1), "head_y": 9 * insistent(f, 3), "head_z": 6 * insistent(f, 4)}},
-       {"R": {"out": [(0, -2), (11, -12), (17, 110), (21, 95), (90, 95), (102, 74)],
-              "swing": [(0, 0), (17, 8), (90, 8), (102, 10)],
-              "bend": [(0, 6), (11, 30), (17, 3), (90, 3), (102, 10)],
-              "up": [(0, 0), (92, 0), (103, 52)],
-              "extra": lambda f: {"out": 25 * insistent(f), "up": 12 * insistent(f, 2) - 75 * (flop(f, 107) + flop(f, 120)),
-                                  "hand": 26 * insistent(f, 4) - 40 * (flop(f, 109) + flop(f, 122))}},
-        "L": {"out": [(0, -2), (11, 4), (17, 34), (90, 30), (102, 2)],
+       {"R": {"out": [(0, -2), (11, -12), (17, 110), (21, 95), (90, 95), (100, 40), (109, -2)],
+              "swing": [(0, 0), (17, 8), (90, 8), (102, 0)],
+              "bend": [(0, 6), (11, 30), (17, 3), (90, 3), (101, 26), (114, 6)],
+              "extra": lambda f: {"out": 25 * insistent(f), "up": 12 * insistent(f, 2), "hand": 26 * insistent(f, 4)}},
+        "L": {"out": [(0, -2), (11, 4), (17, 34), (90, 30), (106, -2)],
               "extra": lambda f: {"out": 12 * insistent(f, 2), "fwd": 8 * insistent(f, 3)}}})
+
+# Fed up: he sinks onto one hip and stares at you. The arm comes half up, one
+# impatient flop of the fist, then another. A beat, and it drops.
+flop = lambda f, at: env(f, at, at + 3, at + 4, at + 11)
+fidget("wave_fed_up", 100,
+       {"stretch": [(0, 1), (10, 0.96), (24, 0.98), (76, 0.98), (92, 1)],
+        "head_x": [(0, 0), (10, -13), (78, -13), (94, 0)],
+        "head_y": [(0, 0), (12, -7), (78, -7), (94, 0)],
+        "chest_y": [(0, 0), (12, -7), (78, -7), (92, 0)],
+        "shift_x": [(0, 0), (10, -0.014), (78, -0.014), (90, 0)],
+        "pelvis_y": [(0, 0), (10, 4), (78, 4), (90, 0)]},
+       {"R": {"out": [(0, -2), (12, -4), (24, 74), (74, 74), (86, -4), (94, -2)],
+              "swing": [(12, 0), (24, 10), (74, 10), (86, 0)],
+              "bend": [(0, 6), (12, 8), (24, 10), (74, 10), (84, 22), (96, 6)],
+              "up": [(12, 0), (25, 52), (72, 52), (82, 0)],
+              "extra": lambda f: {"up": -75 * (flop(f, 32) + flop(f, 46)), "hand": -40 * (flop(f, 34) + flop(f, 48))}}})
 
 # Frantic, both arms (owner: as wiggly and jiggly as the rest of him): "OVER
 # HERE!", flagging down a plane. Both arms wipe side to side together overhead,
@@ -2239,28 +2255,24 @@ def flag_arm(sx):
                 "up": sx * 18 * flag(f, 2),     # the forearm whips round after it
                 "hand": sx * 30 * flag(f, 5),   # and the fist flops after that
                 "fwd": 16 * flopped(f)}
-    start = {"out": 74, "swing": 10, "bend": 10, "up": 52} if sx < 0 else {"out": 2, "swing": 0, "bend": 6, "up": 0}
-    keys = {"out": [(7, -10), (13, 97), (92, 97), (JUMP[0] + 3, 40), (JUMP[1] + 3, 116), (JUMP[3], 108), (JUMP[3] + 6, 97),
+    return {"out": [(0, -2), (7, -10), (13, 97), (92, 97), (JUMP[0] + 3, 40), (JUMP[1] + 3, 116), (JUMP[3], 108), (JUMP[3] + 6, 97),
                     (SAG - 8, 93), (SAG + 2, -4), (SAG + 14, -10), (AWAY + 34, -10), (FLAG_END - 4, -2)],
-            "swing": [(9, 6), (JUMP[3], 6), (SAG, 0)],
-            "bend": [(7, 30), (13, 4), (92, 4), (JUMP[0] + 3, 30), (JUMP[1] + 3, 2), (JUMP[3], 6), (SAG - 6, 26), (SAG + 4, 4), (AWAY + 34, 4), (FLAG_END - 4, 6)],
-            "up": [(8, 0), (JUMP[1], 0), (SAG - 8, 10), (SAG, 0)],
-            "fwd": [(SAG - 4, 0), (SAG + 12, 20), (GLANCE, 20), (GLANCE + 8, 12), (AWAY + 34, 12), (FLAG_END - 4, 0)]}
-    return {**{k: [(0, start.get(k, 0.0)), *v] for k, v in keys.items()}, "extra": extra}
+            "swing": [(0, 0), (9, 6), (JUMP[3], 6), (SAG, 0)],
+            "bend": [(0, 6), (7, 30), (13, 4), (92, 4), (JUMP[0] + 3, 30), (JUMP[1] + 3, 2), (JUMP[3], 6), (SAG - 6, 26), (SAG + 4, 4), (AWAY + 34, 4), (FLAG_END - 4, 6)],
+            "up": [(JUMP[1], 0), (SAG - 8, 10), (SAG, 0)],
+            "fwd": [(SAG - 4, 0), (SAG + 12, 20), (GLANCE, 20), (GLANCE + 8, 12), (AWAY + 34, 12), (FLAG_END - 4, 0)],
+            "extra": extra}
 fidget("wave_both", FLAG_END,
        {"drop": [(0, 0), (7, 0.045), (12, 0), (90, 0), (JUMP[0] + 4, 0.045), (JUMP[1], 0), (SAG - 2, 0), (SAG + 14, 0.03),
                  (GLANCE, 0.03), (GLANCE + 8, 0.016), (AWAY + 34, 0.016), (FLAG_END, 0)],
-        "stretch": [(0, 0.98), (7, 0.88), (12, 1.07), (17, 1), (90, 1), (JUMP[0] + 4, 0.86), (JUMP[1] + 2, 1.04), (JUMP[3], 1), (SAG - 8, 1.03),
+        "stretch": [(0, 1), (7, 0.88), (12, 1.07), (17, 1), (90, 1), (JUMP[0] + 4, 0.86), (JUMP[1] + 2, 1.04), (JUMP[3], 1), (SAG - 8, 1.03),
                     (SAG + 6, 0.9), (SAG + 20, 0.93), (GLANCE, 0.93), (GLANCE + 8, 0.97), (AWAY + 34, 0.96), (FLAG_END, 1)],
-        "head_x": [(0, FED_UP["head_x"]), (7, 8), (13, -20), (90, -20), (JUMP[0] + 4, 6), (JUMP[1] + 2, -20), (JUMP[3] + 8, -14), (SAG - 6, -12),
+        "head_x": [(0, 0), (7, 8), (13, -20), (90, -20), (JUMP[0] + 4, 6), (JUMP[1] + 2, -20), (JUMP[3] + 8, -14), (SAG - 6, -12),
                    (SAG + 12, 13), (SAG + 20, 5), (GLANCE - 2, 6), (GLANCE + 7, -15), (AWAY, -13), (AWAY + 12, 1), (AWAY + 34, 0), (FLAG_END, 0)],
-        "head_y": [(0, FED_UP["head_y"]), (8, 0), (GLANCE - 2, 0), (GLANCE + 8, 3), (AWAY, 3), (AWAY + 12, -4), (AWAY + 34, -4), (FLAG_END, 0)],
+        "head_y": [(GLANCE - 2, 0), (GLANCE + 8, 3), (AWAY, 3), (AWAY + 12, -4), (AWAY + 34, -4), (FLAG_END, 0)],
         "head_z": [(0, 0), (AWAY - 1, 0), (AWAY + 12, -30), (AWAY + 34, -27), (FLAG_END, 0)],
         "chest_x": [(0, 0), (SAG - 4, 0), (SAG + 14, 9), (GLANCE, 9), (GLANCE + 8, 7), (AWAY + 34, 7), (FLAG_END, 0)],
-        "chest_y": [(0, FED_UP["chest_y"]), (8, 0)],
         "chest_z": [(0, 0), (AWAY, 0), (AWAY + 14, -10), (AWAY + 34, -9), (FLAG_END, 0)],
-        "shift_x": [(0, FED_UP["shift_x"]), (8, 0)],
-        "pelvis_y": [(0, FED_UP["pelvis_y"]), (8, 0)],
         "extra": flag_body},
        {side: flag_arm(1 if side == "L" else -1) for side in ("L", "R")})
 

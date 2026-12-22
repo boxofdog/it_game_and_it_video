@@ -57,8 +57,10 @@ const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left
 ## key, or &"shut". Any mood he's in, or a face being pulled, wins over them.
 const CLIP_FACES := {
 	&"fidget_scratch": [[0.5, 3.5, &"squint_r"]],  # while the fist is on the cheek
-	&"wave": [[0.2, 3.1, &"cheery"], [3.9, 4.0, &"shut"]],  # hopeful, then a puzzled blink
-	&"wave_big": [[0.1, 3.05, &"wide"], [3.15, INF, &"annoyed"]],
+	&"wave": [[0.2, 3.1, &"cheery"]],
+	&"wave_hello": [[0.75, 0.85, &"shut"]],  # a puzzled blink
+	&"wave_big": [[0.1, 3.1, &"wide"]],
+	&"wave_fed_up": [[0.05, 2.75, &"annoyed"]],
 	# Frantic, eyes screwed shut for the big jump, then let down: a slow blink
 	# up at you before he looks away.
 	&"wave_both": [[0.15, 3.2, &"wide"], [3.2, 4.0, &"shut"], [4.0, 4.4, &"wide"], [6.95, 7.1, &"shut"], [4.4, 8.7, &"sad"]],

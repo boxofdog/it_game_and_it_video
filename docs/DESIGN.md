@@ -38,7 +38,7 @@ The Imp has a faceted black void for a head, cream pill eyes that glow at night,
 - Patter around from rest and bank through curves. Skid after a sustained sprint. Hop through a hairpin or pivot on one peg and scramble out of a full reversal. A late second key (or both briefly held) still counts as a reversal, and the spin runs from the skid straight into the stride.
 - Shorten uphill steps, lean back downhill and clamber up stairs on all fours. A fast descent can become a seated slide. Carry momentum onto flat ground as hips rise, spine unrolls and head follows.
 - Emphasize weight through springy follow-through. Whatever turns a character where it stands, its feet step round. Repeated turns spread the arms. Frantic reversals provoke a squinting shake and a puff of smoke.
-- Idle scratches (that eye squinting), sneezes, nail checks, dusting and twists culminate in three waves: hopeful, insistent, then frantic with a jump, his face showing each. Ignored, he slumps, hair limp, glances up sadly and looks away. Wait quietly afterward until the player moves.
+- Idle fidgets (scratch, sneeze, nails, dusting, twisting) lead to five tries for your attention, a long gap between each: hopeful wave, puzzled head tilt, insistent wave, fed-up stare, then a frantic two-arm wave and jump. Ignored, he slumps, hair limp, glances up sadly and looks away. Then wait quietly until the player moves.
 - Keep expressions readable. A blink waits until the expression clears.
 
 ### Villager and physics proposals for owner review
