@@ -424,6 +424,8 @@ func _initialize() -> void:
 	check(found, "the villager has the subjugated eyes")
 
 	print("No blinking during an emotion")
+	# (An idle sneeze or cheek scratch of his own shuts or squints his eyes.)
+	player.get_node("IdleFidgets").process_mode = Node.PROCESS_MODE_DISABLED
 	for who: CharacterMotor in [player, villager]:
 		var label := "the Imp" if who == player else "the villager"
 		var bl: Blinker = who.visual.blinker
