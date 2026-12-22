@@ -234,6 +234,8 @@ func _initialize() -> void:
 	var shooed_ok := [false]  # (a lambda can't assign an outer local)
 	placer.shooed.connect(func(v: Array) -> void: shooed_ok[0] = v.has(villager_motor), CONNECT_ONE_SHOT)
 	vis.blinker._wait = 10.0  # no idle blink due (so any blink would be the startle's)
+	while vis.blinker._t >= 0.0:  # nor one under way
+		await physics_frame
 	check(placer.confirm() == "" and placer.is_placing(), "clicking doesn't place it yet")
 	check(shooed_ok[0] and brain.scurrying, "it shoos the villager")
 	var highest := 0.0
@@ -281,6 +283,10 @@ func _initialize() -> void:
 	for i in 70: await physics_frame
 	brain.stroll_now()
 	var from := villager_motor.global_position
+	while not brain._walking:
+		await physics_frame
+	while brain._goal.distance_to(from) < 1.0:  # not to a spot at its own feet
+		brain._goal = brain._pick_goal()
 	var up_frames := 0
 	for i in 90:
 		await physics_frame

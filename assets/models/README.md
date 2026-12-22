@@ -45,6 +45,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 | `scowl` | Lids slant down toward the nose |
 | `cheery` | Even hollow arches, at least two screen pixels thick from the game camera |
 | `annoyed` | Flat upper edge and furrowed brow |
+| `squint_r` | Right eye only, squeezed from below while the fist rubs that cheek (`fidget_scratch`) |
 | `splay` | Original dark eye pills rotate apart on the ball at lock-up |
 | `spin_smear` · `spin_ring` | Skull compression stretches the dark pills, then the purple and white disks. Swap halfway through the spin as the face turns away. |
 | `subjugated` | Eyes become perfect circles, stark white (`Char_SubEye`, glowing past the tonemapper) ringed in the Imp's purple (`Char_SubEyeRing`), far apart toward the sides of the head; the dark pills sink out of sight. Villagers only, after the spin |

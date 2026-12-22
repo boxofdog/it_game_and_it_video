@@ -318,6 +318,32 @@ func _initialize() -> void:
 					gap = minf(gap, absf(p.x - q.x))
 			check(gap >= 2.0, "and stay two pixels or more apart (%.2f px)" % gap)
 
+	print("Rubbing his cheek squeezes the eye on that side")
+	for who: CharacterMotor in [player, villager]:
+		var label := "the Imp" if who == player else "the villager"
+		var bl: Blinker = who.visual.blinker
+		for mi in who.visual.find_children("*", "MeshInstance3D", true, false):
+			var eyes := eyes_on_screen(mi, &"squint_r", cam, px)
+			if eyes.is_empty():
+				continue
+			var right := _bounds(eyes[0])  # his right is the mesh's -X
+			var open := _bounds(eyes[1])
+			check(right.size.y >= 2.5 and right.size.y < 0.6 * open.size.y,
+				"%s's right eye narrows to %.1f px tall, his left stays %.1f" % [label, right.size.y, open.size.y])
+		for i in 30: await physics_frame
+		who.visual.play_action(&"fidget_scratch")
+		bl.every = Vector2(0.3, 0.5)  # blink often, so a slip shows
+		bl._wait = 0.3
+		for i in 60: await physics_frame
+		var c0 := bl.count
+		var least := 1.0
+		for i in 120:
+			await physics_frame
+			least = minf(least, bl.squint_r)
+		check(least == 1.0 and bl.count == c0, "%s holds it all through the rub, without blinking" % label)
+		for i in 90: await physics_frame
+		check(bl.squint_r == 0.0, "and opens it after")
+
 	print("Subjugated eyes (villagers only): perfect circles, pure white, purple outline, far apart")
 	player.visual.set(&"subjugated", true)
 	check(not player.visual.get(&"subjugated"), "the Imp can't be subjugated")

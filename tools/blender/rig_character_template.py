@@ -660,6 +660,32 @@ for isl in islands:
         moved = v + up * (min(u, ANNOYED_LID * half) - u)
         annoyed.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
 annoyed.value = 0.0
+# A shape key "squint_r" (owner request): his right eye only, squeezed as he
+# rubs that cheek with his fist (fidget_scratch). The fist shoves the lower lid
+# up, most at the outer edge where it presses, and the upper lid comes down to
+# meet it. The game drives it with the clip (Blinker.squint_r).
+SQUINT_TOP = 0.35     # the upper lid's height (fraction of the half-height above the middle)
+SQUINT_OUTER = -0.1   # the lower lid's, at the outer edge
+SQUINT_INNER = -0.4   # and by the nose
+squint_r = body.shape_key_add(name="squint_r", from_mix=False)
+for isl in islands:
+    c = sum((me.vertices[i].co for i in isl), Vector()) / len(isl)
+    if c.x > 0:
+        continue  # his left eye
+    n = (c - ball).normalized()
+    up = (Vector((0, 0, 1)) - n * n.z).normalized()
+    inward = up.cross(n)
+    if inward.x < 0:
+        inward = -inward  # pointing toward his nose
+    half = max(abs((me.vertices[i].co - c).dot(up)) for i in isl)
+    wide = max(abs((me.vertices[i].co - c).dot(inward)) for i in isl)
+    for i in isl:
+        v = me.vertices[i].co
+        u = (v - c).dot(up)
+        low = SQUINT_OUTER + (SQUINT_INNER - SQUINT_OUTER) * ((v - c).dot(inward) / wide + 1) / 2
+        moved = v + up * (min(max(u, low * half), SQUINT_TOP * half) - u)
+        squint_r.data[i].co = ball + (moved - ball).normalized() * (v - ball).length
+squint_r.value = 0.0
 # A shape key "subjugated" (owner request): mindless and derpy. Each eye
 # becomes a perfect circle, stark pure white with a purple outline, drifted far
 # apart toward the sides of the head. The circles are their own disks (added

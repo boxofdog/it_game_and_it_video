@@ -10,7 +10,8 @@ extends Node
 ## mesh has one (angry eyes: the lids slant down toward the nose), and
 ## `cheery` a "cheery" one (smiling eyes: folded up into happy crescents) and
 ## `annoyed` an "annoyed" one (a flat lid: brow furrowed) and `subjugated` a
-## "subjugated" one (white eyes with purple outlines). Nobody blinks
+## "subjugated" one (white eyes with purple outlines) and `squint_r` a
+## "squint_r" one (his right eye squeezed by his fist). Nobody blinks
 ## while an emotion shows (owner request): a blink would break the look, so
 ## blinks wait until the face is plain again (one already under way finishes;
 ## close_eyes() still shuts them, it's not a blink).
@@ -25,8 +26,9 @@ const WINCE_SHAPE := &"sub_wince"
 const SPLAY_SHAPE := &"splay"
 const SPIN_RING_SHAPE := &"spin_ring"
 const SUB_BLINK_SHAPE := &"sub_blink"  # the subjugated eyes shut
+const SQUINT_R_SHAPE := &"squint_r"
 
-enum _Slot { MESH, BLINK, SCOWL, CHEERY, ANNOYED, SUBJUGATED, SPIN, WINCE, SPLAY, SPIN_RING, SUB_BLINK }
+enum _Slot { MESH, BLINK, SCOWL, CHEERY, ANNOYED, SUBJUGATED, SPIN, WINCE, SPLAY, SPIN_RING, SUB_BLINK, SQUINT_R }
 
 ## How far the eyes trail around the ball during a forced spin (0 .. 1).
 var spin_smear := 0.0
@@ -63,6 +65,8 @@ var scowl := 0.0
 var cheery := 0.0
 ## How annoyed the eyes look (0 .. 1), on meshes with an "annoyed" shape.
 var annoyed := 0.0
+## How squeezed his right eye is (0 .. 1), on meshes with a "squint_r" shape.
+var squint_r := 0.0
 ## How beaten down the eyes look (0 .. 1), on meshes with a "subjugated" shape.
 var subjugated := 0.0
 ## How shut the eyes are now (0 open .. 1 shut).
@@ -100,12 +104,13 @@ func refresh() -> void:
 				mesh.find_blend_shape_by_name(CHEERY_SHAPE), mesh.find_blend_shape_by_name(ANNOYED_SHAPE),
 				mesh.find_blend_shape_by_name(SUBJUGATED_SHAPE), mesh.find_blend_shape_by_name(SPIN_SHAPE),
 				mesh.find_blend_shape_by_name(WINCE_SHAPE), mesh.find_blend_shape_by_name(SPLAY_SHAPE),
-				mesh.find_blend_shape_by_name(SPIN_RING_SHAPE), mesh.find_blend_shape_by_name(SUB_BLINK_SHAPE)])
+				mesh.find_blend_shape_by_name(SPIN_RING_SHAPE), mesh.find_blend_shape_by_name(SUB_BLINK_SHAPE),
+				mesh.find_blend_shape_by_name(SQUINT_R_SHAPE)])
 
 
 ## Hold off natural blinks during expressions and forced eye smears.
 func emoting() -> bool:
-	return splay > 0.0 or spin_smear > 0.0 or scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0
+	return splay > 0.0 or spin_smear > 0.0 or scowl > 0.0 or cheery > 0.0 or annoyed > 0.0 or subjugated > 0.0 or squint_r > 0.0
 
 
 ## True if the character has anything to blink.
@@ -214,3 +219,5 @@ func _apply() -> void:
 				mesh.set_blend_shape_value(entry[_Slot.SPIN_RING], spin_smear * subjugated)
 			if entry[_Slot.SUB_BLINK] >= 0:
 				mesh.set_blend_shape_value(entry[_Slot.SUB_BLINK], amount * subjugated * (1.0 - spin_smear))
+			if entry[_Slot.SQUINT_R] >= 0:  # (a blink under way shuts it from there)
+				mesh.set_blend_shape_value(entry[_Slot.SQUINT_R], squint_r * (1.0 - amount))

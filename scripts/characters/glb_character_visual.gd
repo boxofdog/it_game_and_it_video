@@ -52,6 +52,8 @@ const SOFT_TRANSITIONS := [&"stop", &"settle_l", &"settle_r", &"turn_step"]
 const AUTO_END_TRANSITIONS := [&"stop", &"get_up", &"shake_off", &"settle_l", &"settle_r"]
 ## Motion events he blinks at.
 const BLINK_ON := [&"ledge_pivot", &"pivot_left", &"pivot_right", &"hairpin_left", &"hairpin_right", &"trip"]
+## Seconds into fidget_scratch that the fist lands on the cheek and lifts off.
+const SCRATCH_CONTACT := Vector2(0.5, 3.5)
 const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
@@ -658,6 +660,12 @@ func update_locomotion(speed: float, walk_speed: float, sprint_speed: float, del
 			blinker.splay = 0.0
 			var beaten := 1.0 if subjugated and blinker.scowl == 0.0 else 0.0
 			blinker.subjugated = move_toward(blinker.subjugated, beaten, delta / 0.4)
+		# Rubbing his cheek squeezes that eye, as long as his fist is on it. One
+		# face at a time: another expression keeps the eye to itself.
+		var rubbing := current == &"fidget_scratch" and _action_playing \
+				and animation_player.current_animation_position > SCRATCH_CONTACT.x and animation_player.current_animation_position < SCRATCH_CONTACT.y
+		var plain := maxf(maxf(blinker.scowl, blinker.cheery), maxf(blinker.annoyed, blinker.subjugated)) == 0.0
+		blinker.squint_r = move_toward(blinker.squint_r, 1.0 if rubbing and plain else 0.0, delta / 0.12)
 	if twitch:
 		twitch.amount = move_toward(twitch.amount, subjugated_twitch if subjugated else 0.0, delta / twitch_fade)
 	_update_follow(delta)
