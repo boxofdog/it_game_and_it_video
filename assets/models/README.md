@@ -30,7 +30,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 - Aim for a stubby 1.1–1.3 m character. Its collision is fitted to the torso and head as it loads. Put the origin on the floor between the feet. Apply mesh and armature transforms. Limit each vertex to four bone influences.
 - Spine runs from `hips` through optional `lower_back` and `midsection` to `chest`, then `head` at the neck. Share chest movement down the spine.
 - Use Blender’s `.L` and `.R` suffixes. Legs run from `thigh` to `shin` to `foot` at the ankle.
-- Arms run from `upper_arm` through `forearm` to `hand`. Distribute bends over `forearm_mid` and `forearm_end`. Preserve the round cross-section. A clip may stretch an arm by sliding its joints apart (`long` in the rig script): no scaling, so it keeps its thickness.
+- Arms run from `upper_arm` through `forearm` to `hand`. Distribute bends over `forearm_mid` and `forearm_end`. Preserve the round cross-section. Arms keep their length in every clip (owner).
 - Extend each separate arm into a ball at the upper torso corner. Start the upper arm bone there and weight the tube only to arm bones so the shoulder can swivel.
 - `skull` under `head` sits at the head sphere’s center and carries the whole ball: a ball joint. The game spins it (a subjugated villager’s twitches) and nothing else moves. `head` is the neck that clips nod. The script rips the ball from the body’s neck stub and caps its underside.
 - Only `be_subjugated` keys the skull (the head spinning round); other clips leave it be.
@@ -46,7 +46,7 @@ These conventions remain provisional through CHAR-06. See [character sources and
 | `cheery` | Even hollow arches, at least two screen pixels thick from the game camera |
 | `annoyed` | Flat upper edge and furrowed brow |
 | `wide` | Popped wide open into big ovals: insisting on attention |
-| `sad` | Lids slant down at the outer corners, the scowl reversed (proposal) |
+| `sad` | Lids slant down at the outer corners, the scowl reversed |
 | `squint_r` | Right eye only, squeezed from below while the fist rubs that cheek (`fidget_scratch`) |
 | `splay` | Original dark eye pills rotate apart on the ball at lock-up |
 | `spin_smear` · `spin_ring` | Skull compression stretches the dark pills, then the purple and white disks. Swap halfway through the spin as the face turns away. |
