@@ -2286,14 +2286,22 @@ PRONE_ROLL_END = 34
 PRONE_FRAMES = 90
 PRONE_KEYS = dict(
     roll=[(5, 180), (PRONE_ROLL_END, 0)],
-    pitch=[(0, 80), (18, 82), (34, 80), (46, 81), (49, 77), (60, 56),
-           (66, 18), (71, -24), (76, 9), (81, -4), (85, 1.5), (90, 0)],
-    push=[(44, 0), (49, 0.55), (52, 0.45), (60, 1)],
+    pitch=[(0, 80), (18, 82), (34, 80), (46, 81), (49, 77), (57, 62),
+           (65, 12), (70, -13), (75, 5), (80, -3), (85, 1), (90, 0)],
+    # The back's own bend, forward (+): he presses his chest up first, rounds
+    # over as his hips lift, then unrolls and sways, each part after the one below.
+    curl=[(34, 0), (42, 4), (49, -14), (54, -9), (62, 27), (65, 25), (71, -15), (76, 13), (81, -6), (85, 2), (89, 0)],
+    nod=[(44, 0), (49, -12), (57, -22), (63, 0)],
     stretch=[(0, 1), (42, 0.94), (49, 0.92), (60, 0.95), (66, 1.16),
              (71, 1.07), (75, 0.88), (80, 1.03), (84, 0.99), (90, 1)],
-    fling=[(57, 0), (67, 1), (73, 1), (82, 0)],
-    stand=[(58, 0), (68, 1)],
+    fling=[(60, 0), (68, 1), (73, 1), (82, 0)],
+    stand=[(57, 0), (67, 1)],
+    sway=[(56, 0), (60, -0.018), (66, 0.02), (72, 0.014), (78, -0.006), (83, 0)],  # over whichever foot is down
+    sink=[(65, 0), (68, 0.008), (72, 0.032), (78, 0.026), (82, 0), (85, 0.006), (89, 0)],  # knees give as he catches himself
 )
+# Frames his feet are off the ground on the way up, so neither ever slides:
+# the left steps in under him, the right swings and stamps back down to catch him.
+PRONE_STEP, PRONE_CATCH, PRONE_CLOSE = (56, 63), (63, 72), (78, 82)
 
 
 def brace_arm(sx, chest, target):
@@ -2322,7 +2330,7 @@ def brace_arm(sx, chest, target):
 
 def prone_pose(f, lift):
     k = {n: track(v, f) for n, v in PRONE_KEYS.items()}
-    roll, pitch, push, fling, stand = k["roll"], k["pitch"], k["push"], k["fling"], k["stand"]
+    roll, pitch, fling, stand = k["roll"], k["pitch"], k["fling"], k["stand"]
     tuck = smooth01((f - PRONE_ROLL_END) / 12)
     wiggle = math.sin(math.tau * (f - 42) / 6) * env(f, 41, 43, 49, 52)
     # Lead with the shoulders, let the hips follow over the lower arm.
@@ -2330,14 +2338,16 @@ def prone_pose(f, lift):
     pelvis = (Quaternion(X, math.radians(pitch - 90)) @ Quaternion(Y, math.radians(roll))
               @ Quaternion(Z, math.radians(5 * wiggle)) @ Quaternion(X, math.radians(90)))
     across = track([(0, 0.09), (7, 0.09), (27, -0.055), (46, 0)], f)
-    shift = Vector((across + 0.008 * wiggle, 0.04 * (1 - stand), lift * (1 - stand)))
-    whip = -0.55 * (track(PRONE_KEYS["pitch"], f - 2.5) - pitch) if f >= 60 else 0
-    arch = -6 * push + 4 * (1 - stand) * tuck - 8 * fling * math.sin(math.pi * smooth01((f - 62) / 12))
+    shift = Vector((across + 0.008 * wiggle + k["sway"], 0.04 * (1 - stand), lift * (1 - stand) - k["sink"]))
+    lean = lambda at: track(PRONE_KEYS["pitch"], at) + track(PRONE_KEYS["curl"], at - 1)
+    trail = 0.6 * (lean(f - 2.5) - lean(f)) if f >= 57 else 0  # his heavy head comes up last
     rots = {
         "hips": pelvis,
-        "chest": [(Z, twist), (X, arch)],
-        "head": [(Z, 0.4 * twist), (X, -26 * push * (1 - stand) + max(-38, min(38, whip)))],
+        "head": [(Z, 0.4 * twist), (X, k["nod"] + max(-30, min(30, trail)))],
     }
+    for late, (name, share) in enumerate(SPINE_SPLIT.items()):
+        name = "chest_only" if name == "chest" else name
+        rots[name] = [(Z, twist * share), (X, track(PRONE_KEYS["curl"], f - late) * share)]
     # Solve the arms from the actual shoulder positions after the spine bends.
     pose(f, rots, {"hips": tuple(shift)}, {"chest": k["stretch"], "bum": 1 - 0.15 * (1 - stand) * (1 - tuck),
                                            "belly": 1 - 0.2 * (1 - stand)})
@@ -2358,7 +2368,7 @@ def prone_pose(f, lift):
         arm, bend = brace_arm(sx, chest, target)
         # Release into the windmill and the original stumbling catch.
         free = as_quat([(X, -32 * fling * mill * sx), (Y, -sx * lerp(6, 95 + 15 * mill, fling))])
-        release = smooth01((f - 56) / 9)
+        release = smooth01((f - 59) / 8)
         rots[f"upper_arm.{side}"] = arm.slerp(free, release)
         rots[f"forearm.{side}"] = [(X, -lerp(bend, lerp(8, 30 + 25 * abs(mill), fling), release))]
     ankles = {}
@@ -2370,10 +2380,13 @@ def prone_pose(f, lift):
         direction = pelvis @ Vector((sx * stride, -0.32 * env(f, 9, 18, 21, 31) if sx < 0 else 0, -1)).normalized()
         lying = hip + direction * (L_LEG * 0.97)
         lie = (lying.y - th.y, max(0, lying.z - ANKLE), 70, lying.x - th.x)
-        plant = [0.079 * (1 - stand), 0.0, 0.0, sx * 0.01]
-        if side == "R":
-            plant[0] += 0.075 * env(f, 68, 72, 78, 82)
-            plant[1] = 0.04 * math.sin(math.pi * smooth01((f - 68) / 4)) + 0.035 * math.sin(math.pi * smooth01((f - 78) / 4))
+        plant = [0.079, 0.0, 0.0, sx * 0.01]
+        for (off, on), to, high in ((PRONE_STEP, 0.0, 0.035),) if side == "L" else ((PRONE_CATCH, 0.079, 0.05), (PRONE_CLOSE, 0.0, 0.035)):
+            t = max(0.0, min(1.0, (f - off) / (on - off)))  # up before it travels, down after
+            plant[0] = lerp(plant[0], to, smooth01(t))
+            plant[1] += high * math.sin(math.pi * t)
+            if (off, on) == PRONE_CATCH:  # forward and back again
+                plant[0] -= 0.06 * math.sin(math.pi * t) ** 2
         t = smooth01((f - (34 if sx < 0 else 38)) / 10)
         a = [lerp(u, v, t) for u, v in zip(lie, plant)]
         a[1] += 0.025 * math.sin(math.pi * t)
