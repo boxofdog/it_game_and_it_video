@@ -136,7 +136,7 @@ func close_eyes(seconds: float) -> void:
 ## one until stopped, at `speed` x its natural rate.
 ## Returns false if unsupported. `from` >= 0 starts that many seconds in,
 ## cut straight to (no blend: the caller is blending in its own pose).
-func play_action(_action: StringName, _speed := 1.0, _from := -1.0) -> bool:
+func play_action(_action: StringName, _speed := 1.0, _from := -1.0, _then := &"") -> bool:
 	return false
 
 

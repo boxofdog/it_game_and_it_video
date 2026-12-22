@@ -197,7 +197,7 @@ func get_up(animate := true) -> void:
 	var along := (head_body.global_position - hips) if head_body else -_chest_forward()
 	along.y = 0.0
 	var face_down := _front().y < 0.0
-	var held := {}  # the pose they lie in, to blend from
+	var held := {}
 	var sk := _skeleton()
 	for b in _bones:
 		held[sk.find_bone(b.bone_name)] = b.global_transform * b.body_offset.affine_inverse()
@@ -207,6 +207,16 @@ func get_up(animate := true) -> void:
 	_bones.clear()
 	limp = false
 	hold_down = false
+	rise_from(held, along, face_down, 1.0, animate)
+
+
+## Get up off the ground from the pose they lie in (`held`: at least LAYOUT's
+## bones -> their world transforms), head off along `along`, with the get-up
+## clip at `speed` times its own, blending from that pose. Flop uses it too.
+func rise_from(held: Dictionary, along: Vector3, face_down := false, speed := 1.0, animate := true) -> void:
+	var sk := _skeleton()
+	var hips: Vector3 = (held[_hips_bone] as Transform3D).origin
+	along.y = 0.0
 	# The clip's head lies the way he faces, its hips a touch behind the root.
 	var ahead := along.normalized() if along.length() > 0.05 else Vector3.ZERO
 	var spot := hips + ahead * PRONE_HIPS_BEHIND
@@ -220,14 +230,14 @@ func get_up(animate := true) -> void:
 	if prone:
 		_motor.frozen = true  # no steering till he's up
 		rising = true
-		v.play_action(&"get_up_prone", 1.0, PRONE_ROLL_END if face_down else 0.0)
+		v.play_action(&"get_up_prone", speed, PRONE_ROLL_END if face_down else 0.0)
 		v.forget_motion()
 		if sk:
 			var fade := PoseFade.new()
 			fade.name = "GetUpBlend"
 			fade.poses = held
 			fade.floor_y = floor_y
-			fade.duration = get_up_blend
+			fade.duration = get_up_blend / speed
 			sk.add_child(fade)  # last: over every other pose layer
 	elif animate and v and v.has_method("has_clip") and v.has_clip(&"get_up"):
 		v.play_action(&"get_up")

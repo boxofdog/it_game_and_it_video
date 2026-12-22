@@ -143,7 +143,8 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		v.look_at_point(v.channel_target)  # eyes on what he's moving with his powers
 		return
 	if motor.frozen:
-		v.set_head_look()
+		if not motor.lying:  # (Flop has his head)
+			v.set_head_look()
 		return
 	if motor.watch_point is Vector3:
 		v.look_at_point(motor.watch_point)  # eyes on whoever he's just turned to face

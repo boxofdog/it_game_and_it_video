@@ -27,7 +27,7 @@
 
 The Imp has a faceted black void for a head, cream pill eyes that glow at night, a purple rim, smoke hair and a priest’s collar. His void limbs glow at the edges. The temporary waist-length coat matches his collar and keeps its dark outline. The hooded figure remains a placeholder.
 
-- Smoke forms a soft tuft at rest, streams back at speed and trails head motion. It is pitch-black ink with a ragged, dithered purple outline (owner's pick).
+- Smoke forms a soft tuft at rest, streams back at speed and trails head motion. It is pitch-black ink with a ragged, dithered purple outline (owner's pick). No hairline: it runs straight into his black skin, one shape from every side.
 - Keep a round, soft belly and seat, short pegs, ball fists and flexible arms that hold their thickness. Hands can touch the head without passing through it.
 - Villagers share the Imp’s anatomy and movement. Species vary through heads, ears, tails and antlers. Void effects belong to the Imp alone. See [model conventions](../assets/models/README.md).
 
@@ -38,7 +38,7 @@ The Imp has a faceted black void for a head, cream pill eyes that glow at night,
 - Patter around from rest and bank through curves. Skid after a sustained sprint. Hop through a hairpin or pivot on one peg and scramble out of a full reversal. A late second key (or both briefly held) still counts as a reversal, and the spin runs from the skid straight into the stride.
 - Shorten uphill steps, lean back downhill and clamber up stairs on all fours. A fast descent can become a seated slide. Carry momentum onto flat ground as hips rise, spine unrolls and head follows.
 - Emphasize weight through springy follow-through. Whatever turns a character where it stands, its feet step round. Repeated turns spread the arms. Frantic reversals provoke a squinting shake and a puff of smoke.
-- Idle fidgets (scratch, sneeze, nails, dusting, twisting) lead to five tries for your attention, a long gap between each: hopeful wave, puzzled head tilt, insistent wave, fed-up stare, then a frantic two-arm wave and jump. Ignored, he slumps, hair limp, glances up sadly and looks away. Then wait quietly until the player moves.
+- Idle fidgets lead to five spaced-out tries for your attention: hopeful wave, puzzled head tilt, insistent wave, fed-up stare, then a frantic two-arm wave and a sad slump. Last, he flops on his back like a starfish and looks up until steered, then gets up as from a tumble (after an hour: a glare at the camera, then slowly).
 - Keep expressions readable. A blink waits until the expression clears.
 
 ### Villager and physics proposals for owner review

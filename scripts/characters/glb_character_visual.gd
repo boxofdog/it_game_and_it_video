@@ -64,8 +64,9 @@ const CLIP_FACES := {
 	# Frantic, eyes screwed shut for the big jump, then let down: a slow blink
 	# up at you before he looks away.
 	&"wave_both": [[0.15, 3.2, &"wide"], [3.2, 4.0, &"shut"], [4.0, 4.4, &"wide"], [6.95, 7.1, &"shut"], [4.4, 8.7, &"sad"]],
+	&"flop": [[0.35, 1.6, &"wide"], [1.6, 2.0, &"shut"]],  # shut as he hits the ground
 }
-const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit"]
+const LOOPED := [&"idle", &"creep", &"walk", &"run", &"stomp_walk", &"subjugated_walk", &"subjugated_idle", &"skid", &"clamber", &"sit_slide", &"sit", &"flop_lie"]
 
 ## Yaw added so Blender's Front view becomes the character's front.
 @export var facing_offset_degrees: float = 180.0
@@ -310,6 +311,7 @@ var _face_t := 0.0
 var _face_len := 0.0
 var _shut := 0.0  # how shut a clip has his eyes, eased
 var _action_playing := false
+var _then := &""  # the clip to play once this one ends
 var _last_speed := 0.0
 var _accel := 0.0
 ## A transition clip in control of the body (&"stop", &"skid", &"pivot_l"...) or &"".
@@ -865,8 +867,8 @@ func _update_follow(delta: float) -> void:
 	var prone := current == &"get_up_prone"
 	_follow.influence = 0.0 if prone else 1.0
 	var weight := 1.0
-	if prone or current == &"get_up":
-		weight = 0.0  # both recoveries have their own follow-through
+	if prone or current in [&"get_up", &"flop", &"flop_lie"]:
+		weight = 0.0  # these have their own follow-through
 		_follow_easing = true
 	elif current in CYCLE_CLIPS:
 		weight = cycle_follow
@@ -1234,6 +1236,8 @@ func _end_transition() -> void:
 
 func _on_animation_finished(_clip: StringName) -> void:
 	_action_playing = false
+	if _then != &"":
+		play_action(_then)
 	if transition in AUTO_END_TRANSITIONS:
 		_end_transition()
 
@@ -1243,7 +1247,8 @@ func _climb_cadence() -> float:
 	return 1.0 + uphill_cadence * maxf(_incline, 0.0)
 
 
-func play_action(action: StringName, speed := 1.0, from := -1.0) -> bool:
+## Play a clip once over everything else, `then` another straight after it.
+func play_action(action: StringName, speed := 1.0, from := -1.0, then := &"") -> bool:
 	if animation_player == null or not has_clip(action):
 		return false
 	animation_player.speed_scale = speed
@@ -1255,6 +1260,7 @@ func play_action(action: StringName, speed := 1.0, from := -1.0) -> bool:
 	current = action
 	transition = &""
 	_action_playing = true
+	_then = then
 	return true
 
 
@@ -1271,4 +1277,5 @@ func forget_motion() -> void:
 func stop_action() -> void:
 	if _action_playing:
 		_action_playing = false
+		_then = &""
 		current = &""  # locomotion picks the clip again

@@ -28,7 +28,7 @@ const IDLES := [
 	["Scratch", &"fidget_scratch"], ["Sneeze", &"fidget_sneeze"], ["Nails", &"fidget_hand"],
 	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Wave", &"wave"],
 	["Hello?", &"wave_hello"], ["Wave big", &"wave_big"], ["Fed up", &"wave_fed_up"],
-	["Wave both", &"wave_both"],
+	["Wave both", &"wave_both"], ["Flop", &"flop"],
 ]
 ## Clips from the shared animation set (assets/models/README.md) for villagers
 ## to show off on demand; the rest play by themselves as they move or tumble.
@@ -38,7 +38,7 @@ const VILLAGER_ANIMS := [
 	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Shake off", &"shake_off"],
 	["Wave", &"wave"], ["Hello?", &"wave_hello"], ["Wave big", &"wave_big"],
 	["Fed up", &"wave_fed_up"], ["Wave both", &"wave_both"],
-	["Tantrum", &"tantrum"],
+	["Flop", &"flop"], ["Tantrum", &"tantrum"],
 ]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]
 const STICK_SCENE := "res://scenes/items/stick.tscn"
@@ -190,6 +190,14 @@ func skip_idle() -> void:
 	if f:
 		set_open(false)
 		f.skip_ahead()
+
+
+## As if he'd stood (or lain) idle for so long that he minds being moved.
+func pass_an_hour() -> void:
+	var f := _fidgets()
+	if f:
+		set_open(false)
+		f.idle_time = f.long_idle
 
 
 func set_quick_idles(on: bool) -> void:
@@ -717,6 +725,7 @@ func _build() -> void:
 	for c in IDLES:
 		_button(grid, c[0], play_idle.bind(c[1]))
 	_button(grid, "Skip to next", skip_idle)
+	_button(grid, "An hour later", pass_an_hour)
 	grid = _section(box, "Idles and face", 2)
 	_toggle(grid, "Quick idles", false, set_quick_idles)
 	_toggle(grid, "Cheery eyes", false, set_imp_cheery)

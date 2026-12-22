@@ -436,7 +436,7 @@ bone("head", (0, 0, HEAD_BOTTOM), (0, 0, HEIGHT), "chest", True)
 # is the neck: clips nod and crane it, and the body's top tucked inside the
 # ball follows it). Turning the skull spins the ball about its own centre, a
 # ball joint: its surface stays put, so it cocks and twists as far as the game
-# likes without opening a gap or pulling the chest (clips leave it be).
+# likes without opening a gap or pulling the chest (clips leave it be, but for the flop).
 bone("skull", (0, 0, EYES_C), (0, 0, HEIGHT), "head")
 # The eyes turn about the ball's centre, so they slide over its surface
 # wherever he looks (the game aims them; clips leave them be).
@@ -1082,8 +1082,9 @@ def legs(rots, pelvis, shift, ankles):
         rots[f"shin.{side}"] = q_shin
         rots[f"foot.{side}"] = (pelvis @ q_thigh @ q_shin).inverted() @ Quaternion(X, math.radians(toes))
 
-# The lowest point of the skinned body and coat at frame f (world z; the floor is 0).
-def lowest_point(f):
+# The lowest point of the skinned body and coat at frame f (world z; the floor
+# is 0), leaving out the parts carried by any bone named in `but`.
+def lowest_point(f, but=()):
     scene.frame_set(f)
     dg = bpy.context.evaluated_depsgraph_get()
     low = 1e9
@@ -1091,7 +1092,9 @@ def lowest_point(f):
         ev = o.evaluated_get(dg)
         m = ev.to_mesh()
         mw = ev.matrix_world
-        low = min(low, min((mw @ v.co).z for v in m.vertices))
+        skip = {g.index for g in o.vertex_groups if g.name in but}
+        low = min(low, min((mw @ v.co).z for v in m.vertices
+                           if not skip or max(v.groups, key=lambda g: g.weight).group not in skip))
         ev.to_mesh_clear()
     return low
 
@@ -2396,6 +2399,98 @@ for f in range(PRONE_FRAMES + 1):
 print("get_up_prone: hips lift by frame", ["%.3f" % l for l in PRONE_LIFT[::4]],
       "lowest after", ["%.3f" % lowest_point(f) for f in range(0, PRONE_FRAMES + 1, 6)])
 
+# The flop (owner request), last of the idles: nobody came. He gathers himself,
+# throws his arms and legs out like a starfish, teeters, topples straight back
+# and lands flat, limbs bouncing, then lies there looking up, breathing
+# (flop_lie, looped). Steered, he gets up with get_up_prone (Ragdoll.rise_from),
+# so he may lie anyhow here. Keep FLOP_TOPPLE in step with Flop.TOPPLE.
+FLOP_STAR, FLOP_TOPPLE, FLOP_LAND, FLOP_FRAMES = 11, 40, 51, 84  # off the ground, past saving, on his back
+FLOP_LIE = 120
+FLOP_KEYS = dict(
+    pitch=[(0, 0), (9, 8), (14, -7), (20, -1), (31, -6), (35, -4), (FLOP_TOPPLE, -10)],
+    rock=[(FLOP_LAND, 0), (FLOP_LAND + 3, -9), (FLOP_LAND + 9, 3), (FLOP_LAND + 14, 0)],
+    spread=[(FLOP_STAR, 0), (FLOP_STAR + 5, 0.85)],
+    kick=[(FLOP_LAND - 3, 0), (FLOP_LAND + 4, 46), (FLOP_LAND + 9, -55), (FLOP_LAND + 12, -40), (FLOP_LAND + 15, -55)],
+    head_x=[(0, 0), (9, 14), (14, -18), (31, -14), (FLOP_TOPPLE, -20), (FLOP_LAND - 1, -8), (FLOP_LAND + 3, 20), (FLOP_LAND + 9, 6), (FLOP_LAND + 16, 14)],
+    chest_x=[(0, 0), (9, 8), (14, -12), (FLOP_TOPPLE, -9), (FLOP_LAND, -5), (FLOP_LAND + 4, 4), (FLOP_LAND + 14, 0)],
+    stretch=[(0, 1), (9, 0.88), (13, 1.13), (20, 1), (FLOP_TOPPLE, 1.03), (FLOP_LAND - 1, 1.07), (FLOP_LAND + 1, 0.86), (FLOP_LAND + 6, 1.05), (FLOP_LAND + 12, 0.98), (FLOP_FRAMES, 1)],
+    out=[(0, -2), (9, -12), (14, 84), (20, 62), (FLOP_TOPPLE, 72), (FLOP_LAND, 60)],  # (his arms splay 33 degrees at rest)
+    fwd=[(0, 0), (9, 30), (14, -8), (20, 0)],
+    bend=[(0, 6), (9, 75), (14, 0), (20, 6)],
+    fold=[(0, 0), (9, 35), (14, 0)],
+)
+# Lying flat (owner request): only his big head gives, sliding this far (metres)
+# forward on his neck so his body can lie level; the rest of him keeps its shape.
+FLOP_PITCH, FLOP_HEAD = -97, 0.14
+FLOP_ARMS = [b + s for b in ("upper_arm", *FOREARM, "hand") for s in (".L", ".R")]
+
+
+def arc(f, a, b):
+    """A thrown arc from frame a to frame b (0 .. 1 .. 0)."""
+    t = (f - a) / (b - a)
+    return 4 * t * (1 - t) if 0 < t < 1 else 0.0
+
+
+def flop_pose(f, at, lift, breath=0.0):
+    """Key frame `f` as he is `at` frames into the flop, hips moved up by `lift`."""
+    k = {n: track(v, at) for n, v in FLOP_KEYS.items()}
+    fall = max(0.0, min(1.0, (at - FLOP_TOPPLE) / (FLOP_LAND - FLOP_TOPPLE)))
+    pitch = lerp(k["pitch"], FLOP_PITCH, fall ** 2) + k["rock"]
+    pelvis = Quaternion(X, math.radians(pitch))
+    shift = Vector((0, 0.17 * math.sin(math.radians(-pitch)) if at > FLOP_STAR else 0, lift))
+    thump = env(at, FLOP_LAND - 1, FLOP_LAND + 1, FLOP_LAND + 2, FLOP_LAND + 8)
+    teeter = math.sin(math.tau * (at - 18) / 9) * env(at, 18, 24, FLOP_TOPPLE - 4, FLOP_TOPPLE + 3)  # arms wheeling to hold it
+    down = smooth01((at - FLOP_LAND) / 3)
+    pose(f, {"hips": pelvis, "chest": [(X, k["chest_x"])], "head": [(X, k["head_x"] + 1.5 * breath)]},
+         {"hips": tuple(shift), "skull": (0, -FLOP_HEAD * down, 0)},
+         {"chest": k["stretch"] * (1 + 0.02 * breath), "belly": 1 - 0.22 * thump + 0.05 * breath, "bum": 1 - 0.25 * thump})
+    scene.frame_set(f)
+    bone = rig.pose.bones["chest"]
+    chest = bone.matrix @ bone.bone.matrix_local.inverted()
+    rots, ankles = {}, {}
+    out_ = smooth01((at - FLOP_STAR + 1) / 4)
+    for side, sx in (("L", 1), ("R", -1)):
+        # Flung out in the air; on the ground they lie straight out, fists on it.
+        shoulder = chest @ (JOINT * Vector((sx, 1, 1)))
+        floor = 0.06 + 0.07 * arc(at, FLOP_LAND + 2, FLOP_LAND + 9) + 0.02 * arc(at, FLOP_LAND + 9, FLOP_LAND + 13)
+        drop = floor - shoulder.z
+        out = math.sqrt(max(0.0, (FIST - JOINT).length_squared - drop * drop))
+        arm, bend = brace_arm(sx, chest, shoulder + Vector((sx * out * 0.96, out * 0.28, drop)))
+        free = as_quat([(X, -k["fwd"]), (Y, -sx * (k["out"] + 9 * teeter * sx))])
+        rots[f"upper_arm.{side}"] = free.slerp(arm, down)
+        rots[f"forearm.{side}"] = [(Z, -sx * k["fold"]), (X, -lerp(k["bend"], bend, down))]
+        th = rig.data.bones[f"thigh.{side}"].head_local
+        hip = HIP.z * Z + shift + pelvis @ (th - HIP.z * Z)
+        leg = hip + pelvis @ Quaternion(X, math.radians(-k["kick"])) @ Vector((sx * k["spread"], 0, -1)).normalized() * (L_LEG * 0.98)
+        straight = (leg.y - th.y, max(0, leg.z - ANKLE), pitch - k["kick"], leg.x - th.x)
+        ankles[side] = [lerp(u, v, out_) for u, v in zip((0, 0, 0, 0), straight)]
+    legs(rots, pelvis, shift, ankles)
+    pose(f, rots, {})
+
+
+def flop_grounded(f, at, breath=0.0):
+    """flop_pose with his lowest point on the ground, or as high off it as his
+    hop and bounces take him."""
+    if at < FLOP_STAR:
+        flop_pose(f, at, -0.045 * env(at, 0, 9, 9, FLOP_STAR))
+        return
+    high = 0.06 * arc(at, FLOP_STAR, 17) + 0.05 * arc(at, FLOP_LAND, FLOP_LAND + 6) + 0.012 * arc(at, FLOP_LAND + 6, FLOP_LAND + 10)
+    lift = 0.0
+    for _ in range(3):  # his planted legs reach for the ground, so it takes a few goes
+        flop_pose(f, at, lift, breath)
+        lift += high - lowest_point(f, FLOP_ARMS)  # (they're put on it)
+    flop_pose(f, at, lift, breath)
+
+
+def make_flop():
+    new_action("flop", FLOP_FRAMES)
+    for f in range(FLOP_FRAMES + 1):
+        flop_grounded(f, f)
+    new_action("flop_lie", FLOP_LIE)
+    for f in range(0, FLOP_LIE + 1, 6):
+        flop_grounded(f, FLOP_FRAMES, math.sin(math.tau * f / FLOP_LIE))
+
+
 # Tantrum (the Imp's third tumble in a short while): he squares up, fists
 # clenched, stomps twice, then stands rigid and shaking with his fists down at
 # his sides as the pressure builds, shaking his head hard (the game bubbles
@@ -2459,9 +2554,12 @@ for f in range(TANTRUM_FRAMES + 1):
     hb.scale = (wide, 1 / math.sqrt(wide), 1 / math.sqrt(wide))
     hb.keyframe_insert("scale", frame=f)
 
-rig.animation_data.action = None
-new_action("_rest", 0)
-bpy.data.actions.remove(bpy.data.actions["_rest"])
+def to_rest():
+    rig.animation_data.action = None
+    new_action("_rest", 0)
+    bpy.data.actions.remove(bpy.data.actions["_rest"])
+
+to_rest()
 # Under the coat there's no body: it would only poke its purple void outline
 # out round the coat's edges. Faces well inside the coat (clear of the hem and
 # cuffs, so there's no gap to see through) are cut from his body; the villager
@@ -2507,6 +2605,8 @@ bmesh.update_edit_mesh(me)
 bpy.ops.object.mode_set(mode='OBJECT')
 print("under the coat: %d body faces cut" % len(hidden))
 round_seat(coat_mesh, 0.119)
+make_flop()  # he lies on that seat, so only now it's its final shape
+to_rest()
 bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 bpy.ops.object.select_all(action='DESELECT')

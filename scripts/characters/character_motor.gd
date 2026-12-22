@@ -135,6 +135,8 @@ var sprinting := false
 var pace_override := 0.0
 ## While frozen the body ignores steering (cutscenes, dialogue, dying...).
 var frozen := false
+## Lying on the ground of his own accord (Flop), his body off behind him.
+var lying := false
 ## Which way the character faces, in radians around Y (0 = facing -Z).
 var facing_yaw := 0.0
 ## True while skidding to a halt before a turnaround (facing is held).
@@ -352,9 +354,9 @@ func breadth() -> float:
 
 ## Poked by `by` (Stick): a startled jolt up and a nudge along `push` (m/s),
 ## then `poked` for whoever minds (VillagerBrain turns to look). Not while
-## limp or getting up.
+## limp, lying down or getting up.
 func get_poked(by: CharacterMotor, push: Vector3) -> void:
-	if ragdoll and (ragdoll.limp or ragdoll.rising):
+	if lying or (ragdoll and (ragdoll.limp or ragdoll.rising)):
 		return
 	if not frozen:
 		velocity += Vector3(push.x, 0.0, push.z)

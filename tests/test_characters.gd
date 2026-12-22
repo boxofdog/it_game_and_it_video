@@ -587,14 +587,17 @@ func _initialize() -> void:
 	for clip: StringName in IdleFidgets.WAVES:
 		off = maxf(off, _off_standing(own, clip))
 	check(off < 2.0, "each starts and ends standing (no joint over %.1f deg off)" % off)
-	for i in 240:
+	for i in 420:
 		await physics_frame
 		if own.is_playing_action() and own.current in IdleFidgets.FIDGETS:
 			after_wave = true
-	check(not after_wave and fid.state == IdleFidgets.State.DONE, "and after the wave he just waits (%s)" % fid.describe())
+	check(not after_wave and own.current == &"flop_lie", "and after the wave he flops down and just lies there (%s)" % fid.describe())
 	check(void_head.droop == 0.0 and own.blinker.sad == 0.0, "his hair and his face back to normal")
 	player.move_direction = Vector3(1, 0, 0)
-	for i in 10: await physics_frame
+	for i in 400:
+		await physics_frame
+		if not player.frozen:
+			break
 	player.move_direction = Vector3.ZERO
 	fid.first_wait = 20.0
 	fid.gap = 20.0
