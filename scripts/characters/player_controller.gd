@@ -62,9 +62,9 @@ signal mouse_look_changed(enabled: bool)
 @onready var motor: CharacterMotor = get_parent()
 @onready var imp: CharacterMotor = get_parent()
 
-## The right stick is busy picking something else (the emote radial): he
-## doesn't look along it meanwhile.
-var look_paused := false
+## The emote picker is up: he stands still (the arrows turn its drum) and
+## doesn't look along the right stick (it picks a slot).
+var picking := false
 
 var _spawn_point: Vector3
 var _stick_last := false
@@ -102,7 +102,7 @@ func drive(who: CharacterMotor) -> void:
 
 func _physics_process(delta: float) -> void:
 	_cursor_still += delta
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if picking else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var cam := motor.get_viewport().get_camera_3d()
 	var cam_yaw := cam.global_rotation.y if cam else 0.0
 	motor.move_direction = Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y)
@@ -146,7 +146,7 @@ func _update_look(cam: Camera3D, cam_yaw: float) -> void:
 		v.set_head_look()
 		return
 	var lead := _heading_lead_deg()
-	var stick := Vector2.ZERO if look_paused else Input.get_vector("look_left", "look_right", "look_forward", "look_back")
+	var stick := Vector2.ZERO if picking else Input.get_vector("look_left", "look_right", "look_forward", "look_back")
 	if stick.length() > 0.3:
 		_stick_last = true
 		var out := Basis(Vector3.UP, cam_yaw) * Vector3(stick.x, 0, stick.y).normalized()

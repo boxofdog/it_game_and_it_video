@@ -1,11 +1,13 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_emotes.gd.
 ## The emote picker: the controls in use (InputMode) follow whichever was
-## touched last. Holding the emote button on a gamepad brings up the radial
-## (the right stick picks a slot, and stops moving his gaze meanwhile); on
-## mouse and keyboard the drum (the scroll wheel turns it, round and round).
-## Letting go does the pick: a clip, a clap or a face, held a while. Let go
-## with nothing picked, or cancel, and nothing happens.
+## touched last. D-pad up on a gamepad brings up the radial (the right stick
+## picks a slot); B or the scroll wheel's click on mouse and keyboard the
+## drum (the arrows or the wheel turn it, round and round). He stands still
+## and his gaze lets go of the stick meanwhile. Held, letting go does the
+## pick; tapped, it stays up till pressed again. The pick is a clip, a clap
+## or a face, held a while. With nothing picked, or cancelled, nothing
+## happens.
 
 var failures := 0
 var player: CharacterMotor
@@ -55,8 +57,9 @@ func _initialize() -> void:
 	check(not modes.pad, "moving the mouse goes back to mouse and keyboard")
 
 	print("Drum (mouse and keyboard)")
-	await _hold_emote(true)
-	check(picker.is_open() and picker.style == EmotePicker.Style.DRUM, "holding the emote button brings up the drum")
+	var b_key := _key(KEY_B)
+	await _press(b_key)
+	check(picker.is_open() and picker.style == EmotePicker.Style.DRUM, "holding B brings up the drum")
 	var first := picker.selected
 	check(first >= 0, "with a pick in the middle straight away (%d)" % first)
 	await _send(_wheel(MOUSE_BUTTON_WHEEL_DOWN))
@@ -65,38 +68,66 @@ func _initialize() -> void:
 	for i in 3:
 		await _send(_wheel(MOUSE_BUTTON_WHEEL_UP))
 	check(picker.selected == posmod(first - 1, Emotes.count()), "and back up, round past the top to the bottom (%d)" % picker.selected)
+	var down := _key(KEY_DOWN)
+	var from := player.global_position
+	await _press(down)
+	for i in 20: await physics_frame
+	check(picker.selected == first and player.move_direction == Vector3.ZERO and player.global_position.distance_to(from) < 0.01,
+		"the down arrow turns it too, and doesn't walk him (%d)" % picker.selected)
+	await _release(down)
+	await _send(_key(KEY_UP))
+	check(picker.selected == posmod(first - 1, Emotes.count()), "and the up arrow back")
 	var clap := Emotes.index_of(&"clap")
 	picker.turn(clap - picker.selected)
 	var picked := [&""]
 	picker.chosen.connect(func(id: StringName) -> void: picked[0] = id)
-	await _hold_emote(false)
-	check(not picker.is_open() and picked[0] == &"clap", "letting go does the pick: clap")
+	await _release(b_key)
+	check(not picker.is_open() and picked[0] == &"clap" and not controller.picking, "letting go of B does the pick: clap")
 	var clapped := 0.0
 	for i in 30:
 		await process_frame
 		clapped = maxf(clapped, visual.clap_smack())
 	check(clapped > 0.5, "and he claps (%.2f)" % clapped)
-	await _hold_emote(true)
-	check(picker.selected == clap, "it opens on the last one done")
-	await _send(_wheel(MOUSE_BUTTON_WHEEL_UP))
+	picked[0] = &""
+	await _send(b_key)
+	for i in 30: await process_frame
+	check(picker.is_open() and picker.selected == clap, "a tap of B brings it up, on the last one done, and it stays")
+	await _send(down)
+	await _send(b_key)
+	check(not picker.is_open() and picked[0] == Emotes.id_of(clap + 1), "pressing B again does the pick (%s)" % picked[0])
+	var middle := InputEventMouseButton.new()
+	middle.button_index = MOUSE_BUTTON_MIDDLE
+	await _press(middle)
+	check(picker.is_open(), "pressing the scroll wheel brings it up")
+	await _send(_wheel(MOUSE_BUTTON_WHEEL_DOWN))
+	picked[0] = &""
+	await _release(middle)
+	check(not picker.is_open() and picked[0] == Emotes.id_of(clap + 2), "scrolling and letting go does the pick (%s)" % picked[0])
+	await _send(middle)
+	check(picker.is_open(), "a click of the wheel brings it up and it stays")
 	var right := InputEventMouseButton.new()
 	right.button_index = MOUSE_BUTTON_RIGHT
 	right.pressed = true
 	picked[0] = &""
 	await _send(right)
-	await _hold_emote(false)
-	check(not picker.is_open() and picked[0] == &"", "a right click puts it away, doing nothing")
-	for i in 150: await physics_frame  # the clap winds down
+	check(not picker.is_open() and picked[0] == &"" and not controller.picking, "a right click puts it away, doing nothing")
+	for i in 180: await physics_frame  # the clap and face wind down
 
 	print("Radial (gamepad)")
 	await _send(_pad_button(JOY_BUTTON_A))
-	await _hold_emote(true)
+	var up := _pad_button(JOY_BUTTON_DPAD_UP)
+	await _press(up)
 	check(picker.is_open() and picker.style == EmotePicker.Style.RADIAL and picker.selected == -1,
-		"on the pad it's the radial, nothing picked yet")
-	check(controller.look_paused, "his gaze lets go of the right stick meanwhile")
-	await _hold_emote(false)
-	check(not picker.is_open() and picked[0] == &"" and not controller.look_paused, "let go with nothing picked: it goes, nothing done")
-	await _hold_emote(true)
+		"on the pad D-pad up brings up the radial, nothing picked yet")
+	check(controller.picking, "he stands still and his gaze lets go of the right stick meanwhile")
+	for i in 30: await process_frame
+	await _release(up)
+	check(not picker.is_open() and picked[0] == &"" and not controller.picking, "held and let go with nothing picked: it goes, nothing done")
+	await _send(up)
+	check(picker.is_open(), "tapped, it stays up")
+	await _send(up)
+	check(not picker.is_open() and picked[0] == &"", "tapped again with nothing picked: it goes")
+	await _press(up)
 	# Up, round to the left: slot 0 is straight up, counting clockwise.
 	var cases := [["look_forward", 0], ["look_right", Emotes.count() / 4], ["look_back", Emotes.count() / 2], ["look_left", Emotes.count() * 3 / 4]]
 	var aims := ""
@@ -114,15 +145,14 @@ func _initialize() -> void:
 	Input.action_release("look_forward")
 	for i in 5: await process_frame
 	check(picker.selected == 0, "it stays picked when the stick springs back")
-	await _hold_emote(false)
+	await _release(up)
 	await process_frame
 	check(picked[0] == Emotes.id_of(0) and visual.current == &"wave" and visual.is_playing_action(), "letting go does it: %s (%s)" % [picked[0], visual.current])
 	for i in 60: await physics_frame
-	await _hold_emote(true)
-	var b := _pad_button(JOY_BUTTON_B)
-	await _send(b)
+	await _press(up)
+	await _send(_pad_button(JOY_BUTTON_B))
 	check(not picker.is_open(), "B puts it away")
-	await _hold_emote(false)
+	await _release(up)
 
 	print("Faces")
 	check(Emotes.perform(player, &"smile"), "a face emote goes")
@@ -145,11 +175,16 @@ func _initialize() -> void:
 	_finish()
 
 
-func _hold_emote(down: bool) -> void:
-	if down:
-		Input.action_press(&"emote")
-	else:
-		Input.action_release(&"emote")
+func _press(event: InputEvent) -> void:
+	event.pressed = true
+	Input.parse_input_event(event)
+	for i in 2: await process_frame
+
+
+func _release(event: InputEvent) -> void:
+	var up: InputEvent = event.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
 	for i in 2: await process_frame
 
 

@@ -1,20 +1,22 @@
 class_name EmotePicker
 extends Control
-## The emote picker (proposal: the look and buttons are placeholders). Hold
-## the emote button (T, or the left trigger) to bring it up, pick one of
-## Emotes.LIST, and let go to do it.
+## The emote picker (proposal: the look is a placeholder). The emote button
+## (D-pad up on a gamepad; B, or a click of the scroll wheel, on mouse and
+## keyboard) brings it up to pick one of Emotes.LIST. Hold it, pick, and let
+## go to do it; or tap it, pick, and press it again (or click) to do it.
 ##
 ## - On a gamepad (InputMode.pad) it's a radial round the Imp: lean the
 ##   right stick toward a slot to pick it (it stays picked when the stick
 ##   springs back). Let go with nothing picked and it just goes away.
-## - On mouse and keyboard it's a drum to his right: the scroll wheel turns
-##   it, and the row in the band across the middle is the pick. It opens on
-##   the last one done, so doing it again is a tap. A left click does it at
-##   once.
+## - On mouse and keyboard it's a drum to his right: the up and down arrows
+##   or the scroll wheel turn it, and the row in the band across the middle
+##   is the pick. It opens on the last one done. A left click does it at once.
 ##
-## Esc, B or a right click puts it away. Switching controls while it's up
-## switches it over. It lives in main.tscn's UI layer, drawn at UI size, and
-## whoever the controls drive does the emote.
+## While it's up he stands still (the arrows turn the drum, not him) and
+## doesn't look along the right stick. Esc, the pad's B or a right click puts
+## it away. Switching controls while it's up switches it over. It lives in
+## main.tscn's UI layer, drawn at UI size, and whoever the controls drive
+## does the emote.
 
 signal chosen(id: StringName)
 
@@ -32,6 +34,9 @@ enum Style { RADIAL, DRUM }
 @export var drum_width := 240.0
 @export var drum_row := 62.0
 @export var drum_rows := 3
+## Let go of the emote button sooner than this (seconds) with nothing picked
+## while holding it, and it stays up (a tap); otherwise letting go does it.
+@export var tap_time := 0.25
 ## Seconds to pop up (and away), and roughly for the drum to turn a row.
 @export var open_time := 0.1
 @export var turn_time := 0.05
@@ -46,6 +51,9 @@ var style := Style.RADIAL
 var selected := -1
 
 var _open := false
+var _held := 0.0  # seconds the emote button has been held since it opened
+var _picked := false  # a pick was made since it opened
+var _latched := false  # tapped open: stays up till the button's pressed again
 var _shown := 0.0  # 0 away .. 1 up
 var _turned := 0  # the drum's row, counted on round and round (selected is it wrapped)
 var _turn_at := 0.0  # where the drum shows, easing to _turned
@@ -70,6 +78,9 @@ func is_open() -> bool:
 
 func open() -> void:
 	_open = true
+	_held = 0.0
+	_picked = false
+	_latched = false
 	selected = -1
 	_set_style(_modes.pad)
 
@@ -77,7 +88,7 @@ func open() -> void:
 ## Put it away without doing anything.
 func close() -> void:
 	_open = false
-	_pause_look()
+	_hold_still()
 	queue_redraw()
 
 
@@ -85,20 +96,31 @@ func close() -> void:
 func turn(rows: int) -> void:
 	_turned += rows
 	selected = posmod(_turned, Emotes.count())
+	_picked = true
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	if Input.is_action_just_pressed(&"emote") and not _open and _can_open():
-		open()
-	elif Input.is_action_just_released(&"emote") and _open:
-		_finish()
+	# Both can come in one frame (a quick tap): the press, then the release.
+	if Input.is_action_just_pressed(&"emote"):
+		if not _open and _can_open():
+			open()
+		elif _open and _latched:
+			_finish()
+	if Input.is_action_just_released(&"emote") and _open and not _latched:
+		if _held < tap_time and not _picked:
+			_latched = true
+		else:
+			_finish()
+	if _open:
+		_held += delta
 	if _open and style == Style.RADIAL:
 		var stick := Input.get_vector(&"look_left", &"look_right", &"look_forward", &"look_back")
 		if stick.length() >= stick_pick:
 			# Clockwise from straight up, like the slots.
 			var step := TAU / Emotes.count()
 			selected = posmod(roundi(atan2(stick.x, -stick.y) / step), Emotes.count())
+			_picked = true
 	var was := _shown
 	if _open:
 		_frame_emoter()
@@ -115,9 +137,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"ui_cancel") or _clicked(event, MOUSE_BUTTON_RIGHT):
 		close()
-	elif style == Style.DRUM and _clicked(event, MOUSE_BUTTON_WHEEL_DOWN):
+	elif style == Style.DRUM and event.is_action_pressed(&"emote_down", true):
 		turn(1)
-	elif style == Style.DRUM and _clicked(event, MOUSE_BUTTON_WHEEL_UP):
+	elif style == Style.DRUM and event.is_action_pressed(&"emote_up", true):
 		turn(-1)
 	elif event.is_action_pressed(&"use_item"):
 		_finish()
@@ -164,15 +186,16 @@ func _set_style(pad: bool) -> void:
 		_turned = selected if selected >= 0 else _last
 		_turn_at = _turned
 		selected = _turned
-	_pause_look()
+	_hold_still()
 	queue_redraw()
 
 
-## The radial borrows the right stick: he stops looking along it meanwhile.
-func _pause_look() -> void:
+## While it's up he stands still and stops looking along the right stick:
+## the arrows and the stick are picking.
+func _hold_still() -> void:
 	var controller := _controller()
 	if controller:
-		controller.look_paused = _open and style == Style.RADIAL
+		controller.picking = _open
 
 
 ## Centre on whoever's emoting, feet to the top of the head as the screen

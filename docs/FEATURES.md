@@ -44,7 +44,7 @@ Read **Requires** as direct prerequisites. Independent work can overlap. Dash me
 | ○ | `PLACE-02` | PLACE-01, BASE-03 | Place structures from a pannable, tiltable map overlook with the Imp hidden. Sunken structures cut persistent terrain holes. Clicking shoos villagers off the site. Test pond tested. Rotation, controller cursor and owner review remain. |
 | ○ | `ITEM-01` | — | Register item IDs, names and variants. Add, inspect, transfer and save inventory without duplicating items. |
 | ○ | `ITEM-02` | CHAR-02 | Hold, drop and use an item (pick-up and action buttons). Placeholder stick pokes: the villager jolts, stares and is annoyed for 10 s, swatting the next poke it sees out of the hand (proposal). Not saved yet. |
-| ○ | `EMOTE-01` | CHAR-04, BASE-02 | Hold the emote button to pick an emote: a radial on a gamepad, a scroll-wheel drum on mouse and keyboard, following the controls in use. Placeholder set and look (proposal). |
+| ○ | `EMOTE-01` | CHAR-04, BASE-02 | Hold or tap the emote button (D-pad up; B or a wheel click) to pick an emote: a stick radial on a gamepad, an arrow or scroll-wheel drum on mouse and keyboard. Placeholder set and look (proposal). |
 | ○ | `VILL-02` | ITEM-01, SLICE-02, SOC-01 | Give and receive gifts with preference reactions. Showing an item leaves ownership unchanged. |
 | ○ | `VILL-03` | CHAR-02, ITEM-01 | Equip, swap and restore compatible placeholder clothing through attachments. |
 | ○ | `FURN-01` | ITEM-01, HOME-01, WORLD-07, UI-01, PLACE-01 | Place, rotate, use and remove furniture. Check footprints and restore the same layout after loading. |

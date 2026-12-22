@@ -111,4 +111,4 @@ func _update_controls_hint(mouse_look: bool) -> void:
 		if key.length() != 1:
 			separator = "/"
 	var mouse := "mouse look  ·  " if mouse_look else ""
-	ui.get_node("ControlsHint").text = "%s move  ·  %s sprint  ·  %s%s / %s rotate camera  ·  hold %s emote  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), mouse, _key_label("camera_rotate_left"), _key_label("camera_rotate_right"), _key_label("emote")]
+	ui.get_node("ControlsHint").text = "%s move  ·  %s sprint  ·  %s%s / %s rotate camera  ·  %s emote  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), mouse, _key_label("camera_rotate_left"), _key_label("camera_rotate_right"), _key_label("emote")]
