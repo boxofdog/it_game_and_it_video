@@ -18,5 +18,5 @@ func id_of(i: int) -> StringName:
 	return Emotes.id_of(i)
 
 
-func _do(id: StringName, who: CharacterMotor) -> void:
-	Emotes.perform(who, id)
+func _do(id: StringName, who: CharacterMotor) -> bool:
+	return Emotes.perform(who, id)

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="100" viewBox="0 0 144 100">
+  <!-- Intentionally invented geography. -->
+  <g stroke="#241e28" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#fff1d0" d="M2 4L44 2 85 5 141 2 142 95 91 98 47 95 3 98Z"/>
+    <path fill="#a3df66" d="M7 9L45 7 86 10 136 7 137 90 90 93 47 90 8 93Z"/>
+    <path fill="#53d5ff" d="M55 8L53 23 61 31 60 38 46 50 44 60 50 71 42 76 31 75 22 81 8 80 8 93 47 90 90 93 137 90 137 75 117 78 105 73 89 77 78 72 64 75 56 59 58 54 72 41 71 30 64 20 65 9"/>
+    <path fill="none" stroke="#fff" d="M59 16l-1 5m7 15l-1 4M49 58l2 5m-25 22l6 -2m33 0l4 1 6 -1m29 -1l4 1 5 -1"/>
+    <path stroke="#fbd682" stroke-width="6" fill="none" d="M24 55L34 48 53 47 82 54 96 51 109 59 122 54M94 51L88 36 96 26"/>
+    <path fill="#bb7440" d="M46 42L66 46 64 55 44 51Z"/>
+    <path fill="none" stroke-width="1" d="M50 44l-2 7m7 -6l-2 7m7 -6l-2 7"/>
+    <path fill="#fff6cb" d="M17 42L31 41 31 53 18 54ZM82 28H97V40H82Z"/>
+    <path fill="#fc503c" d="M14 43L24 32 35 42ZM79 29L89 18 100 29Z"/>
+    <path fill="#774224" d="M23 53V47H26V53M88 40V34H91V40"/>
+    <path stroke-width="3" stroke="#794c23" d="M18 28v4m16 -8v4m5 4v4m-6 30v4m41 -3v4m37 -32v4m12 -4v4m-3 24v4"/>
+    <path fill="#149451" stroke-width="1.5" d="M12 28L18 14 24 28ZM28 24L34 11 40 24ZM33 32L39 19 45 32ZM27 66L32 54 39 66ZM68 67L74 55 80 67ZM105 39L111 25 117 39ZM117 39L123 26 129 39ZM114 67L120 56 126 67Z"/>
+    <path fill="none" d="M123 22V12L119 17M123 12L127 17M113 20V13L117 20V13"/>
+    <path stroke="#e72428" stroke-width="3" d="M95 56L106 67M106 55L94 67"/>
+  </g>
+</svg>

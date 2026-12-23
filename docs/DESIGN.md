@@ -21,7 +21,7 @@
 - Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp. The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
 - A bigger screen shows bigger pixels, never more world; wider ones see further to the sides. Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
 - Proposed shadows follow the ground beneath each character, including stairs and water. The environment retains sun shadows.
-- Each press does one thing. Menus consume their own inputs. Opening a picker is safe, and choosing an object starts a preview that needs a fresh press to place it.
+- Each press does one thing. Menus consume their inputs. Placement needs a fresh press after preview. Hold to choose an ability or tap to repeat the last successful cast.
 - No player jump. Ramps and stairs connect elevations. Other crossings remain [open](DEV_IDEAS.md#open-design-questions).
 
 ## Characters

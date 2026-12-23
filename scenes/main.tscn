@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://scripts/ui/emote_picker.gd" id="5_emotes"]
 [ext_resource type="Script" path="res://scripts/ui/ability_picker.gd" id="6_abilities"]
 [ext_resource type="Script" path="res://scripts/ui/controls_hint.gd" id="7_hint"]
+[ext_resource type="Script" path="res://scripts/ui/corner_hud.gd" id="8_corner"]
+[ext_resource type="Texture2D" path="res://assets/ui/placeholder_map.svg" id="9_map"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -50,6 +52,24 @@ theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 22
 autowrap_mode = 2
 script = ExtResource("7_hint")
+
+[node name="CornerHUD" type="Control" parent="UI/Scaled"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = -228.0
+offset_right = 438.0
+offset_bottom = -28.0
+mouse_filter = 2
+texture_filter = 1
+script = ExtResource("8_corner")
+
+[node name="Map" type="TextureRect" parent="UI/Scaled/CornerHUD"]
+offset_right = 288.0
+offset_bottom = 200.0
+mouse_filter = 2
+texture = ExtResource("9_map")
+expand_mode = 1
 
 [node name="DeathScreen" type="ColorRect" parent="UI/Scaled"]
 anchors_preset = 15

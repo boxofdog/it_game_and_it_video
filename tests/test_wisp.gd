@@ -68,6 +68,7 @@ func _cross(gait: String, what: String, from: Vector2, way: Vector2, pad: bool) 
 		await _flick()
 	else:
 		await _tap(_key(KEY_SPACE, gait == "running"))
+		Input.parse_input_event(_key(KEY_G, gait == "running"))
 	for i in 10:
 		if stash.blanket.phase != VoidBlanket.Phase.NONE:
 			break
@@ -196,9 +197,12 @@ func _steer(dir: Vector3, sprint: bool, pad: bool) -> void:
 	Input.parse_input_event(shift)
 
 
-## Tap G and scroll to the wisp, Shift held or not.
+## Hold G and scroll to the wisp, Shift held or not.
 func _open_drum(shift: bool) -> void:
-	await _tap(_key(KEY_G, shift))
+	var g := _key(KEY_G, shift)
+	g.pressed = true
+	Input.parse_input_event(g)
+	for i in 3: await process_frame
 	for i in picker.count():
 		if picker.id_of(picker.selected) == &"wisp":
 			return

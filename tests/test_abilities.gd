@@ -49,6 +49,9 @@ func _initialize() -> void:
 
 	print("Drum (mouse and keyboard)")
 	var g := _key(KEY_G)
+	await _send(g)
+	check(picker.is_showing() and picker.last_icon() == null and picked[0] == &"", "before a first cast a tap stays open")
+	picker.close()
 	await _press(g)
 	check(picker.is_open() and picker.style == WheelPicker.Style.DRUM and picker.count() == Abilities.count(),
 		"holding G brings up the abilities drum (%d)" % picker.count())
@@ -119,12 +122,13 @@ func _initialize() -> void:
 	print("Place block")
 	await _send(_key(KEY_W))  # back on the keyboard
 	for i in 30: await physics_frame
-	await _send(g)
-	check(picker.is_open(), "a tap of G brings it up and it stays")
+	await _press(g)
+	for i in 18: await process_frame
+	check(picker.is_showing(), "holding G shows the picker")
 	await _send(_key(KEY_UP))
 	check(picker.selected == 1, "the up arrow turns it back to Place block")
-	await _send(g)
-	check(picked[0] == &"place_block" and placer.is_placing() and placer.placing == "test_cube", "G again picks up a block to place")
+	await _release(g)
+	check(picked[0] == &"place_block" and placer.is_placing() and placer.placing == "test_cube", "releasing G picks up a block to place")
 	await _send(g)
 	check(not picker.is_open(), "no picker while he's placing")
 	placer.cancel()
@@ -146,6 +150,13 @@ func _initialize() -> void:
 	controller.drive(null)
 	villager.teleport(player.global_position + ahead * (Abilities.REACH + 2.0))
 	for i in 20: await physics_frame
+	await _press(g)
+	await _send(_key(KEY_UP))
+	await _release(g)
+	check(picked[0] == &"subjugate" and picker.last_icon() == picker.icon_of(1), "a missed cast leaves the previous shortcut intact")
+	await _send(g)
+	check(placer.is_placing() and not picker.is_open(), "a quick tap still repeats Place Block")
+	placer.cancel()
 	check(not Abilities.use(player, &"subjugate") and not brain.is_being_subjugated(), "nobody in reach: nothing happens")
 	_finish()
 

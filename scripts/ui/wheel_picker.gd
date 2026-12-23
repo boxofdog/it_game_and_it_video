@@ -3,8 +3,9 @@ extends Control
 ## A picker on a button (proposal: the look is a placeholder), shared by the
 ## emote and ability pickers, which say what's on it and what picking one
 ## does. Its button (`open_action`) brings it up. Hold it, pick, and let go
-## to do it; or tap it, pick, and press it again (or click) to do it. Only
-## one picker is up at a time. Each pick shows as its picture (no text):
+## to do it; or tap it, pick, and press it again (or click) to do it.
+## Abilities repeat the last successful cast on a tap once there is one.
+## Only one picker is up at a time. Each pick shows as its picture (no text):
 ## <icon_folder>/<id>.png, see assets/ui/README.md.
 ##
 ## - On a gamepad (InputMode.pad) it's a radial round the Imp: lean the
@@ -45,8 +46,8 @@ enum Stick { UNSEEN, CENTRED, FLICKED }
 @export var drum_row := 100.0
 @export_range(0.1, 1.0) var drum_side := 0.7
 @export_range(0.0, 1.0) var drum_fade := 0.45
-## Let go of the button sooner than this (seconds) with nothing picked
-## while holding it, and it stays up (a tap); otherwise letting go does it.
+## With no new selection, a shorter press (seconds) repeats the last
+## ability if available, or leaves the picker open.
 @export var tap_time := 0.25
 ## Seconds to pop up (and away), and roughly for the drum to turn a row.
 @export var open_time := 0.1
@@ -62,6 +63,7 @@ var open_action := &""
 var icon_folder := ""
 ## He can keep moving while it's up (set by each picker).
 var walk_on := false
+var repeat_on_tap := false
 var style := Style.RADIAL
 ## The highlighted slice or drum preview (-1 when no slice is highlighted).
 var selected := -1
@@ -74,7 +76,7 @@ var _latched := false  # tapped open: stays up till the button's pressed again
 var _shown := 0.0  # 0 away .. 1 up
 var _turned := 0  # the drum's row, counted on round and round (selected is it wrapped)
 var _turn_at := 0.0  # where the drum shows, easing to _turned
-var _last := 0  # the last one done: the drum opens on it
+var _last := -1  # last successful pick, shared by the drum and quick cast
 var _middle := Vector2.ZERO  # their middle on screen (UI units)
 var _ring := 0.0  # the radial's radius now
 var _icons := {}  # id: its picture, loaded on first showing (null: none)
@@ -108,8 +110,8 @@ func _allowed(_controller: Node) -> bool:
 
 
 ## Do pick `id` with `who` (the character the controls drive).
-func _do(_id: StringName, _who: CharacterMotor) -> void:
-	pass
+func _do(_id: StringName, _who: CharacterMotor) -> bool:
+	return false
 
 
 # ---
@@ -125,6 +127,19 @@ func icon_of(i: int) -> Texture2D:
 
 func is_open() -> bool:
 	return _open
+
+
+func last_icon() -> Texture2D:
+	return icon_of(_last) if _last >= 0 else null
+
+
+## Reserve the input immediately, but don't flash the menu during a quick cast.
+func is_showing() -> bool:
+	return _open and (not can_repeat() or _held >= tap_time or _picked or _latched)
+
+
+func can_repeat() -> bool:
+	return repeat_on_tap and _last >= 0
 
 
 func open() -> void:
@@ -158,10 +173,13 @@ func _process(delta: float) -> void:
 		elif _open and _latched:
 			_finish()
 	if Input.is_action_just_released(open_action) and _open and not _latched:
-		if _held < tap_time and not _picked:
-			_latched = true
-		else:
+		if _picked or _held >= tap_time:
 			_finish()
+		elif can_repeat():
+			selected = _last
+			_finish(true)
+		else:
+			_latched = true
 	if _open:
 		_held += delta
 	if _open and style == Style.RADIAL:
@@ -178,9 +196,10 @@ func _process(delta: float) -> void:
 			else:
 				_stick = Stick.CENTRED
 	var was := _shown
-	if _open:
+	var showing := is_showing()
+	if showing:
 		_frame_driven()
-	_shown = move_toward(_shown, 1.0 if _open else 0.0, delta / open_time)
+	_shown = move_toward(_shown, 1.0 if showing else 0.0, delta / open_time)
 	modulate.a = _shown
 	var turning := absf(_turn_at - _turned) > 0.001
 	_turn_at = lerpf(_turn_at, _turned, 1.0 - exp(-delta / turn_time)) if turning else float(_turned)
@@ -226,11 +245,10 @@ func _finish(confirm := false) -> void:
 	close()
 	if pick < 0:
 		return
-	_last = pick
 	var id := id_of(pick)
 	var controller := _controller()
-	if controller:
-		_do(id, controller.motor)
+	if controller and _allowed(controller) and _do(id, controller.motor):
+		_last = pick
 	chosen.emit(id)
 
 
@@ -248,7 +266,7 @@ func _set_style(pad: bool) -> void:
 	if pad:
 		selected = -1
 	else:
-		_turned = selected if selected >= 0 else _last
+		_turned = selected if selected >= 0 else maxi(_last, 0)
 		_turn_at = _turned
 		selected = _turned
 	_hold_still()

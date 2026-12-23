@@ -13,11 +13,14 @@ const MOUSE := {MOUSE_BUTTON_LEFT: "LMB", MOUSE_BUTTON_RIGHT: "RMB", MOUSE_BUTTO
 @onready var _modes := get_node(^"/root/InputMode")
 @onready var _controller := get_tree().get_first_node_in_group(&"player").get_node(^"Controller")
 @onready var _placer := get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
+@onready var _abilities: AbilityPicker = $"../AbilityPicker"
+@onready var _emotes: EmotePicker = $"../EmotePicker"
 var _mode := Mode.EXPLORE
 
 
 func _ready() -> void:
 	_modes.changed.connect(_refresh.unbind(1))
+	_abilities.chosen.connect(_refresh.unbind(1))
 	_controller.mouse_look_changed.connect(_refresh.unbind(1))
 	_refresh()
 
@@ -26,14 +29,14 @@ func _process(_delta: float) -> void:
 	var next := Mode.EXPLORE
 	if _placer and _placer.is_placing():
 		next = Mode.OVERLOOK if _placer.overlook else Mode.PLACE
-	elif _controller.picking:
+	elif _abilities.is_showing() or _emotes.is_showing():
 		next = Mode.PICK
 	if next != _mode:
 		_mode = next
 		_refresh()
 
 
-func _binding(action: StringName) -> String:
+func binding(action: StringName) -> String:
 	var labels := PackedStringArray()
 	for event in InputMap.action_get_events(action):
 		if _modes.pad:
@@ -55,29 +58,30 @@ func _refresh() -> void:
 	var hints := PackedStringArray()
 	if _mode == Mode.PICK:
 		hints.append("Right stick to pick · flick back to choose" if pad else "Scroll or up/down to pick")
-		hints.append(_binding("use_item") + " choose")
-		hints.append(_binding("place_cancel") + " cancel")
+		hints.append(binding("use_item") + " choose")
+		hints.append(binding("place_cancel") + " cancel")
 	else:
-		var move := "Left stick" if pad else _binding("move_forward") + _binding("move_left") + _binding("move_back") + _binding("move_right")
-		var rotate := _binding("camera_rotate_left") + "/" + _binding("camera_rotate_right") + " rotate camera"
+		var move := "Left stick" if pad else binding("move_forward") + binding("move_left") + binding("move_back") + binding("move_right")
+		var rotate := binding("camera_rotate_left") + "/" + binding("camera_rotate_right") + " rotate camera"
 		if _mode == Mode.EXPLORE:
 			hints.append(move + " move")
-			hints.append(_binding("sprint") + " sprint")
+			hints.append(binding("sprint") + " sprint")
 			if pad or _controller.mouse_look:
 				hints.append("Right stick look" if pad else "mouse look")
 			hints.append(rotate)
-			hints.append(_binding("use_item") + " take/use")
-			hints.append(_binding("pick_up") + " stash/drop")
-			hints.append(_binding("emote") + " emote")
-			hints.append(_binding("ability") + " abilities")
+			hints.append(binding("use_item") + " take/use")
+			hints.append(binding("pick_up") + " stash/drop")
+			hints.append(binding("emote") + " emote")
+			var ability := binding("ability")
+			hints.append(ability + " hold abilities · tap repeat" if _abilities.can_repeat() else ability + " abilities")
 			hints.append("mind the deep water")
 		else:
 			if _mode == Mode.OVERLOOK:
 				hints.append(move + " pan")
-				hints.append("Right stick tilt" if pad else _binding("camera_tilt_up") + "/" + _binding("camera_tilt_down") + " tilt")
+				hints.append("Right stick tilt" if pad else binding("camera_tilt_up") + "/" + binding("camera_tilt_down") + " tilt")
 			if not pad or _mode == Mode.PLACE:
 				hints.append("Left stick aim" if pad else "Mouse aim")
 			hints.append(rotate)
-			hints.append(_binding("place_confirm") + " place")
-			hints.append(_binding("place_cancel") + " cancel")
+			hints.append(binding("place_confirm") + " place")
+			hints.append(binding("place_cancel") + " cancel")
 	text = "  ·  ".join(hints)

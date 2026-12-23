@@ -9,6 +9,7 @@ extends WheelPicker
 func _init() -> void:
 	open_action = &"ability"
 	icon_folder = "res://assets/ui/abilities"
+	repeat_on_tap = true
 	walk_on = true  # so he can wisp off mid-stride
 
 
@@ -24,5 +25,5 @@ func _allowed(controller: Node) -> bool:
 	return controller.motor == controller.imp
 
 
-func _do(id: StringName, who: CharacterMotor) -> void:
-	Abilities.use(who, id)
+func _do(id: StringName, who: CharacterMotor) -> bool:
+	return Abilities.use(who, id)

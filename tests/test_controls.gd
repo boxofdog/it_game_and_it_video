@@ -72,10 +72,30 @@ func _initialize() -> void:
 	check(placer.is_placing() and placer.valid and placer.placed_ids().is_empty(), "A opens a valid preview without placing")
 	await _tap(_pad(JOY_BUTTON_B))
 	check(not placer.is_placing() and placer.placed_ids().is_empty(), "B cancels the preview")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	check(not picker.is_showing() and "RT sprint" in hint.text, "quick LT does not flash the picker or hints")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check(placer.is_placing() and chosen.size() == 2, "a tap on LT repeats the last cast once")
+	await _tap(_pad(JOY_BUTTON_B))
+	await _send(_key(KEY_G))
+	check(not picker.is_showing(), "quick G does not flash the picker")
+	await _send(_key(KEY_G), false)
+	check(placer.is_placing() and chosen.size() == 3 and placer.placed_ids().is_empty(), "G repeats the pad choice without placing")
+	placer.cancel()
+	await _send(_key(KEY_G))
+	await _tap(_key(KEY_ESCAPE))
+	await _send(_key(KEY_G), false)
+	check(not placer.is_placing() and chosen.size() == 3, "cancel during a tap prevents a cast")
+	await _send(_key(KEY_G))
+	for i in 18: await process_frame
+	await _send(_key(KEY_G), false)
+	check(not placer.is_placing() and chosen.size() == 3, "a hold without a selection does not repeat")
 	for button in [_mouse(MOUSE_BUTTON_LEFT), _key(KEY_SPACE), _pad(JOY_BUTTON_A)]:
-		await _tap(_key(KEY_G))
-		check(picker.is_open() and picker.id_of(picker.selected) == &"place_block", "cube is the remembered preview")
+		await _send(_key(KEY_G))
+		for i in 18: await process_frame
+		check(picker.is_showing() and picker.id_of(picker.selected) == &"place_block", "cube is the remembered preview")
 		await _tap(_mouse(MOUSE_BUTTON_LEFT))
+		await _send(_key(KEY_G), false)
 		check(placer.is_placing() and placer.valid and placer.placed_ids().is_empty(), "one click only opens placement")
 		await _tap(button)
 		check(not placer.is_placing() and placer.placed_ids().size() == 1, "a new press places once (%s)" % button.as_text())
@@ -92,6 +112,16 @@ func _initialize() -> void:
 	check(stash.busy, "right click stashes in exploration")
 	for i in 120: await physics_frame
 	check(_key(KEY_TAB).is_action("inventory") and _pad(JOY_BUTTON_X).is_action("inventory") and not _pad(JOY_BUTTON_X).is_action("sprint"), "Tab and X are reserved for inventory")
+	var map := main.get_node("UI/Scaled/CornerHUD/Map") as TextureRect
+	check(map.modulate.a == 1.0, "map visible at rest")
+	Input.action_press("move_right")
+	for i in 8: await physics_frame
+	check(map.modulate.a > 0 and map.modulate.a < 1, "map fades gradually")
+	for i in 20: await physics_frame
+	check(map.modulate.a == 0 and map.get_parent().modulate.a == 1, "only the map disappears during travel")
+	Input.action_release("move_right")
+	for i in 75: await physics_frame
+	check(map.modulate.a == 1.0, "map returns after stopping")
 	print("Controls: %d failing" % failures)
 	quit(1 if failures else 0)
 
