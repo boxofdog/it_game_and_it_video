@@ -1,15 +1,13 @@
 // The Imp as a blanket of void (see scripts/characters/void_blanket.gd): one
-// sheet, a disc whose middle is his crown and whose rim is under his feet,
-// moved between three shapes: his own figure, a square sheet spread in the
-// air, and wrapped tight round a large item. Shared by the black itself
+// sheet, a disc moved between two shapes: spread out (a square blanket in the
+// air, or a ragged pool on the ground) and wrapped right round something (a
+// large item, or his own trunk, as a lump). Shared by the black itself
 // (void_blanket.gdshader) and its purple outline (void_blanket_rim.gdshader),
 // so they always agree. UV: x round the disc, y middle (0) to rim (1).
 
 #include "res://shaders/world_curve.gdshaderinc"
 #include "res://shaders/dither.gdshaderinc"
 
-uniform vec3 figure_at = vec3(0.0);  // his feet
-uniform float figure_tall = 1.0;  // drawn out this much, his bulk kept
 uniform vec3 over = vec3(0.0);  // the middle of the spread sheet
 uniform vec2 way = vec2(0.0, 1.0);  // from him to the item, along the ground
 uniform float reared = 0.0;  // the sheet's far edge tipped up (radians)
@@ -17,8 +15,7 @@ uniform float reach = 1.0;  // half the sheet's width
 uniform vec3 item_at = vec3(0.0);  // the item's middle
 uniform vec3 item_half = vec3(0.4);  // half its size
 uniform float ground = 0.0;
-uniform float opened = 0.0;  // 0 his figure .. 1 the spread sheet
-uniform float wrapped = 0.0;  // 0 either of those .. 1 wrapped round the item
+uniform float wrapped = 0.0;  // 0 spread out .. 1 wrapped round the item
 uniform float rounded = 0.0;  // 0 the item's own box .. 1 a ball
 uniform float lumps = 0.0;  // jagged bulges, by this share of its size
 uniform float seed = 0.0;
@@ -27,10 +24,6 @@ uniform float pooled = 0.0;  // 1: the spread sheet is a ragged pool, its middle
 uniform float smear = 0.0;  // the pool drawn out along `way`, by this share
 uniform float forward = 0.0;  // drawn this far (metres) toward the camera, clear of what it lies on or is round
 uniform vec2 rock = vec2(0.0);  // tipped over (radians, along X and Z)
-
-// His figure, crown to under his feet: how wide and how high (metres).
-const vec2 FIGURE[9] = {vec2(0.0, 1.24), vec2(0.18, 1.18), vec2(0.30, 1.0), vec2(0.29, 0.84),
-	vec2(0.16, 0.64), vec2(0.17, 0.5), vec2(0.25, 0.28), vec2(0.2, 0.05), vec2(0.0, 0.02)};
 
 // How far the wrapped sheet is from the item's middle, in direction `d`.
 float hug(vec3 d) {
@@ -51,11 +44,6 @@ vec3 sheet(vec2 uv) {
 	float s = uv.y;
 	vec2 round_it = vec2(cos(a), sin(a));
 
-	float k = min(s, 0.9999) * 8.0;
-	int i = int(k);
-	vec2 at = mix(FIGURE[i], FIGURE[i + 1], fract(k));
-	vec3 figure = figure_at + vec3(round_it.x * at.x / sqrt(figure_tall), at.y * figure_tall, round_it.y * at.x / sqrt(figure_tall));
-
 	// Square, the corners trailing, its edges flapping.
 	float far = s * reach * mix(1.0, 1.0 / max(abs(round_it.x), abs(round_it.y)), 0.85 * s * (1.0 - pooled));
 	far *= 1.0 + pooled * s * (0.13 * sin(a * 5.0 + TIME * 17.0) + 0.08 * sin(a * 8.0 - TIME * 11.0));
@@ -64,9 +52,7 @@ vec3 sheet(vec2 uv) {
 	float along = dot(flat_at.xz, way);
 	flat_at.y += along * sin(reared);
 	flat_at.xz += way * along * (cos(reared) - 1.0 + smear);
-	// The middle leads, the edges follow.
-	float late = mix(s, 1.0 - s, pooled);
-	vec3 p = mix(figure, over + flat_at, smoothstep(0.0, 1.0, clamp(opened * 1.35 - 0.35 * late, 0.0, 1.0)));
+	vec3 p = over + flat_at;
 
 	if (wrapped > 0.0) {
 		// Swung round the item, never through it.

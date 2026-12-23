@@ -3,9 +3,10 @@ extends SceneTree
 ## The pick-up button with empty hands. The Imp shoves an item front end first
 ## into a random part of his face until his arm is straight (it never
 ## stretches) and his face takes the rest; a large item he swallows whole as a
-## blanket of void and pops back where it stood. A villager steps up, bends
-## down and pockets it, shrinking a large one first. Either way it's gone and
-## they can move again; going limp partway through drops it.
+## blanket of void, his body melting into it, and buds back out where it stood.
+## A villager steps up, bends down and pockets it, shrinking a large one first.
+## Either way it's gone and they can move again; going limp partway through
+## drops it.
 
 var failures := 0
 var main: Node
@@ -126,12 +127,16 @@ func _blanket() -> void:
 		gone.clear()
 		await _press(&"pick_up")
 	check(stash.blanket.phase != VoidBlanket.Phase.NONE and player.frozen, "the pick-up button sets him on it")
-	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.FLY, 60)
+	var melted := await _count(VoidBlanket.Phase.MELT)
+	check(stash.blanket.phase == VoidBlanket.Phase.FLY and melted >= 12 and stash.blanket._buds.whole == 1.0, "his body melts into it first (%d frames)" % melted)
 	check(not player.visual.visible and stash.blanket._mesh.visible, "he's a blanket")
 	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.CRUSH, 60)
 	check(not id in grid.objects.ids() and gone == [&"cube"], "wrapped up, the cube's out of the world")
+	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.FORM, 120)
+	check(player.visual.visible and stash.blanket._mesh.visible and stash.blanket._buds.whole < 0.1, "he starts as buds in the ball")
+	var formed := await _count(VoidBlanket.Phase.FORM)
+	check(formed >= 15 and player.visual.visible and not stash.blanket._mesh.visible and not player.frozen, "and pops back out of it into himself (%d frames), free to move" % formed)
 	await _until(func() -> bool: return not stash.busy, 200)
-	check(player.visual.visible and not stash.blanket._mesh.visible and not player.frozen, "he pops back into himself, free to move")
 	var at := player.global_position - box.get_center()
 	check(Vector2(at.x, at.z).length() < 0.1 and absf(player.global_position.y - box.position.y) < 0.05, "where the cube stood")
 	if is_instance_valid(on_it):
@@ -247,6 +252,15 @@ func _off_line(point: Vector3, item: Item) -> float:
 func _up() -> void:
 	player.ragdoll.get_up(false)
 	for i in 30: await physics_frame
+
+
+## How many frames the blanket stays in `phase`.
+func _count(phase: VoidBlanket.Phase) -> int:
+	var frames := 0
+	while stash.blanket.phase == phase and frames < 200:
+		frames += 1
+		await process_frame
+	return frames
 
 
 func _until(done: Callable, frames: int) -> void:

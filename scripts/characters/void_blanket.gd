@@ -3,20 +3,23 @@ extends Node3D
 ## The Imp out of his own shape, as void: a blanket that swallows a large item
 ## (`engulf`), or a wisp that shoots across the ground (`shoot`).
 ##
+## His own body melts into either (VoidBuds): his limbs, then his head, are
+## drawn into a lump round his trunk, and they bud and pop back out of a lump at
+## the end.
+##
 ## The Imp swallowing a large item whole (owner's brief; VoidStash starts it):
-## he gathers himself, bursts into a blanket of void that flies over the item
-## and wraps right round it, crushes it down in a few violent bites, and pops
-## back into himself where it stood. The blanket is one mesh moved between those
-## shapes on the GPU (shaders/void_blanket.gdshaderinc); this times it.
+## the lump bursts into a blanket of void that flies over the item and wraps
+## right round it, crushes it down in a few violent bites to a ball, and he
+## pops back out of that where it stood. Lump, blanket and ball are one mesh
+## moved between those shapes on the GPU (shaders/void_blanket.gdshaderinc);
+## this times it.
 ##
 ## The item leaves the world (WorldObjects) once it's wrapped up. Going limp
 ## partway through puts him straight back.
 ##
-## The wisp is the last of that, the ball, let loose. His own body melts into it
-## (VoidBuds): his limbs, then his head, are drawn into a lump round his trunk,
-## in his stride if he's moving, and the lump curls up and is flung in a
-## shallow arc (WispPath) trailing smoke, over rivers and up cliffs. It
-## splashes into a pool, the blanket again, that slides on with what's left of
+## The wisp is the last of that, the ball, let loose. He melts in his stride if
+## he's moving, and the lump curls up and is flung in a shallow arc (WispPath)
+## trailing smoke, over rivers and up cliffs. It splashes into a pool, the blanket again, that slides on with what's left of
 ## its speed and is drawn up into the lump his head and limbs pop back out of.
 ## From a stand he rises straight up; the faster he was going, the more he
 ## leaps forward as he takes shape, already running (back bent, head ducked),
@@ -30,19 +33,21 @@ const RIM_SHADER := preload("res://shaders/void_blanket_rim.gdshader")
 const AROUND := 60  # the mesh: steps round it, and from its middle to its rim
 const ACROSS := 28
 
-## Seconds to crouch, fly over it, clap round it, bring what's left of it to a
-## ball, and take his own shape again; and until he can move after that.
-@export var gather_time := 0.14
+## Seconds to melt into a lump (for the wisp too), fly over it, clap round it,
+## bring what's left of it to a ball, and pop back out of that (he can move at
+## once).
+@export var melt_time := 0.24
 @export var fly_time := 0.24
 @export var wrap_time := 0.2
-@export var ball_time := 0.12
-@export var shape_time := 0.09
-@export var recover_time := 0.3
+@export var ball_time := 0.06
+@export var pop_time := 0.3
 ## The bites: seconds into the crushing of each, and how much of the item is
-## left after it (0..1 of its size); then the ball it all ends as (metres).
+## left after it (0..1 of its size); then the ball it all ends as, and how high
+## its middle is (metres).
 @export var bites: Array[Vector2] = [Vector2(0.1, 0.86), Vector2(0.28, 0.68), Vector2(0.42, 0.54), Vector2(0.54, 0.36)]
 @export var crush_time := 0.66
 @export var ball_size := 0.13
+@export var ball_high := 0.2
 ## How much a bite squeezes it one way (it bulges the others) and buckles it,
 ## how far it throws the lump over (radians), and how fast all that dies away
 ## (per second).
@@ -51,14 +56,15 @@ const ACROSS := 28
 @export var bite_rock := 0.32
 @export var bite_calm := 7.0
 ## Popping back: how far he springs out of shape, how fast he wobbles (Hz) and
-## settles (per second).
+## settles (per second), and when he has (seconds).
 @export var pop := 0.42
 @export var pop_hz := 3.4
 @export var pop_calm := 6.5
+@export var pop_over := 0.75
 
 ## The wisp: how far it takes him (metres), and how far at most if there's
-## nowhere to land by then; how fast (m/s); seconds to melt into a lump, and
-## for that to curl up into the wisp; how he hops into it on the move (m/s);
+## nowhere to land by then; how fast (m/s); seconds for the lump to
+## curl up into it; how he hops into it on the move (m/s);
 ## how high its arc is at least and at most (higher only to clear what's in
 ## the way); how jagged it is (it's the ball_size of the
 ## blanket's ball); how much it warbles, squashing one way then another, and
@@ -67,7 +73,6 @@ const ACROSS := 28
 @export var wisp_reach := 6.0
 @export var wisp_furthest := 10.0
 @export var wisp_speed := 14.0
-@export var melt_time := 0.24
 @export var curl_time := 0.1
 @export var hop := 1.5
 @export var arc_least := 0.55
@@ -95,7 +100,7 @@ const ACROSS := 28
 @export var leap_speed := 2.7
 @export var form_pop := 0.16
 
-enum Phase { NONE, GATHER, FLY, WRAP, CRUSH, BALL, SHAPE, POPPED, MELT, CURL, SHOOT, POOL, FORM }
+enum Phase { NONE, MELT, FLY, WRAP, CRUSH, BALL, CURL, SHOOT, POOL, FORM, POPPED }
 
 var phase := Phase.NONE
 ## How far through the phase he is, in seconds.
@@ -160,7 +165,8 @@ func engulf(id: String) -> bool:
 	_leap = 0.0
 	_spring = pop
 	_motor.frozen = true
-	_go(Phase.GATHER)
+	_melt()
+	_go(Phase.MELT)
 	return true
 
 
@@ -211,21 +217,17 @@ func _process(delta: float) -> void:
 		return
 	t += delta
 	match phase:
-		Phase.GATHER:
-			var u := smoothstep(0.0, 1.0, t / gather_time)
-			_motor.facing_yaw = _yaw + _turn * u
-			_motor.visual.set(&"pull", -0.3 * u)
-			if u >= 1.0:
-				_become_blanket()
-				_go(Phase.FLY)
 		Phase.MELT:
 			var u := clampf(t / melt_time, 0.0, 1.0)
 			if _motor.frozen:
 				_motor.facing_yaw = _yaw + _turn * smoothstep(0.0, 1.0, u)
 			_buds.whole = 1.0 - u
 			if u >= 1.0:
-				_become_wisp()
-				_go(Phase.CURL)
+				if _to == null:
+					_become_blanket()
+				else:
+					_become_wisp()
+				_go(Phase.FLY if _to == null else Phase.CURL)
 		Phase.CURL:
 			_travel(delta)
 			if t >= curl_time:
@@ -248,18 +250,22 @@ func _process(delta: float) -> void:
 				_form()
 				_go(Phase.FORM)
 		Phase.FORM:
-			var u := clampf(t / form_time, 0.0, 1.0)
+			var u := clampf(t / (pop_time if _to == null else form_time), 0.0, 1.0)
 			_buds.whole = u
-			_tell(&"wrapped", smoothstep(0.0, 0.45, u))
+			if _to != null:
+				_tell(&"wrapped", smoothstep(0.0, 0.45, u))  # the pool drawn up into it
 			_motor.visual.set(&"tuck", _leap / leap_speed)
 			_motor.visual.set(&"pull", _spring * u * u)
 			if u >= 1.0:
 				_be_himself()
 				_motor.frozen = false  # straight on with it
+				if _to == null and _head:
+					_head.burst(_motor.global_position + Vector3.UP * 0.6, 14, 4.2, 0.42)
 				_go(Phase.POPPED)
 		Phase.FLY:
 			_fly(clampf(t / fly_time, 0.0, 1.0))
 			if t >= fly_time:
+				_shape_item(1.0, 0.0)
 				_go(Phase.WRAP)
 		Phase.WRAP:
 			var u := clampf(t / wrap_time, 0.0, 1.0)
@@ -275,27 +281,14 @@ func _process(delta: float) -> void:
 			var u := smoothstep(0.0, 1.0, t / ball_time)
 			_shape_item(_left, u)
 			if t >= ball_time:
-				_tell(&"opened", 0.0)
-				_tell(&"figure_at", _motor.global_position)
-				_go(Phase.SHAPE)
-		Phase.SHAPE:
-			var u := clampf(t / shape_time, 0.0, 1.0)
-			_tell(&"wrapped", 1.0 - u)
-			_tell(&"figure_tall", 1.0 + pop * u)
-			_motor.visual.set(&"pull", pop * u)  # out of sight, so he's as stretched when he shows
-			if t >= shape_time:
-				_be_himself()
-				if _head:
-					_head.burst(_motor.global_position + Vector3.UP * 0.6, 14, 4.2, 0.42)
-				_go(Phase.POPPED)
+				_form()
+				_go(Phase.FORM)
 		Phase.POPPED:
 			_motor.visual.set(&"pull", _spring * exp(-pop_calm * t) * cos(TAU * pop_hz * t))
 			if _leap > 0.0 and not _landed:
 				_landed = _motor.is_on_floor()
 				_motor.visual.set(&"tuck", _leap / leap_speed)  # unfurls once he's down
-			if _motor.frozen and t >= recover_time:
-				_motor.frozen = false
-			if t >= recover_time * 2.5:
+			if t >= pop_over:
 				_finish()
 
 
@@ -318,7 +311,7 @@ func _melt() -> void:
 	_buds.take(true)
 
 
-## Up out of the pool: himself again, but for his size.
+## Up out of the pool or the ball: himself again, but for his size.
 func _form() -> void:
 	_motor.visual.visible = true
 	if _head and _head.hair:
@@ -326,6 +319,7 @@ func _form() -> void:
 	_buds.take(true)
 	_buds.whole = 0.0
 	_tell(&"spikes", 0.0)
+	_tell(&"rock", Vector2.ZERO)
 
 
 ## The lump goes round his trunk as he's drawn, a little toward the camera so
@@ -338,12 +332,16 @@ func _place_lump() -> void:
 	_lump_at = drawn + _buds.middle - _motor.global_position
 	_lump_half = lump * lerpf(1.0, lump_left, himself)
 	_lump_at.y = maxf(_lump_at.y, drawn.y + _lump_half.y)  # sat on the ground, not in it
+	if phase == Phase.FORM and _to == null:  # swelling out of the ball
+		var swollen := smoothstep(0.0, 0.35, _buds.whole)
+		_lump_at = _ball_at().lerp(_lump_at, swollen)
+		_lump_half = (Vector3.ONE * ball_size).lerp(_lump_half, swollen)
 	_tell(&"item_at", _lump_at)
 	_tell(&"item_half", _lump_half)
 	_tell(&"lumps", lump_lumps)
 	_tell(&"seed", t * 2.5)
 	_tell(&"forward", 0.3 * (1.0 - himself))
-	if phase == Phase.FORM:
+	if phase == Phase.FORM and _to != null:
 		_tell(&"over", Vector3(drawn.x, _down.y + 0.1, drawn.z))
 
 
@@ -370,7 +368,6 @@ func _become_wisp() -> void:
 	_motor.set_physics_process(false)  # he's wherever the wisp is
 	_layer = _motor.collision_layer
 	_motor.collision_layer = 0
-	_buds.take(false)
 	_leave_himself()
 	_travel(0.0)
 
@@ -407,7 +404,6 @@ func _splash() -> void:
 	_tell(&"pooled", 1.0)
 	_tell(&"lumps", 0.0)
 	_tell(&"forward", 0.08)
-	_tell(&"opened", 1.0)
 	_tell(&"reared", 0.0)
 	_tell(&"way", Vector2(_way.x, _way.z))
 	_slither(0.0)
@@ -446,13 +442,17 @@ func _let_go() -> void:
 		_motor.set_physics_process(true)
 
 
-## Up and over the item, spreading out, its far edge reared up like a wave.
+## Up and over the item, the lump flung open, its far edge reared up like a
+## wave.
 func _fly(u: float) -> void:
 	var out := 1.0 - (1.0 - u) * (1.0 - u)
-	var from := _from + Vector3.UP * 0.8
 	var top := Vector3(_middle().x, _box.end.y + 0.42, _middle().z)
-	_tell(&"opened", out)
-	_tell(&"over", from.lerp(top, out) + Vector3.UP * 0.35 * sin(PI * u))
+	var at := _lump_at.lerp(top, out) + Vector3.UP * 0.35 * sin(PI * u)
+	_tell(&"over", at)
+	_tell(&"item_at", at)
+	_tell(&"wrapped", 1.0 - smoothstep(0.0, 0.75, out))
+	_tell(&"lumps", lump_lumps * (1.0 - out))
+	_tell(&"forward", 0.3 * (1.0 - out))
 	_tell(&"reared", lerpf(1.1, -0.25, u * u))
 
 
@@ -505,40 +505,34 @@ func _shape_item(left: float, u: float) -> void:
 	_tell(&"item_half", half.lerp(ball, u))
 	_tell(&"rounded", lerpf(0.55 * (1.0 - left), 1.0, u))
 	var middle := _middle()
-	middle.y = lerpf(_box.position.y + half.y, _box.position.y + 0.55, u)
+	middle.y = lerpf(_box.position.y + half.y, _ball_at().y, u)
 	_tell(&"item_at", middle)
+
+
+## The ball it all ends as.
+func _ball_at() -> Vector3:
+	return Vector3(_middle().x, _box.position.y + ball_high, _middle().z)
 
 
 func _become_blanket() -> void:
 	_leave_himself()
 	var to := _middle() - _from
 	_tell(&"way", Vector2(to.x, to.z).normalized())
-	_tell(&"figure_at", _from)
-	_tell(&"figure_tall", 0.75)
 	_tell(&"reach", maxf(_box.size.x, _box.size.z) * 0.5 + _box.size.y * 0.75)
 	_tell(&"ground", _box.position.y)
-	_tell(&"wrapped", 0.0)
-	_tell(&"spikes", 0.0)
-	_tell(&"pooled", 0.0)
-	_tell(&"forward", 0.0)
 	_tell(&"smear", 0.0)
-	_tell(&"lumps", 0.0)
-	_tell(&"rock", Vector2.ZERO)
 	_squeeze = Vector3.ONE
-	_shape_item(1.0, 0.0)
 	_fly(0.0)
 
 
-## Out of his own shape in a puff of smoke.
+## Nothing of his own shape left, but a puff of smoke.
 func _leave_himself() -> void:
-	if _mesh == null:
-		_make_mesh()
-	_mesh.visible = true
+	_buds.take(false)
 	_motor.visual.visible = false
 	if _head:
 		if _head.hair:
 			_head.hair.visible = false
-		_head.burst(_from + Vector3.UP * 0.6, 10, 2.6, 0.5)
+		_head.burst(_lump_at, 10, 2.6, 0.5)
 
 
 func _be_himself() -> void:

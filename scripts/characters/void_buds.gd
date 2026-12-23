@@ -20,9 +20,10 @@ var whole := 1.0
 ## How small his trunk starts.
 var least_trunk := 0.35
 ## From when (of `whole`) the black drains back up out of his clothes, and how
-## high (metres) they reach, from hem to neck.
+## high (metres) they reach, from under the hem of the smallest he gets to his
+## neck.
 var drain_from := 0.55
-var clothes := Vector2(0.12, 0.72)
+var clothes := Vector2(-0.05, 0.72)
 ## The middle of his trunk, this frame (world).
 var middle := Vector3.ZERO
 
