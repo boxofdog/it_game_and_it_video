@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/ui/controls_hint.gd" id="7_hint"]
 [ext_resource type="Script" path="res://scripts/ui/corner_hud.gd" id="8_corner"]
 [ext_resource type="Texture2D" path="res://assets/ui/placeholder_map.svg" id="9_map"]
+[ext_resource type="Script" path="res://scripts/ui/map_view.gd" id="10_map_view"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -65,11 +66,21 @@ texture_filter = 1
 script = ExtResource("8_corner")
 
 [node name="Map" type="TextureRect" parent="UI/Scaled/CornerHUD"]
+show_behind_parent = true
 offset_right = 288.0
 offset_bottom = 200.0
 mouse_filter = 2
 texture = ExtResource("9_map")
 expand_mode = 1
+
+[node name="MapView" type="Control" parent="UI/Scaled"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture_filter = 1
+script = ExtResource("10_map_view")
 
 [node name="DeathScreen" type="ColorRect" parent="UI/Scaled"]
 anchors_preset = 15

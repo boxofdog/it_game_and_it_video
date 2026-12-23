@@ -138,6 +138,9 @@ func begin(kind: String) -> bool:
 	_player = get_tree().get_first_node_in_group("player") as CharacterMotor
 	if _player == null or _player.frozen or (_player.ragdoll and (_player.ragdoll.limp or _player.ragdoll.rising)):
 		return false
+	_camera = _player.get_viewport().get_camera_3d() as IsoCamera
+	if _camera and _camera.showing_map():
+		return false
 	placing = kind
 	turns = 0
 	overlook = kind in WorldObjects.STRUCTURES
@@ -159,7 +162,6 @@ func begin(kind: String) -> bool:
 			if part.top_level and part.visible:
 				part.visible = false
 				_hidden_parts.append(part)
-		_camera = _player.get_viewport().get_camera_3d() as IsoCamera
 		if _camera:
 			var a := grid.cell_to_world(Vector2i.ZERO)
 			var b := grid.cell_to_world(Vector2i(grid.width - 1, grid.depth - 1))

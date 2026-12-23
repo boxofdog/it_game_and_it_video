@@ -232,6 +232,9 @@ func _can_open() -> bool:
 	var controller := _controller()
 	if get_tree().paused or controller == null or not _allowed(controller):
 		return false
+	var cam := controller.get_viewport().get_camera_3d() as IsoCamera
+	if cam and cam.showing_map():
+		return false
 	for other in get_tree().get_nodes_in_group(&"wheel_picker"):
 		if other != self and other.is_open():
 			return false

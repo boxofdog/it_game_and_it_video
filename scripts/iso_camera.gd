@@ -91,6 +91,10 @@ var _yaw_goal: float
 ## (0 down with the player, 1 all the way up), the free point it looks at, and
 ## the held tilt (degrees, + toward flat-on).
 var overlook := false
+## The full map shares the overlook flight, but has a fixed north-up destination.
+## Keep its framing through descent without putting NPCs in build mode.
+var map_open := false
+var _map_extent := Vector2.ZERO
 var overlook_weight := 0.0
 var overlook_focus := Vector3.ZERO
 var tilt := 0.0
@@ -133,10 +137,31 @@ func set_overlook(on: bool, at: Variant = null, bounds := Rect2()) -> void:
 		_drag_tilt = 0.0
 
 
+func showing_map() -> bool:
+	return _map_extent != Vector2.ZERO
+
+
+func set_map(on: bool, grid: WorldGrid, immediate := false) -> void:
+	map_open = on
+	if on:
+		overlook_focus = grid.global_position
+		_map_extent = Vector2(grid.width, grid.depth) * WorldGrid.TILE_SIZE
+	elif immediate:
+		_map_extent = Vector2.ZERO
+		overlook_weight = 0.0
+		size = zoom
+		snap_to_target()
+
+
+func _view_basis(k: float) -> Basis:
+	var yaw := lerp_angle(_yaw, 0.0, k) if showing_map() else _yaw
+	return Basis.from_euler(Vector3(deg_to_rad(current_pitch()), yaw, 0.0))
+
+
 ## The pitch the view is at now (degrees), overlook and tilt included.
 func current_pitch() -> float:
 	var k := smoothstep(0.0, 1.0, overlook_weight)
-	return lerpf(pitch_degrees, overlook_pitch + tilt, k)
+	return lerpf(pitch_degrees, -90.0 if showing_map() else overlook_pitch + tilt, k)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -151,7 +176,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _update_overlook(delta: float) -> void:
-	overlook_weight = move_toward(overlook_weight, 1.0 if overlook else 0.0, overlook_speed * delta * (1.0 if overlook else 1.4))
+	var rising := overlook or map_open
+	var speed := overlook_speed * (0.7 if showing_map() else 1.0)
+	overlook_weight = move_toward(overlook_weight, 1.0 if rising else 0.0, speed * delta * (1.0 if rising else 1.4))
+	if not rising and overlook_weight == 0.0:
+		_map_extent = Vector2.ZERO
 	if not overlook:
 		tilt = lerpf(tilt, 0.0, 1.0 - exp(-tilt_spring * delta))
 		return
@@ -174,20 +203,25 @@ func _update_overlook(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if Input.is_action_just_pressed("camera_rotate_left"):
+	if not showing_map() and Input.is_action_just_pressed("camera_rotate_left"):
 		_yaw_goal -= deg_to_rad(rotate_step_degrees)
-	if Input.is_action_just_pressed("camera_rotate_right"):
+	if not showing_map() and Input.is_action_just_pressed("camera_rotate_right"):
 		_yaw_goal += deg_to_rad(rotate_step_degrees)
 	_yaw = lerp_angle(_yaw, _yaw_goal, 1.0 - exp(-rotate_speed * delta))
 
 	_update_overlook(delta)
 	var k := smoothstep(0.0, 1.0, overlook_weight)
-	var b := Basis.from_euler(Vector3(deg_to_rad(lerpf(pitch_degrees, overlook_pitch + tilt, k)), _yaw, 0.0))
+	var b := _view_basis(k)
 	var target_pos := _target_position() if target else Vector3.ZERO
 	if target:
 		_focus = _focus.lerp(target_pos, 1.0 - exp(-follow_speed * delta))
 		_update_drift(delta, b)
-	size = lerpf(zoom, overlook_zoom, k)
+	if showing_map():
+		var viewport := get_viewport().get_visible_rect().size
+		var fit := maxf(_map_extent.y, _map_extent.x * viewport.y / viewport.x)
+		size = zoom * pow(fit / (0.86 * zoom), k)
+	else:
+		size = lerpf(zoom, overlook_zoom, k)
 	_update_transform(k, b, target_pos)
 
 
@@ -214,7 +248,7 @@ func _update_drift(delta: float, b: Basis) -> void:
 func _update_transform(k := NAN, b: Variant = null, target_pos: Variant = null) -> void:
 	if is_nan(k):
 		k = smoothstep(0.0, 1.0, overlook_weight)
-	var basis: Basis = b if b is Basis else Basis.from_euler(Vector3(deg_to_rad(lerpf(pitch_degrees, overlook_pitch + tilt, k)), _yaw, 0.0))
+	var basis: Basis = b if b is Basis else _view_basis(k)
 	var tpos: Vector3 = target_pos if target_pos is Vector3 else (_target_position() if target else Vector3.ZERO)
 	var look := (_focus + drift_offset).lerp(overlook_focus, k)
 	var cam_pos := look + basis.z * distance
@@ -245,6 +279,8 @@ func _update_world_curve(b: Basis, origin: Vector3, k: float, texel: float, targ
 	RenderingServer.global_shader_parameter_set("curve_origin", _curve_origin)
 	RenderingServer.global_shader_parameter_set("curve_forward", _curve_forward)
 	_curve_radius = lerpf(world_curve_radius, overlook_curve_radius, k) if world_curve_enabled else 0.0
+	if showing_map() and _curve_radius > 0.0:
+		_curve_radius = _curve_radius / (1.0 - k) if k < 0.999 else 0.0
 	RenderingServer.global_shader_parameter_set("curve_radius", _curve_radius)
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)
 	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)

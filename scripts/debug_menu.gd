@@ -85,6 +85,9 @@ func set_open(open: bool) -> void:
 	_panel.visible = open
 	get_tree().paused = open
 	if open:
+		var map := get_node_or_null(^"../MapView")
+		if map:
+			map.dismiss()
 		for picker: WheelPicker in get_tree().get_nodes_in_group(&"wheel_picker"):
 			if picker.is_open():
 				picker.close()

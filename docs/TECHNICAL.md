@@ -16,6 +16,7 @@
 | System | Sources | Checks |
 |---|---|---|
 | Entry and input | [Main](../scenes/main.tscn) · [Bindings](../project.godot) · [Controls in use](../scripts/input_mode.gd) · [Hints](../scripts/ui/controls_hint.gd) · [Debug menu](../scripts/debug_menu.gd) | [Controls](../tests/test_controls.gd) · [Menu](../tests/test_debug_menu.gd) |
+| Full map | [View and controls](../scripts/ui/map_view.gd) · [Terrain](../scripts/ui/map_terrain.gd) · [Camera](../scripts/iso_camera.gd) | [Map](../tests/test_map.gd) |
 | Pixel rendering | [Camera](../scripts/iso_camera.gd) · [Display and screen scaling](../scripts/pixel_display.gd) | [Camera snap](../tests/test_camera_snap.gd) · [Screen sizes](../tests/test_pixel_scale.gd) |
 | Curvature | [Adapter](../scripts/world_curve.gd) · [Shared shader](../shaders/world_curve.gdshaderinc) · [Toon material](../shaders/world_curved.gdshader) | |
 | Outlines | [World](../shaders/screen_outline.gdshader) · [Character](../shaders/world_outline.gdshader) · [Hull](../shaders/world_curved_hull.gdshader) · [Mask](../shaders/outline_mask.gdshader) · [Smoke mask](../shaders/void_puff_mask.gdshader) | |

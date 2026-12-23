@@ -14,8 +14,9 @@ IDs refer to [features](FEATURES.md). Use placeholders while owner reviews are p
 ## Phase I — Technical foundations
 
 ### M00 Prototype foundation
-[World foundations](FEATURES.md#world-and-character-foundations) · BASE-01 through BASE-10
+[World foundations](FEATURES.md#world-and-character-foundations) · BASE-01 through BASE-10 · WORLD-09
 - [x] `BASE-11` Playtest foundation in Godot and record defects or acceptance
+- [x] Walk with the full map open, follow the live pins and return to the previous camera heading.
 
 ### M01 Technical character foundation
 TECH-01 · CHAR-02 · CHAR-04 · CHAR-05
