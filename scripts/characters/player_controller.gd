@@ -3,9 +3,8 @@ extends Node
 ## the camera, so "up" always means up the screen. Input bindings live in
 ## project.godot. He looks where you point, independent of where he goes:
 ## at whatever is under the mouse, or along the right stick (whichever was
-## used last). The pick-up button picks up or drops an item and the action
-## button uses the one held (ItemHolder). Also handles what happens when the
-## player drowns.
+## used last). Action takes or uses an item. Pick-up stashes or drops one.
+## Also handles what happens when the player drowns.
 
 ## PLACEHOLDER TEXT: shown on the death screen. Replace with the real reason!
 const DROWN_MESSAGE := "You went too deep..."
@@ -67,7 +66,6 @@ signal mouse_look_changed(enabled: bool)
 var picking := false
 var held_still := false
 
-@onready var _modes := get_node(^"/root/InputMode")
 var _spawn_point: Vector3
 var _stick_last := false
 var _cursor_still := 0.0
@@ -110,9 +108,7 @@ func _physics_process(delta: float) -> void:
 	var cam := motor.get_viewport().get_camera_3d()
 	var cam_yaw := cam.global_rotation.y if cam else 0.0
 	motor.move_direction = Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y)
-	# The pad's sprint button and right stick are the same thumb's: he keeps
-	# running while it picks.
-	motor.sprinting = Input.is_action_pressed("sprint") or (picking and _modes.pad and motor.sprinting)
+	motor.sprinting = Input.is_action_pressed("sprint")
 	_update_look(cam, cam_yaw)
 
 
@@ -127,7 +123,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var pick := event.is_action_pressed(&"pick_up")
 	var use := event.is_action_pressed(&"use_item")
-	if not (pick or use) or get_tree().paused:
+	if not (pick or use) or picking or get_tree().paused:
 		return
 	var placer := get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
 	if placer and placer.is_placing():

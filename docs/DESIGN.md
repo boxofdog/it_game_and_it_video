@@ -21,6 +21,7 @@
 - Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp. The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
 - A bigger screen shows bigger pixels, never more world; wider ones see further to the sides. Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
 - Proposed shadows follow the ground beneath each character, including stairs and water. The environment retains sun shadows.
+- Each press does one thing. Menus consume their own inputs. Opening a picker is safe, and choosing an object starts a preview that needs a fresh press to place it.
 - No player jump. Ramps and stairs connect elevations. Other crossings remain [open](DEV_IDEAS.md#open-design-questions).
 
 ## Characters
@@ -48,7 +49,7 @@ The Imp has a faceted black void for a head, cream pill eyes that glow at night,
 - A subjugated villager goes floppy. Its spine sways with starts and stops, bending without folding. Its arms hang slack as it trudges its usual paths. Its eyes stay wide apart, white circles ringed in the Imp’s purple. Only villagers can be subjugated. Sway strength and eye size are proposals.
 - Being subjugated (proposal) hurls the villager back unless static. Its dark eyes splay as it freezes. It rises slowly, facing the Imp. Its limbs wrench, neck snaps back and body convulses. The head spins nine times. Dark streaks turn white with purple rims and settle into circles. It goes limp and sinks.
 - Subjugating (proposal) starts with the Imp planting his feet and twisting into a one-arm shove. He holds, lifts and brings the other arm up. His hair stands up. His gaze follows the lift. He recoils and shakes at the neck snap, pitches forward during the spin and relaxes as it sinks. As it comes down he grins and claps, arms out front, bobbing with each clap, a moment past the landing.
-- Cleansing (proposal) frees a subjugated villager: its head snaps back as if shot and it drops into a ragdoll, arms flopping out. On its back it looks up and blinks twice; behind the second blink its own eyes return. Then it gets up as from any tumble. Debug menu only for now; see [Cleanse](DEV_IDEAS.md#demonic-powers).
+- Cleansing (proposal) frees a subjugated villager: its head snaps back as if shot and it drops into a ragdoll, arms flopping out. On its back it looks up and blinks twice; behind the second blink its own eyes return. Then it gets up as from any tumble. See [Cleanse](DEV_IDEAS.md#demonic-powers).
 - A subjugated villager twitches: the head snaps to odd cocks and twists on its ball joint, the torso jerks and an arm flicks, and now and then one eye winces half-shut from the bottom (proposal: rates and reach).
 - Repeated tumbles can provoke the Imp’s tantrum. He faces the camera, stomps and shakes until a plume escapes. During the grump he scowls, stomps low with trembling fists and cannot sprint. Increased smoke is provisional. Keep the owner’s prone recovery and grumpy stomp. Review pose and pace using the [ragdoll and animation sources](TECHNICAL.md#characters).
 
@@ -60,14 +61,13 @@ The village follows local real time. Terrain changes and placed objects persist.
 
 **Interior proposal.** Walking into a door dips to black and opens on a cutaway room: walls facing the camera vanish. Indoors the globe is flat and lit by the room. The doormat leads back out. A [seamless way in](DEV_IDEAS.md#open-design-questions) is open.
 
-**Structure placement proposal.** Houses, bridges and opening structures such as the patron's pond are placed from a map overlook.
+**Structure placement proposal.** For houses, bridges and the patron's pond, the camera rises to a nearly top-down isometric view. The Imp hides and there is no reach limit.
 
-- The view flies up, higher and nearly top-down but still slightly isometric. The Imp is hidden.
-- Movement controls pan the map. Holding R/F, the right stick or a middle-mouse drag tilts the view, which springs back on release.
-- There is no reach limit. A sunken structure's ghost shows through the ground as a hole.
+- Movement controls pan the map. Tilt springs back on release. See [placement controls](TECHNICAL.md#world-and-saves).
+- A sunken structure's ghost shows through the ground as a hole.
 - On confirmation the hole is cut into the terrain and the water wells up. If it lands where the Imp stood, he steps aside.
 - Villagers keep wandering but look up at the camera, like Miis looking up at you. Standing still, they turn to face it.
-- If only villagers are in the way, clicking shoos them. They whip round to stare up, jump a little with eyes wide, then look down and scurry clear. The next click places it. A Static villager won't budge.
+- If only villagers are in the way, confirming shoos them. They whip round to stare up, jump a little with eyes wide, then look down and scurry clear. Confirm again to place it. A Static villager won't budge.
 
 ## Villager continuity and housing
 

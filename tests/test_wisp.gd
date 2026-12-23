@@ -1,8 +1,8 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_wisp.gd.
 ## The wisp ability with real input, on the keyboard (WASD and Shift, G, the
-## scroll wheel, Space) and the pad (left stick and X, left trigger, a flick
-## of the right stick with X let go for it): from a stand, a walk and a run he
+## scroll wheel, Space) and the pad (left stick and RT, left trigger, a flick
+## of the right stick): from a stand, a walk and a run he
 ## turns into a wisp and is flung in an arc across the river and up the cliff,
 ## never through the ground, splashing into a pool on dry open ground, his own
 ## body budding out of it (at a run, leaping forward), still going as fast as
@@ -76,7 +76,6 @@ func _cross(gait: String, what: String, from: Vector2, way: Vector2, pad: bool) 
 	check(player.hands.held == null and not picker.is_open(), "and only that")
 	if pad:
 		_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-		_steer(dir if speed > 0.0 else Vector3.ZERO, gait == "running", true)  # thumb back on X
 	var from_at := player.global_position
 	var last := from_at
 	var ticks := 0
@@ -177,14 +176,14 @@ func _knocked() -> void:
 
 
 ## Hold what steers him along `dir` (world), or let go of it all: the keys'
-## actions (at an angle no key gives) and Shift, or the left stick and X.
+## actions (at an angle no key gives) and Shift, or the left stick and RT.
 func _steer(dir: Vector3, sprint: bool, pad: bool) -> void:
 	var cam := player.get_viewport().get_camera_3d()
 	var on_screen := Basis(Vector3.UP, -cam.global_rotation.y) * dir
 	if pad:
 		_axis(JOY_AXIS_LEFT_X, on_screen.x)
 		_axis(JOY_AXIS_LEFT_Y, on_screen.z)
-		_x(sprint)
+		_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if sprint else 0.0)
 		return
 	for a: StringName in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
 		Input.action_release(a)
@@ -209,11 +208,10 @@ func _open_drum(shift: bool) -> void:
 		await _tap(notch)
 
 
-## Hold the trigger, the thumb off X.
+## Hold LT while the right thumb stays free to pick.
 func _open_radial() -> void:
 	_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
 	for i in 3: await process_frame
-	_x(false)
 
 
 ## The right stick out to the wisp's slice and back, 0.1 s in all.
@@ -232,13 +230,6 @@ func _axis(axis: JoyAxis, value: float) -> void:
 	var e := InputEventJoypadMotion.new()
 	e.axis = axis
 	e.axis_value = value
-	Input.parse_input_event(e)
-
-
-func _x(down: bool) -> void:
-	var e := InputEventJoypadButton.new()
-	e.button_index = JOY_BUTTON_X
-	e.pressed = down
 	Input.parse_input_event(e)
 
 

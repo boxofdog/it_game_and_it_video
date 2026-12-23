@@ -12,8 +12,8 @@ extends Control
 ##   (a flick), or let go of the button. With nothing picked it just goes away.
 ## - On mouse and keyboard it's a drum to his right: the up and down arrows
 ##   or the scroll wheel turn it, and the big picture in the middle is the
-##   pick. It opens on the last one done. Space or a left click does it at
-##   once.
+##   preview. Space or a left click confirms that preview. Releasing the
+##   opener only acts after the player turns the drum.
 ##
 ## While it's up he stands still, unless the picker lets him `walk_on`, and
 ## doesn't look along the right stick (the arrows turn the drum, not him).
@@ -63,7 +63,7 @@ var icon_folder := ""
 ## He can keep moving while it's up (set by each picker).
 var walk_on := false
 var style := Style.RADIAL
-## The index picked now (-1: none yet).
+## The highlighted slice or drum preview (-1 when no slice is highlighted).
 var selected := -1
 
 var _open := false
@@ -130,8 +130,6 @@ func is_open() -> bool:
 func open() -> void:
 	_open = true
 	_held = 0.0
-	_picked = false
-	_stick = Stick.UNSEEN
 	_latched = false
 	selected = -1
 	_set_style(_modes.pad)
@@ -168,13 +166,12 @@ func _process(delta: float) -> void:
 		_held += delta
 	if _open and style == Style.RADIAL:
 		var stick := Input.get_vector(&"look_left", &"look_right", &"look_forward", &"look_back")
-		if stick.length() >= stick_pick:
+		if _stick != Stick.UNSEEN and stick.length() >= stick_pick:
 			# Clockwise from straight up, like the slices.
 			var step := TAU / count()
 			selected = posmod(roundi(atan2(stick.x, -stick.y) / step), count())
 			_picked = true
-			if _stick == Stick.CENTRED:
-				_stick = Stick.FLICKED
+			_stick = Stick.FLICKED
 		elif stick.length() <= stick_back:
 			if _stick == Stick.FLICKED:
 				_finish()
@@ -194,14 +191,15 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not _open:
 		return
+	# An arrow held for walking can auto-repeat. Only repeat after a fresh pick.
 	if event.is_action_pressed(&"ui_cancel") or _clicked(event, MOUSE_BUTTON_RIGHT):
 		close()
-	elif style == Style.DRUM and event.is_action_pressed(&"picker_down", true):
+	elif style == Style.DRUM and event.is_action_pressed(&"picker_down", _picked):
 		turn(1)
-	elif style == Style.DRUM and event.is_action_pressed(&"picker_up", true):
+	elif style == Style.DRUM and event.is_action_pressed(&"picker_up", _picked):
 		turn(-1)
 	elif event.is_action_pressed(&"use_item"):
-		_finish()
+		_finish(true)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -223,8 +221,8 @@ func _can_open() -> bool:
 
 
 ## Do the pick (if any) and put it away.
-func _finish() -> void:
-	var pick := selected
+func _finish(confirm := false) -> void:
+	var pick := selected if _picked or confirm else -1
 	close()
 	if pick < 0:
 		return
@@ -241,11 +239,15 @@ func _on_controls_changed(pad: bool) -> void:
 		_set_style(pad)
 
 
-## The radial on the pad, else the drum, turned to the pick (or the last one
-## done: the drum always has one).
+## Opening or switching devices never arms a pick. A stick already aiming
+## the gaze must return to centre before it can choose a slice.
 func _set_style(pad: bool) -> void:
+	_picked = false
+	_stick = Stick.UNSEEN
 	style = Style.RADIAL if pad else Style.DRUM
-	if style == Style.DRUM:
+	if pad:
+		selected = -1
+	else:
 		_turned = selected if selected >= 0 else _last
 		_turn_at = _turned
 		selected = _turned
@@ -334,6 +336,8 @@ func _draw_drum(middle: Vector2) -> void:
 		# Three show at rest. As it turns the next fades in, the last one out.
 		var side := drum_size * lerpf(1.0, drum_side, minf(away, 1.0))
 		var opacity := lerpf(1.0, drum_fade, away) if away < 1.0 else drum_fade * maxf(2.0 - away, 0.0)
+		if not _picked:
+			opacity *= 0.7
 		_draw_icon(middle + Vector2(0.0, off * drum_row), side, posmod(row, count()), opacity)
 
 

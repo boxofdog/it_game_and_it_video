@@ -85,6 +85,9 @@ func set_open(open: bool) -> void:
 	_panel.visible = open
 	get_tree().paused = open
 	if open:
+		for picker: WheelPicker in get_tree().get_nodes_in_group(&"wheel_picker"):
+			if picker.is_open():
+				picker.close()
 		_focus_tab()
 
 
@@ -722,10 +725,10 @@ func _build() -> void:
 	_world_status = Label.new()
 	_world_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_world_status)
-	grid = _section(box, "Placement", 2, "Closes the menu. Click to place; right click or Esc to drop.")
+	grid = _section(box, "Placement", 2, "Closes the menu. Click, Space or A to place. Right click, Esc or B to cancel.")
 	_button(grid, "Test cube", place.bind(ItemRegistry.get_def(&"cube").world_kind))
 	_button(grid, "Clear placed", clear_placed)
-	grid = _section(box, "Structures", 2, "From the map overlook: move pans, R/F or middle-drag tilts. Click to place; right click or Esc to drop.")
+	grid = _section(box, "Structures", 2, "From the map overlook: move pans, R/F or middle-drag tilts. Click, Space or A to place. Right click, Esc or B to cancel.")
 	_button(grid, "Test pond", place.bind("test_pond"))
 
 	box = _tab("Imp")

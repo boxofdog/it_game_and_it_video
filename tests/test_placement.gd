@@ -155,9 +155,7 @@ func _initialize() -> void:
 	print("Setting it down")
 	placer.aim_at_world(spot)
 	for i in 120: await process_frame  # round to face it, feet still again
-	Input.action_press(&"place_confirm")
-	await process_frame
-	Input.action_release(&"place_confirm")
+	await _press(&"place_confirm")
 	# Hands through the release: the rebound flings them up past where he
 	# held them, then they drop, swing back behind their hang and settle.
 	var held_up: float = pose[hands[0]].y - pose[arms[0]].y
@@ -221,9 +219,7 @@ func _initialize() -> void:
 
 	print("Letting go")
 	for i in 90: await process_frame  # the last placement's rebound dies down
-	Input.action_press(&"place_cancel")
-	await process_frame
-	Input.action_release(&"place_cancel")
+	await _press(&"place_cancel")
 	await process_frame
 	check(not placer.is_placing() and placer.placed_ids().size() == 2, "cancel leaves nothing behind")
 	check(not player.frozen and not placer.cursor_hidden, "and frees him")
@@ -303,9 +299,7 @@ func _initialize() -> void:
 	check(levels.size() == 2 and is_equal_approx(placer.target.y, grid.cell_to_world(Vector2i(37, 13)).y), "and right up the cliff")
 	placer.aim_at_world(grid.cell_to_world(Vector2i(36, 13)))
 	for i in 60: await process_frame
-	Input.action_press(&"place_confirm")
-	await process_frame
-	Input.action_release(&"place_confirm")
+	await _press(&"place_confirm")
 	check(grid.objects.id_at(Vector2i(36, 13)) != "", "a cube set down on the top edge from below")
 	modes.set_pad(false)
 	menu.clear_placed()
@@ -337,3 +331,15 @@ func _initialize() -> void:
 
 	print("ALL PASSED" if failures == 0 else "%d FAILED" % failures)
 	quit(1 if failures else 0)
+
+
+func _press(action: StringName) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = true
+	Input.parse_input_event(e)
+	await process_frame
+	e = e.duplicate()
+	e.pressed = false
+	Input.parse_input_event(e)
+	await process_frame

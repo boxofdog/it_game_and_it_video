@@ -52,9 +52,6 @@ func _ready() -> void:
 	process_priority = 100
 	game_view.stretch = false  # sized by hand in _process, in whole screen pixels
 	game_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var controller := world.find_child("Player", true, false).get_node("Controller")
-	controller.mouse_look_changed.connect(_update_controls_hint)
-	_update_controls_hint(controller.mouse_look)
 
 
 func _process(_delta: float) -> void:
@@ -91,24 +88,3 @@ func world_to_ui(point: Vector3) -> Vector2:
 	if cam == null:
 		return UI_SIZE * 0.5
 	return (game_view.position + cam.unproject_position(point) * game_view.scale) / ui.scale
-
-
-## Read the primary keyboard bindings from the Input Map, not a second list.
-func _key_label(action: StringName) -> String:
-	for event in InputMap.action_get_events(action):
-		if event is InputEventKey:
-			var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-			return OS.get_keycode_string(key)
-	return "—"
-
-
-func _update_controls_hint(mouse_look: bool) -> void:
-	var move := PackedStringArray()
-	for action in ["move_forward", "move_left", "move_back", "move_right"]:
-		move.append(_key_label(action))
-	var separator := ""
-	for key in move:
-		if key.length() != 1:
-			separator = "/"
-	var mouse := "mouse look  ·  " if mouse_look else ""
-	ui.get_node("ControlsHint").text = "%s move  ·  %s sprint  ·  %s%s / %s rotate camera  ·  %s emote  ·  %s abilities  ·  mind the deep water" % [separator.join(move), _key_label("sprint"), mouse, _key_label("camera_rotate_left"), _key_label("camera_rotate_right"), _key_label("emote"), _key_label("ability")]

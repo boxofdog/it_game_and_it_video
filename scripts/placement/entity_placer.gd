@@ -61,6 +61,7 @@ const SIGHT_PIECE := 1.5
 
 ## The kind being placed, or "".
 var placing := ""
+var _confirm_requested := false
 ## Whether it can go where it is now.
 var valid := false
 ## The tile it's over, and where it would stand (the middle of its base).
@@ -209,6 +210,7 @@ func cancel() -> void:
 
 
 func _finish() -> void:
+	_confirm_requested = false
 	if ghost:
 		ghost.queue_free()
 		ghost = null
@@ -296,6 +298,20 @@ static func _relative_transform(root: Node3D, node: Node3D) -> Transform3D:
 	return t
 
 
+## Only fresh presses that reach the world count. Polling the global actions
+## here would also see the press the picker consumed to start placement.
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_placing() or get_tree().paused:
+		return
+	if event.is_action_pressed(&"place_confirm"):
+		_confirm_requested = true  # aim at this frame's cursor before confirming
+	elif event.is_action_pressed(&"place_cancel"):
+		cancel()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	if not is_placing():
 		return
@@ -321,10 +337,9 @@ func _process(delta: float) -> void:
 	_ghost_mat.set_shader_parameter("invalid", 0.0 if valid else 1.0)
 	if not overlook:
 		_channel(delta)
-	if Input.is_action_just_pressed("place_confirm"):
+	if _confirm_requested:
+		_confirm_requested = false
 		confirm()
-	elif Input.is_action_just_pressed("place_cancel"):
-		cancel()
 
 
 ## The Imp holds it with his powers, turning on the spot to keep it in
