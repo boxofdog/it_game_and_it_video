@@ -1,7 +1,8 @@
 class_name Item
 extends RigidBody3D
 ## Something a character can pick up, carry in its right hand and use with the
-## action button (see ItemHolder). On the ground it is a rigid body that falls
+## action button (see ItemHolder), or, the Imp only, stuff in his face with the
+## pick-up button (see VoidStash). On the ground it is a rigid body that falls
 ## and settles, then freezes still: its layer is in no character's mask, so
 ## characters walk through it rather than kick it about. Held, it rides the
 ## hand (CharacterVisual.ATTACH_HAND_R) and the holder points it ahead.
@@ -32,17 +33,41 @@ func use(_by: ItemHolder) -> bool:
 	return false
 
 
-## How far its front end reaches ahead of the grip (metres), from its
-## collision shapes, so reshaping the item keeps its reach true.
-func front_reach() -> float:
-	var front := 0.0
+## The box round it, in its own space, from its collision shapes, so
+## reshaping the item keeps its reach and length true.
+func box() -> AABB:
+	var all := AABB(grip, Vector3.ZERO)
 	for child in get_children():
 		var col := child as CollisionShape3D
-		if col == null or col.shape == null:
-			continue
-		var box: AABB = col.transform * col.shape.get_debug_mesh().get_aabb()
-		front = maxf(front, grip.z - box.position.z)
-	return front
+		if col and col.shape:
+			all = all.merge(col.transform * col.shape.get_debug_mesh().get_aabb())
+	return all
+
+
+## How far its front end reaches ahead of the grip (metres).
+func front_reach() -> float:
+	return grip.z - box().position.z
+
+
+## Put it with its front end `deep` metres into something at `mouth` (world),
+## the rest sticking out along `out`. However long it is, no more than `room`
+## metres of it is ever in there, so it can't come out the other side.
+func sink(mouth: Vector3, out: Vector3, deep: float, room: float) -> void:
+	var around := box()
+	var length := maxf(around.size.z, 0.01)
+	var inside := minf(deep, room)
+	var left := clampf(1.0 - (deep - inside) / length, 0.05, 1.0)
+	var b := Basis.looking_at(-out, Vector3.UP if absf(out.y) < 0.95 else Vector3.FORWARD).scaled_local(Vector3(1.0, 1.0, left))
+	var middle := around.get_center()
+	global_transform = Transform3D(b, mouth - out * inside - b * Vector3(middle.x, middle.y, around.position.z))
+
+
+## Items lying still in `area` (world) fall again: what was under them is gone.
+static func wake(tree: SceneTree, area: AABB) -> void:
+	for item: Item in tree.get_nodes_in_group(GROUP):
+		if item.holder == null and area.has_point(item.global_position):
+			item.freeze = false
+			item.sleeping = false
 
 
 ## Where its front end is now (world).
@@ -69,6 +94,7 @@ func take(by: ItemHolder, hand: Node3D) -> void:
 func release(world: Node, velocity := Vector3.ZERO) -> void:
 	holder = null
 	reparent(world)
+	global_basis = global_basis.orthonormalized()  # (part of it may have been sunk into something)
 	collision_layer = LAYER
 	collision_mask = 1
 	freeze = false

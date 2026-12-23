@@ -317,6 +317,9 @@ var _last_speed := 0.0
 var _accel := 0.0
 ## A transition clip in control of the body (&"stop", &"skid", &"pivot_l"...) or &"".
 var transition: StringName = &""
+## Pulled out of shape on top of all that: how much taller (+) or squatter (-),
+## his bulk kept (VoidBlanket: gathering himself up, popping back).
+var pull := 0.0
 var _stretch := 0.0
 var _stretch_vel := 0.0
 var _lean := 0.0
@@ -1081,7 +1084,7 @@ func _update_springs(delta: float) -> void:
 	var limit := max_stretch * 1.5
 	_stretch = clampf(_stretch + _stretch_vel * delta, -limit, limit)
 	rotation.x = deg_to_rad(-_lean)
-	var k := 1.0 + _stretch - clap_bob * smoothstep(0.0, 1.0, _clap) * clap_bounce_now()  # bobbing along
+	var k := 1.0 + _stretch + pull - clap_bob * smoothstep(0.0, 1.0, _clap) * clap_bounce_now()  # bobbing along
 	scale = Vector3(1.0 / sqrt(k), k, 1.0 / sqrt(k))
 
 

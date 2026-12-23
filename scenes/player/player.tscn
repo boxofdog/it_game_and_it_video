@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://assets/models/character_template/character_template.glb" id="3_vis"]
 [ext_resource type="Script" path="res://scripts/characters/void_head.gd" id="4_void"]
 [ext_resource type="Script" path="res://scripts/characters/idle_fidgets.gd" id="5_fidgets"]
+[ext_resource type="Script" path="res://scripts/characters/void_stash.gd" id="6_stash"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_body"]
 radius = 0.35
@@ -29,3 +30,6 @@ script = ExtResource("4_void")
 
 [node name="IdleFidgets" type="Node" parent="."]
 script = ExtResource("5_fidgets")
+
+[node name="Stash" type="Node3D" parent="."]
+script = ExtResource("6_stash")

@@ -126,9 +126,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	var placer := get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
 	if placer and placer.is_placing():
 		return  # those buttons place and cancel
-	var acted := motor.hands.pick_up_or_drop() if pick else motor.hands.use()
-	if acted:
+	if motor.hands.act() if use else _pick_up():
 		get_viewport().set_input_as_handled()
+
+
+## The pick-up button: put down what's in his hand, or else stash what's in
+## reach, each his own way (the Imp a VoidStash, a villager a Pocket).
+func _pick_up() -> bool:
+	var stash := motor.get_node_or_null(^"Stash")
+	if motor.hands.held or stash == null:
+		return motor.hands.pick_up_or_drop()
+	return stash.pick_up()
 
 
 func _heading_lead_deg() -> float:

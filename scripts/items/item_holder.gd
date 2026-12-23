@@ -1,9 +1,9 @@
 class_name ItemHolder
 extends Node
 ## A character's hands (every CharacterMotor makes one, "Hands"): picks up the
-## nearest Item in reach, carries it in the right hand pointing a little down
-## at a spot ahead, drops it, and uses it (the action button). Going limp, it
-## lets go.
+## nearest Item in reach (the action button), carries it in the right hand
+## pointing a little down at a spot ahead, uses it (the action button again)
+## and drops it. Going limp, it lets go.
 
 ## How far (metres, along the ground from the character's middle) it reaches
 ## to pick something up.
@@ -98,12 +98,17 @@ func _let_go(velocity: Vector3) -> bool:
 	return true
 
 
-## The pick-up button: drop what's held, or pick up what's in reach.
+## Drop what's held, or pick up what's in reach.
 func pick_up_or_drop() -> bool:
 	return drop() if held else pick_up()
 
 
-## The action button: use what's held (false if nothing happens).
+## The action button: use what's held, or take what's in reach in hand.
+func act() -> bool:
+	return use() if held else pick_up()
+
+
+## Use what's held (false if nothing happens).
 func use() -> bool:
 	if held == null or not can_act():
 		return false

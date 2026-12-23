@@ -1,8 +1,9 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_items.gd.
 ## The placeholder stick lies on the ground (characters walk through it), the
-## pick-up button picks it up into the right hand, pointing ahead, and drops
-## it again; the action button pokes with it: the arm thrusts, and whoever is
+## action button takes it in the right hand, pointing ahead, and the pick-up
+## button drops it again (with empty hands it stashes: test_stash.gd); the
+## action button then pokes with it: the arm thrusts, and whoever is
 ## in front within reach is jolted and turns to stare. Poked, a villager is
 ## annoyed for a while: facing the poker, it swats the next poke out of his
 ## hand before it lands, and the stick drops to the ground. Villagers can
@@ -57,12 +58,12 @@ func _initialize() -> void:
 
 	print("Picking it up")
 	player.teleport(resting + across * 2.0)
-	await _press(&"pick_up")
+	await _press(&"use_item")
 	check(player.hands.held == null, "out of reach, the button picks nothing up")
 	player.teleport(resting + across * 0.5)
-	await _press(&"pick_up")
+	await _press(&"use_item")
 	var hand := player.get_attachment(CharacterVisual.ATTACH_HAND_R)
-	check(player.hands.held == stick and stick.holder == player.hands, "the pick-up button picks it up")
+	check(player.hands.held == stick and stick.holder == player.hands, "the action button takes it in hand")
 	check(stick.get_parent() == hand and stick.collision_layer == 0 and stick.freeze, "it rides the right hand, out of the world's way")
 	for i in 3: await process_frame
 	_check_held("held")

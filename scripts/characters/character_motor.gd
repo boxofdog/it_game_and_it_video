@@ -128,6 +128,9 @@ const PIVOT_PLANT := 0.25
 
 ## Set by the controller each frame: desired world-space direction (length 0..1).
 var move_direction := Vector3.ZERO
+## Somewhere he's walking to by himself (a Vector3, or null), whatever
+## move_direction says: whoever sets it clears it.
+var errand = null
 var sprinting := false
 ## When above 0, the pace (m/s) he moves at whatever is asked (a gentle push
 ## or a sprint alike):
@@ -445,7 +448,8 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		drowned.emit()
 
-	var direction := Vector3.ZERO if frozen else Vector3(move_direction.x, 0, move_direction.z).limit_length(1.0)
+	var wanted: Vector3 = (errand - global_position) / 0.3 if errand is Vector3 else move_direction  # slowing up as he gets there
+	var direction := Vector3.ZERO if frozen else Vector3(wanted.x, 0, wanted.z).limit_length(1.0)
 	var speed := pace_override if pace_override > 0.0 else sprint_speed if sprinting else walk_speed
 	speed *= lerpf(1.0, deep_water_speed, clampf(water_depth / deadly, 0.0, 1.0))
 	var steering := direction.length() > 0.1

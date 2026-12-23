@@ -2121,6 +2121,24 @@ fidget("fidget_dust", 160,
                "extra": dust_arm(0.0)}
         for side in ("L", "R")})
 
+# Picks something up off the ground and stuffs it in the pocket on his right hip:
+# folds right down to it, up again, then three good shoves down his side, looking
+# at what he's doing, and a pat. The game puts the thing in his fist and his
+# pocket: Pocket's times (scripts/items/pocket.gd) are frames of this.
+pocket_arm = [(24, 0), (30, 1), (35, 0), (38, 0.8), (43, 0), (46, 0.7), (51, 0), (54, 0.35), (57, 0), (64, 0)]  # fist drawn up his side
+fidget("pocket", 66,
+       {"pelvis_x": [(0, 0), (11, 48), (16, 46), (26, -3), (32, 0)], "chest_x": [(0, 0), (12, 42), (16, 42), (27, -4), (33, 5), (57, 5), (66, 0)],
+        "head_x": [(0, 0), (5, 10), (12, -34), (16, -34), (27, 4), (33, 16), (55, 16), (66, 0)],
+        "head_z": [(0, 0), (25, 0), (33, -30), (55, -30), (66, 0)], "head_y": [(0, 0), (25, 0), (33, -8), (55, -8), (66, 0)],
+        "drop": [(0, 0), (11, 0.05), (16, 0.05), (25, 0), (32, 0), (35, 0.014), (38, 0), (43, 0.014), (46, 0), (51, 0.018), (56, 0)],
+        "shift_y": [(0, 0), (11, 0.05), (16, 0.05), (26, 0)],
+        "stretch": [(0, 1.0), (16, 1.0), (24, 1.03), (30, 1.0), (35, 0.97), (38, 1.01), (43, 0.97), (46, 1.01), (51, 0.96), (58, 1.0)],
+        "chest_y": [(0, 0), (25, 0), (33, -5), (55, -5), (66, 0)]},
+       {"R": {"fwd": [(0, 0), (12, 96), (16, 96), (26, 30), (31, 0)], "bend": [(0, 6), (12, 4), (16, 4), (25, 60), (31, 14), (66, 6)],
+              "out": [(0, -2), (12, -6), (25, -6), (31, -14), (57, -14), (66, -2)],
+              "extra": lambda f: {"bend": 90 * track(pocket_arm, f), "fwd": -34 * track(pocket_arm, f), "out": 10 * track(pocket_arm, f)}},
+        "L": {"fwd": [(0, 0), (12, -10), (16, -10), (27, 6), (36, 0)], "out": [(0, -2), (12, 26), (16, 26), (28, 4), (36, 8), (55, 8), (66, -2)]}})
+
 # Twists about like a little kid waiting: feet planted, his body swivelling
 # side to side, his floppy straight arms flung round after it, front and back,
 # a beat behind, with a little wobble.

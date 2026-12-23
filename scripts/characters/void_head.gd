@@ -678,6 +678,14 @@ func _update_flares(xform: Transform3D, delta: float, agitation: float) -> void:
 		_flare_wait[k] = _rng.randf_range(flare_gap.x, flare_gap.y)
 
 
+## A burst of `count` puffs of smoke from `at`, every way (mostly along `toward`
+## if given), at up to `speed` (m/s), each about `size` across.
+func burst(at: Vector3, count: int, speed: float, size: float, toward := Vector3.ZERO) -> void:
+	for i in count:
+		var dir := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.4, 1), _rng.randf_range(-1, 1)).normalized()
+		_add_puff(at, (dir + toward * 1.5).normalized() * speed * _rng.randf_range(0.5, 1.0), size * _rng.randf_range(0.7, 1.3))
+
+
 func _add_puff(pos: Vector3, vel: Vector3, scale: float, kind := Puff.LOOSE) -> void:
 	_puffs_kind[_next_puff] = kind
 	_puffs_pos[_next_puff] = pos

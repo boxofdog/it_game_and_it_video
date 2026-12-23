@@ -38,7 +38,7 @@ const VILLAGER_ANIMS := [
 	["Dust off", &"fidget_dust"], ["Twist", &"fidget_sway"], ["Shake off", &"shake_off"],
 	["Wave", &"wave"], ["Hello?", &"wave_hello"], ["Wave big", &"wave_big"],
 	["Fed up", &"wave_fed_up"], ["Wave both", &"wave_both"],
-	["Flop", &"flop"], ["Tantrum", &"tantrum"],
+	["Flop", &"flop"], ["Tantrum", &"tantrum"], ["Pocket", &"pocket"],
 ]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]
 const STICK_SCENE := "res://scenes/items/stick.tscn"
@@ -462,10 +462,18 @@ func spawn_stick() -> Stick:
 	return stick
 
 
-## Every villager picks up what's in reach, or drops what it holds.
+## Every villager takes what's in reach in hand, or drops what it holds.
 func villagers_pick_up_or_drop() -> void:
 	for b in _brains():
 		(b.get_parent() as CharacterMotor).hands.pick_up_or_drop()
+
+
+## Every villager pockets what's in reach (its pick-up button).
+func villagers_pocket() -> void:
+	for b in _brains():
+		var pocket := b.get_parent().get_node_or_null(^"Stash") as Pocket
+		if pocket:
+			pocket.pick_up()
 
 
 ## Every villager uses what it holds (a stick pokes).
@@ -673,9 +681,10 @@ func _build() -> void:
 			_sync_cast())
 		t.set_meta("cast", c[1])
 		_cast_buttons.append(t)
-	grid = _section(box, "Items", 3, "The pick-up button picks up and drops; the action button uses what's held (a stick pokes).")
+	grid = _section(box, "Items", 3, "The action button takes it in hand, then uses it (a stick pokes). The pick-up button stashes it, or drops what's in hand.")
 	_button(grid, "A stick here", spawn_stick)
-	_button(grid, "Villager: pick up/drop", villagers_pick_up_or_drop)
+	_button(grid, "Villager: hold/drop", villagers_pick_up_or_drop)
+	_button(grid, "Villager: pocket it", villagers_pocket)
 	_button(grid, "Villager: use it", villagers_use_item)
 	grid = _section(box, "Game speed", 4)
 	var speeds := ButtonGroup.new()

@@ -11,6 +11,9 @@ const SCENES := {
 	"test_cube": "res://scenes/props/test_cube.tscn",
 	"test_pond": "res://scenes/props/test_pond.tscn",
 }
+## Large items: too big for a hand. The Imp swallows them whole (VoidStash); a
+## villager shrinks them down to pocket (Pocket).
+const LARGE_ITEMS := ["test_cube"]
 ## Structures: placed from the map overlook rather than by the Imp's powers.
 const STRUCTURES := ["test_pond"]
 ## Kinds sunk into the ground: the terrain leaves an oval hole for each,
@@ -48,6 +51,31 @@ func kind_of(id: String) -> String:
 ## The body spawned for an object (null if there's none).
 func body(id: String) -> Node3D:
 	return _bodies.get(id)
+
+
+## The box round everything drawn of `what`, in the world.
+static func bounds(what: Node3D) -> AABB:
+	var all := AABB(what.global_position, Vector3.ZERO)
+	for m: MeshInstance3D in what.find_children("*", "MeshInstance3D", true, false):
+		all = all.merge(m.global_transform * m.get_aabb())
+	return all
+
+
+## The nearest large item with a side within `reach` (metres) of someone
+## standing at `feet`, on their own level ("" if there's none).
+func nearest_large(feet: Vector3, reach: float) -> String:
+	var best := ""
+	for id: String in _objects:
+		if not _objects[id].kind in LARGE_ITEMS or not _bodies.has(id):
+			continue
+		var box := bounds(_bodies[id])
+		if absf(box.position.y - feet.y) > 0.3:
+			continue
+		var gap := Vector2(feet.x, feet.z).distance_to(Vector2(clampf(feet.x, box.position.x, box.end.x), clampf(feet.z, box.position.z, box.end.z)))
+		if gap <= reach:
+			best = id
+			reach = gap
+	return best
 
 
 ## Oval radii (XZ, metres) for an inset kind, shared by terrain holes and scenes.
@@ -150,6 +178,8 @@ func remove(id: String) -> bool:
 		var grid := _bodies[id].get_parent() as WorldGrid
 		if grid and INSETS.has(rec.kind):
 			grid.queue_rebuild()  # fill its hole back in
+		if _bodies[id].is_inside_tree():
+			Item.wake(_bodies[id].get_tree(), bounds(_bodies[id]).grow(0.1))  # anything lying on it falls
 		_bodies[id].free()
 		_bodies.erase(id)
 	return true

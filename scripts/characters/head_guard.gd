@@ -21,6 +21,9 @@ extends SkeletonModifier3D
 ## (so a touch reads as one, their outlines meeting).
 @export var margin := 0.005
 @export var press := 0.01
+## The arm it leaves be for now ("L" or "R"): it's meant to go in his face
+## (StuffPose).
+var spare := ""
 
 const ARM_CHAIN := ["forearm", "forearm_mid", "forearm_end"]
 const SIDES := ["L", "R"]
@@ -85,6 +88,15 @@ func head_ball_radius() -> float:
 	return _radius
 
 
+## The middle of a side's fist now, in skeleton space, and its radius.
+func fist(side: String) -> Vector3:
+	return get_skeleton().get_bone_global_pose(_arms[side].hand) * (_arms[side].fist as Vector3)
+
+
+func fist_radius(side: String) -> float:
+	return _arms[side].fist_radius
+
+
 ## How deep each side's arm sinks into the head now (0 = clear).
 func depth(side: String) -> float:
 	return maxf(0.0, _worst(get_skeleton(), _arms[side], head_centre()))
@@ -97,6 +109,8 @@ func _process_modification() -> void:
 	var c := head_centre()
 	var pushed := false
 	for side: String in _arms:
+		if side == spare:
+			continue
 		var arm: Dictionary = _arms[side]
 		var boost := 1.0  # turns further when a step barely helps (a stretched chest skews them)
 		var last := INF
