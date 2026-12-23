@@ -1,6 +1,6 @@
 extends Control
-## Full-grid, north-up overlook. Project the flat print and live pins through
-## the same camera during the handoff. Walking and the simulation stay live.
+## Only markers and controls live here. Terrain, buildings, foliage and
+## objects stay in the same 3D camera throughout the flight.
 
 const IMP := preload("res://assets/ui/map_imp.svg")
 const VILLAGER := preload("res://assets/ui/map_villager.svg")
@@ -15,12 +15,12 @@ const INK := Color("11242c")
 @onready var _hint := $"../ControlsHint"
 @onready var _corner := $"../CornerHUD"
 
-var _terrain: ImageTexture
+var _edge := ShaderMaterial.new()
 
 
 func _ready() -> void:
 	process_priority = 101  # after PixelDisplay applies the camera snap offset
-	_grid.rebuilt.connect(_rebuild)
+	_edge.shader = preload("res://shaders/map_edge.gdshader")
 
 
 func _outdoors() -> bool:
@@ -41,7 +41,6 @@ func _input(event: InputEvent) -> void:
 			_camera.set_map(false, _grid)
 		elif _can_open():
 			_camera.set_map(true, _grid)
-			_rebuild()
 		else:
 			return
 	elif _camera.showing_map() and event.is_action_pressed(&"place_cancel"):
@@ -59,16 +58,10 @@ func dismiss() -> void:
 
 
 func _show_hud(on: bool) -> void:
-	if on:
-		_display.world.disable_3d = false
+	_display.game_view.material = null if on else _edge
 	_corner.visible = on
 	_hint.visible = on
 	visible = not on
-
-
-func _rebuild() -> void:
-	if _camera.showing_map():
-		_terrain = ImageTexture.create_from_image(MapTerrain.bake(_grid))
 
 
 func _process(_delta: float) -> void:
@@ -81,58 +74,30 @@ func _process(_delta: float) -> void:
 		return
 	if not visible:
 		_show_hud(false)
-	modulate.a = smoothstep(0.69, 0.96, _camera.overlook_weight)
-	# Stop rendering the covered forest, keeping physics and NPCs ticking.
-	_display.world.disable_3d = _camera.overlook_weight == 1.0
+	_edge.set_shader_parameter("span", _camera.size * Vector2(_display.world.size) / _display.world.size.y)
+	_edge.set_shader_parameter("extent", Vector2(_grid.width, _grid.depth) * WorldGrid.TILE_SIZE)
+	_edge.set_shader_parameter("margin", float(_grid.outer_margin) * WorldGrid.TILE_SIZE)
+	modulate.a = smoothstep(0.58, 0.92, _camera.overlook_weight)
 	queue_redraw()
 
 
 func _draw() -> void:
-	if not _terrain or modulate.a == 0.0:
+	if modulate.a == 0.0:
 		return
-	# A 2D transform from continuous grid-local metres to the camera's screen.
-	var origin := _grid.global_position
-	var center := _display.world_to_ui(origin)
-	var east := _display.world_to_ui(origin + Vector3.RIGHT) - center
-	var south := _display.world_to_ui(origin + Vector3.BACK) - center
-	var projection := Transform2D(east, south, center)
-	var extent := Vector2(_grid.width, _grid.depth) * WorldGrid.TILE_SIZE
-	var bounds := Rect2(-extent * 0.5, extent)
-	_draw_surround()
-	draw_set_transform_matrix(projection)
-	draw_rect(bounds.grow(0.68), INK)
-	draw_rect(bounds.grow(0.48), PAPER)
-	draw_rect(bounds.grow(0.16), INK)
-	draw_texture_rect(_terrain, bounds, false)
-	for wall: CSGBox3D in get_tree().get_nodes_in_group(&"map_obstacle"):
-		var box := _grid.global_transform.affine_inverse() * wall.global_transform * AABB(-wall.size / 2, wall.size)
-		var rect := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
-		draw_rect(rect.grow(0.13), INK)
-		draw_rect(rect, Color("b8b1a1"))
-	for door: HouseDoor in get_tree().get_nodes_in_group(HouseDoor.GROUP):
-		var at := _grid.to_local(door.global_position)
-		_house(Vector2(at.x, at.z))
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	_draw_pins(projection, bounds)
+	_draw_pins()
+	_draw_controls()
 
 
-func _house(at: Vector2) -> void:
-	draw_rect(Rect2(at - Vector2(1.55, 2.4), Vector2(3.1, 2.4)), INK)
-	draw_rect(Rect2(at - Vector2(1.3, 2.1), Vector2(2.6, 1.9)), PAPER)
-	draw_rect(Rect2(at - Vector2(0.45, 1.45), Vector2(0.9, 1.45)), INK)
-	draw_colored_polygon([at + Vector2(-2, -2), at + Vector2(0, -4), at + Vector2(2, -2)], Color("d9563a"))
-
-
-## Continuous position on the ground plane, including a tumbling body.
+## Project the feet (or tumbling hips) with the same globe bend and
+## subpixel correction as the meshes, even on the way up.
 func marker_position(actor: CharacterMotor) -> Vector2:
-	var pos := actor.global_position
+	var pos := actor.get_global_transform_interpolated().origin
 	if actor.ragdoll and (actor.ragdoll.limp or actor.lying):
 		pos = actor.ragdoll.hips_position()
-	var local := _grid.to_local(pos)
-	return Vector2(local.x, local.z)
+	return _display.world_to_ui(_camera.bend(pos))
 
 
-func _draw_pins(projection: Transform2D, bounds: Rect2) -> void:
+func _draw_pins() -> void:
 	var actors: Array[CharacterMotor] = [_imp]
 	for brain in get_tree().get_nodes_in_group(&"villager_brain"):
 		actors.append(brain.get_parent())
@@ -140,10 +105,9 @@ func _draw_pins(projection: Transform2D, bounds: Rect2) -> void:
 	for actor in actors:
 		if not actor.is_visible_in_tree():
 			continue
-		var point := marker_position(actor)
-		if not bounds.has_point(point):
+		if not _grid.in_bounds(_grid.world_to_cell(actor.global_position)):
 			continue
-		var tip := (projection * point).round()
+		var tip := marker_position(actor).round()
 		var pin := _free_pin(tip, used)
 		if pin.get_center().x != tip.x:
 			draw_line(tip, pin.get_center(), INK, 7)
@@ -154,7 +118,7 @@ func _draw_pins(projection: Transform2D, bounds: Rect2) -> void:
 
 ## Search outward on alternating sides. A displaced face keeps a leader to its true position.
 func _free_pin(tip: Vector2, used: Array[Rect2]) -> Rect2:
-	var pin := Rect2(tip - Vector2(36, 69), Vector2(72, 72))
+	var pin := Rect2(tip - Vector2(36, 41), Vector2(72, 72))
 	var offset := 0
 	while used.any(func(other: Rect2) -> bool: return pin.intersects(other)):
 		offset = 1 - offset if offset <= 0 else -offset
@@ -162,27 +126,14 @@ func _free_pin(tip: Vector2, used: Array[Rect2]) -> Rect2:
 	return pin
 
 
-func _draw_surround() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("19333a"))
-	for x in range(0, int(size.x), 64):
-		for y in range(0, int(size.y), 64):
-			draw_rect(Rect2(x + 31, y + 31, 3, 3), Color("315052"))
-	var left := size.x * 0.125
-	var right := size.x - left
-	var top := size.y * 0.5 - 370.0
+func _draw_controls() -> void:
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(left - 32, top), "N", HORIZONTAL_ALIGNMENT_CENTER, 64, 28, PAPER)
-	var arrow := Vector2(left, top + 12)
-	draw_colored_polygon([arrow, arrow + Vector2(-19, 52), arrow + Vector2(0, 42)], PAPER)
-	draw_colored_polygon([arrow, arrow + Vector2(19, 52), arrow + Vector2(0, 42)], Color("ef8766"))
-	var key: String = _hint.binding(&"world_map")
-	draw_string(font, Vector2(right - 150, top + 774), key + "   Close map", HORIZONTAL_ALIGNMENT_CENTER, 300, 24, PAPER)
-	var row := Vector2(left - 80, top + 542)
-	for entry in [["High ground", MapTerrain.GRASS[1]], ["Low ground", MapTerrain.GRASS[0]], ["Path", MapTerrain.PATH], ["Water", MapTerrain.RIVER]]:
-		draw_rect(Rect2(row, Vector2(25, 25)), entry[1])
-		draw_string(font, row + Vector2(40, 21), entry[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
-		row.y += 46
-	for i in 2:
-		var at := Vector2(right - 90, top + i * 82)
-		draw_texture_rect(IMP if i == 0 else VILLAGER, Rect2(at, Vector2(72, 72)), false)
-		draw_string(font, at + Vector2(86, 47), "Imp" if i == 0 else "Villager", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, PAPER)
+	var north := Vector2(82, 85)
+	draw_string_outline(font, north - Vector2(32, 10), "N", HORIZONTAL_ALIGNMENT_CENTER, 64, 26, 7, INK)
+	draw_string(font, north - Vector2(32, 10), "N", HORIZONTAL_ALIGNMENT_CENTER, 64, 26, PAPER)
+	draw_colored_polygon([north, north + Vector2(-18, 48), north + Vector2(0, 38)], PAPER)
+	draw_colored_polygon([north, north + Vector2(18, 48), north + Vector2(0, 38)], Color("ef8766"))
+	var label: String = _hint.binding(&"world_map") + "   Close map"
+	var at := size - Vector2(350, 50)
+	draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_RIGHT, 300, 24, 7, INK)
+	draw_string(font, at, label, HORIZONTAL_ALIGNMENT_RIGHT, 300, 24, PAPER)

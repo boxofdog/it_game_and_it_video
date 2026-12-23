@@ -74,5 +74,5 @@ void fragment() {
 	// Share optical depth across shells. Dither only the last alpha step.
 	float alpha = 1.0 - exp(-2.52 * opacity * density * shell_fraction);
 	ALBEDO = color;
-	ALPHA = floor(alpha * 64.0 + bayer4(FRAGCOORD.xy)) / 64.0;
+	ALPHA = floor((1.0 - map_view.x) * alpha * 64.0 + bayer4(FRAGCOORD.xy)) / 64.0;
 }

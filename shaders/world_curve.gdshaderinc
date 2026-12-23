@@ -1,6 +1,7 @@
 // Shared by the world shaders: the "tiny globe" bend and the dithered fade of
 // things standing between the camera and the player. See world_curved.gdshader.
 
+global uniform vec4 map_view; // style weight, grid origin Y, metres per terrace, treads per flight
 global uniform vec3 curve_origin;
 global uniform vec3 curve_forward;
 global uniform float curve_radius; // 0 or less = flat world

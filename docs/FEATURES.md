@@ -36,7 +36,7 @@ Read **Requires** as direct prerequisites. Independent work can overlap. Dash me
 | ○ | `SOC-03` | SOC-01 | Define directional opinions, loyalty and fear over existing persistent relationships. Recall a positive interaction or grievance after return. |
 | ✓ | `WORLD-07` | TECH-02 | Place, rotate and remove persistent tile footprints. Restore blocked cells and collision from stable object IDs. |
 | ○ | `WORLD-08` | — | Walk through a house door into its cutaway interior and back out by the doormat, with a dip to black. Basic room built and tested. Furniture, per-house rooms, saves and owner review remain. |
-| ✓ | `WORLD-09` | BASE-03, BASE-04, BASE-10, WORLD-07 | Zoom out to a flat, pixelated map of the whole grid. Read terrain height, crossings and water depth. Track the Imp and active villagers by live pins. |
+| ✓ | `WORLD-09` | BASE-03, BASE-04, BASE-10, WORLD-07 | Zoom out over the live 3D world with flat shading and coarse pixels. Read terrain height, crossings and water depth. Track the Imp and active villagers by live pins. |
 | ○ | `HOME-01` | TECH-02, WORLD-08 | Move an existing resident, replace or upgrade their house and edit its interior without resetting history or requiring departure. |
 | ✓ | `VILL-01` | — | Read local time and date, adjust time through the debug menu and measure absence from UTC logout or the last checkpoint. |
 | ○ | `LIGHT-01` | VILL-01 | Light the world by local time with a moving sun and moon: overcast late night to late morning, clear afternoons, dusk gold to purple, lanterns at night. Built and following the clock; looks await approval. |

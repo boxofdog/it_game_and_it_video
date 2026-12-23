@@ -75,6 +75,11 @@ void fragment() {
 	if (player_occlusion_fade(world, occlusion_radius) > 0.0) {
 		discard;
 	}
-	ALBEDO = color.rgb;
-	ALPHA = color.a * (1.0 - smoothstep(fog_begin, fog_end, c));
+	// Keep contour ink on drops. Quieten the many small ridges on conifers.
+	float drop = max(max(sx, sy), 0.0);
+	float ink = mix(0.18, 0.85, smoothstep(0.4, 1.1, drop));
+	// Forest crowns have a ridge every few pixels at this scale.
+	ink *= 1.0 - 0.87 * smoothstep(4.0, 6.0, world.y - map_view.y);
+	ALBEDO = mix(color.rgb, vec3(0.023, 0.064, 0.056), map_view.x);
+	ALPHA = color.a * mix(1.0 - smoothstep(fog_begin, fog_end, c), ink, map_view.x);
 }

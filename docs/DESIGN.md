@@ -17,7 +17,7 @@
 - A Pacific Northwest clearing surrounded by looming conifers and a dark lake. Mossy greens, timber cabins and no deciduous trees.
 - Real light, not grading: the sun crosses east to west (long shadows morning and dusk, high and white at noon) as a warm key over cool shade, with neutral grading and little fog; at night, cool moonlight and warm lanterns. Everything casts real shadows, and every soft edge of light dithers in pixels.
 - Late night until 10:00, a blue-grey, near-shadowless blanket of cloud (dewy at dawn, lanterns lit) that then breaks up and burns off by early afternoon; dusk goes golden, orange, pink, purple; thin pixelly ground mist at night and early morning parts round whoever walks through it (proposal: looks, mist amount, refill time).
-- Isometric framing inspired by *A Short Hike*, *Animal Crossing* and *Lil Gator Game*. The world rolls over a tiny-globe horizon while physics stays flat.
+- Isometric framing inspired by *A Short Hike*, *Animal Crossing* and *Lil Gator Game*. The world rolls over a tiny-globe horizon while physics stays flat. As the camera rises overhead, the live world itself becomes the map.
 - Faceted, low-resolution 3D with crisp pixels, three bands of light and thin dark outlines. Keep UI text sharp. The same picture on every screen: about 480 rows of game pixels (owner's pick, the crisper look), each an even block of screen pixels (3× at 1440p: 853×480). The UI scales to match.
 - A bigger screen shows bigger pixels, never more world; wider ones see further to the sides. Borderless window by default. The frame rate follows the monitor, such as 120 on a 120 Hz screen.
 - Proposed shadows follow the ground beneath each character, including stairs and water. The environment retains sun shadows.

@@ -58,7 +58,11 @@ func _process(_delta: float) -> void:
 	var ui_scale := ui_to_screen()
 	ui.scale = Vector2.ONE * ui_scale
 	ui.size = size / ui_scale
+	var cam := world.get_camera_3d() as IsoCamera
 	pixel_scale = fixed_pixel_scale if fixed_pixel_scale > 0 else scale_for(size.y, target_rows)
+	if cam and cam.showing_map() and fixed_pixel_scale == 0:
+		# Coarsen the actual camera image, leaving UI and pins at native size.
+		pixel_scale = roundi(lerpf(pixel_scale, scale_for(size.y, 216), cam.map_weight()))
 	# Render one extra low-res pixel on every side, so sliding the image
 	# by a sub-pixel amount never reveals a gap at the screen edge.
 	var picture := (size / pixel_scale).ceil() + Vector2.ONE * 2.0
@@ -68,7 +72,6 @@ func _process(_delta: float) -> void:
 	game_view.scale = Vector2.ONE * texel
 
 	var offset := Vector2.ZERO
-	var cam := world.get_camera_3d() as IsoCamera
 	if cam:
 		# Camera snapped right of where it should be -> slide image left, etc.
 		offset = Vector2(-cam.snap_offset.x, cam.snap_offset.y) * texel

@@ -401,10 +401,6 @@ func get_step_offset(world_pos: Vector3) -> float:
 	return run.offset(world_pos)
 
 
-func ramp_direction(cell: Vector2i) -> Dir:
-	return _ramp_dir[_i(cell)] as Dir
-
-
 ## How deep the lakebed is under the lake's surface at this tile, in metres.
 func get_lake_depth(cell: Vector2i) -> float:
 	return _lake_depth[_i(_clamp(cell))] if width > 0 else 0.0

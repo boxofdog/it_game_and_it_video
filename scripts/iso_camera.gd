@@ -95,6 +95,7 @@ var overlook := false
 ## Keep its framing through descent without putting NPCs in build mode.
 var map_open := false
 var _map_extent := Vector2.ZERO
+var _map_grid: WorldGrid
 var overlook_weight := 0.0
 var overlook_focus := Vector3.ZERO
 var tilt := 0.0
@@ -141,10 +142,16 @@ func showing_map() -> bool:
 	return _map_extent != Vector2.ZERO
 
 
+## Ease the world materials and pixel scale together during the flight.
+func map_weight() -> float:
+	return smoothstep(0.25, 0.94, overlook_weight) if showing_map() else 0.0
+
+
 func set_map(on: bool, grid: WorldGrid, immediate := false) -> void:
 	map_open = on
 	if on:
 		overlook_focus = grid.global_position
+		_map_grid = grid
 		_map_extent = Vector2(grid.width, grid.depth) * WorldGrid.TILE_SIZE
 	elif immediate:
 		_map_extent = Vector2.ZERO
@@ -274,6 +281,10 @@ func _update_transform(k := NAN, b: Variant = null, target_pos: Variant = null) 
 
 
 func _update_world_curve(b: Basis, origin: Vector3, k: float, texel: float, target_pos: Vector3) -> void:
+	var style := Vector4(0.0, 0.0, 1.0, 1.0)
+	if showing_map():
+		style = Vector4(map_weight(), overlook_focus.y, _map_grid.level_height, _map_grid.stair_count())
+	RenderingServer.global_shader_parameter_set("map_view", style)
 	_curve_origin = origin
 	_curve_forward = Vector3(-b.z.x, 0.0, -b.z.z).normalized()
 	RenderingServer.global_shader_parameter_set("curve_origin", _curve_origin)

@@ -18,6 +18,7 @@ uniform bool occlusion_fade = false;
 uniform float occlusion_radius = 1.8;
 
 varying vec3 world_pos;
+varying float ground_height;
 // How far round the globe this point was bent, and about which axis: used to
 // light it as if the world were flat (the bend is a look, not a lighting change).
 varying float bend;
@@ -65,6 +66,7 @@ const float EDGE_CONTRAST = 0.65;
 void vertex() {
 	UV = UV * uv1_scale.xy + uv1_offset.xy;
 	ground_xz = VERTEX.xz;
+	ground_height = VERTEX.y;
 	float theta;
 	vec3 right;
 	VERTEX = curve_point(VERTEX, theta, right);
@@ -94,7 +96,7 @@ void fragment() {
 	// fixed terrain coordinates, independent of the drifting cloud shadows.
 	wetness = 0.0;
 	wet_normal = vec3(0.0, 1.0, 0.0);
-	if (terrain_dew && dew > 0.0 && COLOR.a < 1.0) {
+	if (terrain_dew && map_view.x < 1.0 && dew > 0.0 && COLOR.a < 1.0) {
 		float patchiness = texture(cloud_tex, ground_xz / 13.0).r;
 		vec2 grain = vec2(texture(cloud_tex, ground_xz / 0.81).r,
 				texture(cloud_tex, ground_xz.yx / 0.63 + 0.37).r) - 0.5;
@@ -126,6 +128,35 @@ void fragment() {
 	vec3 up_view = normalize(mat3(VIEW_MATRIX) * vec3(0.0, 1.0, 0.0));
 	if (dot(NORMAL, up_view) > LEVEL_GROUND) {
 		NORMAL = up_view;
+	}
+	// At altitude lose cast shadows and use the meshes' own pigments.
+	// A fixed light across the facets keeps roofs and tree crowns readable.
+	if (map_view.x > 0.0) {
+		vec3 pigment = ALBEDO;
+		float relief = dot(NORMAL, normalize(vec3(-0.55, 0.7, 0.65)));
+		if (terrain_dew) {
+			float level = (ground_height - map_view.y) / max(0.01, map_view.z);
+			pigment *= mix(vec3(0.65, 0.89, 0.58), vec3(0.98, 1.15, 0.67), clamp(level, 0.0, 3.0));
+			if (COLOR.a > 0.95) {
+				pigment *= vec3(1.48, 0.92, 0.73);
+				// A top-down view hides the risers. Ink alternate treads
+				// by their real height, leaving sloping ramps continuous.
+				if (dot(NORMAL, up_view) > LEVEL_GROUND && abs(level - round(level)) > 0.01) {
+					pigment *= mix(0.44, 1.2, mod(round(level * map_view.w), 2.0));
+				}
+			}
+		} else if (occlusion_fade) {
+			float canopy = smoothstep(3.0, 11.0, ground_height - map_view.y);
+			pigment *= vec3(0.39, 0.74, 0.84) * (0.62 + 0.45 * canopy + 0.12 * relief);
+		} else if (use_vertex_color && roughness < SHINY) {
+			// Water already carries depth in the mesh's interpolated colours.
+			pigment = floor(pigment * 14.0 + 0.5) / 14.0 * vec3(0.34, 1.04, 1.35);
+		} else {
+			pigment *= 0.84 + 0.21 * sign(relief - 0.5);
+		}
+		EMISSION = mix(EMISSION, pigment, map_view.x);
+		ALBEDO *= 1.0 - map_view.x;
+		SPECULAR *= 1.0 - map_view.x;
 	}
 #endif
 }
@@ -206,7 +237,7 @@ void light() {
 	}
 	float d = toon_band(lambert * falloff, dither, SMOOTH_NORMALS || !LIGHT_IS_DIRECTIONAL) * shadow * through;
 	DIFFUSE_LIGHT += d * LIGHT_COLOR / PI;
-	if (ROUGHNESS < SHINY) {
+	if (ROUGHNESS < SHINY && map_view.x < 1.0) {
 		float glint = pow(clamp(dot(reflect(-LIGHT, NORMAL), VIEW), 0.0, 1.0), 2.0 / max(ROUGHNESS * ROUGHNESS, 0.002));
 		SPECULAR_LIGHT += step(0.5, glint * shadow * through) * LIGHT_COLOR * SPECULAR_AMOUNT * 0.5;
 	}
