@@ -41,7 +41,6 @@ const VILLAGER_ANIMS := [
 	["Flop", &"flop"], ["Tantrum", &"tantrum"], ["Pocket", &"pocket"],
 ]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]
-const STICK_SCENE := "res://scenes/items/stick.tscn"
 ## Idle rhythm with "quick idles" on, in seconds (first wait and gap).
 const QUICK_IDLE := 3.0
 
@@ -455,7 +454,7 @@ func spawn_stick() -> Stick:
 	var who: CharacterMotor = controller.motor if controller else _player()
 	if who == null:
 		return null
-	var stick := (load(STICK_SCENE) as PackedScene).instantiate() as Stick
+	var stick := (load(ItemRegistry.get_def(&"stick").scene) as PackedScene).instantiate() as Stick
 	who.get_parent().add_child(stick)
 	stick.global_position = who.global_position + who.hands.facing() * 0.6 + Vector3.UP * 0.3
 	stick.rotation.y = who.facing_yaw + PI * 0.5  # lying across his path
@@ -724,7 +723,7 @@ func _build() -> void:
 	_world_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_world_status)
 	grid = _section(box, "Placement", 2, "Closes the menu. Click to place; right click or Esc to drop.")
-	_button(grid, "Test cube", place.bind("test_cube"))
+	_button(grid, "Test cube", place.bind(ItemRegistry.get_def(&"cube").world_kind))
 	_button(grid, "Clear placed", clear_placed)
 	grid = _section(box, "Structures", 2, "From the map overlook: move pans, R/F or middle-drag tilts. Click to place; right click or Esc to drop.")
 	_button(grid, "Test pond", place.bind("test_pond"))

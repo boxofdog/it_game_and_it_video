@@ -14,6 +14,9 @@ const GROUP := &"items"
 ## world (mask 1) and nothing else collides with them.
 const LAYER := 4
 
+## Stable ItemRegistry key, independent of the node name.
+@export var item_id: StringName
+
 ## The point the hand holds, in its own space.
 @export var grip := Vector3.ZERO
 

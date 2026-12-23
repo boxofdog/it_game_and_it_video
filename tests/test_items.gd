@@ -22,7 +22,29 @@ func check(ok: bool, what: String) -> void:
 		failures += 1
 
 
+func _registry() -> void:
+	print("Item registry")
+	check(ItemRegistry.has(&"stick") and ItemRegistry.has(&"cube"), "both items have stable IDs")
+	check(not ItemRegistry.has(&"missing") and ItemRegistry.get_def(&"missing").is_empty(), "unknown IDs have no definition")
+	var copy := ItemRegistry.get_def(&"stick")
+	copy.name = "Renamed"
+	check(ItemRegistry.get_def(&"stick").name == "Stick", "inspecting a definition cannot rename the item")
+	for id: StringName in ItemRegistry.ids():
+		var item := ItemRegistry.get_def(id)
+		check(not item.name.is_empty() and ResourceLoader.exists(item.scene, "PackedScene"), "%s has a name and scene" % id)
+		if item.has("world_kind"):
+			check(WorldObjects.item_id_for_kind(item.world_kind) == id and WorldObjects.scenes.get(item.world_kind) == item.scene, "%s maps to and from placement" % id)
+			check(item.footprint.x > 0 and item.footprint.y > 0, "%s occupies tiles" % id)
+		else:
+			var node := (load(item.scene) as PackedScene).instantiate()
+			check(node is Item and node.item_id == id, "%s scene carries its registry ID" % id)
+			node.free()
+	check(WorldObjects.item_id_for_kind("test_cube") == &"cube", "existing cube saves resolve to the cube")
+	check(WorldObjects.item_id_for_kind("test_pond") == &"", "a structure is not an item")
+
+
 func _initialize() -> void:
+	_registry()
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	for i in 10: await physics_frame
@@ -33,7 +55,7 @@ func _initialize() -> void:
 	var brain: VillagerBrain = villager.get_node("Brain")
 	brain.set_mode(VillagerBrain.Mode.MOTIONLESS)
 	stick = main.find_child("Stick", true, false) as Stick
-	check(stick != null, "the range has a stick")
+	check(stick != null and stick.item_id == &"stick", "the range has a registered stick")
 	if stick == null:
 		_finish()
 		return

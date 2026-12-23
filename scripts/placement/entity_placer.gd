@@ -2,7 +2,7 @@ class_name EntityPlacer
 extends Node3D
 ## The entity placement suite (proposal, awaiting owner review): how the Imp
 ## puts things into the world. `begin(kind)` picks up a kind of world object
-## (one of WorldObjects.SCENES) as a see-through purple ghost that takes the
+## (one of WorldObjects.scenes) as a see-through purple ghost that takes the
 ## mouse cursor's place: the cursor hides and the ghost follows whatever is
 ## under it, snapped to its tile (pointing at the side of something puts it in
 ## the tile beside). It tints red where it can't go: out of the Imp's reach,
@@ -107,7 +107,7 @@ func placed_ids() -> Array[String]:
 	var grid := _grid()
 	if grid:
 		for id: String in grid.objects.ids():
-			if WorldObjects.SCENES.has(grid.objects.kind_of(id)):
+			if WorldObjects.scenes.has(grid.objects.kind_of(id)):
 				out.append(id)
 	return out
 
@@ -123,7 +123,7 @@ func clear_placed() -> void:
 ## kinds without a scene, or while the Imp is busy (frozen, limp, getting up).
 func begin(kind: String) -> bool:
 	var grid := _grid()
-	if is_placing() or not WorldObjects.SCENES.has(kind) or grid == null:
+	if is_placing() or not WorldObjects.scenes.has(kind) or grid == null:
 		return false
 	_player = get_tree().get_first_node_in_group("player") as CharacterMotor
 	if _player == null or _player.frozen or (_player.ragdoll and (_player.ragdoll.limp or _player.ragdoll.rising)):
@@ -131,7 +131,7 @@ func begin(kind: String) -> bool:
 	placing = kind
 	turns = 0
 	overlook = kind in WorldObjects.STRUCTURES
-	_build_ghost(load(WorldObjects.SCENES[kind]) as PackedScene)
+	_build_ghost(load(WorldObjects.scenes[kind]) as PackedScene)
 	_was_frozen = _player.frozen
 	_player.frozen = true
 	_player.velocity = Vector3(0.0, _player.velocity.y, 0.0)  # frozen on the spot

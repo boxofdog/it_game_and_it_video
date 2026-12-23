@@ -6,8 +6,7 @@ extends RefCounted
 ## - Subjugate: the nearest villager within REACH that can be (not already
 ##   subjugated), the whole sequence (VillagerBrain.subjugate; he turns to
 ##   face it as he conducts it, SubjugationChannel).
-## - Place block: picks up a test block to put down with his powers
-##   (EntityPlacer.begin, "test_cube").
+## - Place block: starts placing the cube (EntityPlacer.begin).
 ## - Cleanse: the nearest subjugated villager within REACH, shot back to
 ##   itself (VillagerBrain.cleanse); he turns to face it and watches it go.
 
@@ -37,7 +36,7 @@ static func use(imp: CharacterMotor, id: StringName) -> bool:
 					return true
 		&"place_block":
 			var placer := imp.get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
-			return placer != null and placer.begin("test_cube")
+			return placer != null and placer.begin(ItemRegistry.get_def(&"cube").world_kind)
 		&"cleanse":
 			for brain in _in_reach(imp):
 				if brain.cleanse():

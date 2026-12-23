@@ -9,7 +9,7 @@ extends Node3D
 ## The item leaves the world (WorldObjects) once it's wrapped up. Going limp
 ## partway through puts him straight back.
 
-signal swallowed(kind: String)
+signal swallowed(item_id: StringName)
 signal finished
 
 const SHADER := preload("res://shaders/void_blanket.gdshader")
@@ -78,6 +78,8 @@ func engulf(id: String) -> bool:
 	var body := _grid.objects.body(id) if _grid else null
 	if phase != Phase.NONE or body == null or _motor.visual == null:
 		return false
+	if WorldObjects.item_id_for_kind(_grid.objects.kind_of(id)) == &"":
+		return false
 	_id = id
 	_box = WorldObjects.bounds(body)
 	_from = _motor.global_position
@@ -103,7 +105,6 @@ func _process(delta: float) -> void:
 		return
 	if _motor.ragdoll.limp:
 		_be_himself()
-		_motor.visual.set(&"pull", 0.0)
 		_finish()
 		return
 	t += delta
@@ -124,7 +125,6 @@ func _process(delta: float) -> void:
 			_tell(&"wrapped", u * u)
 			if t >= wrap_time:
 				_take_it()
-				_go(Phase.CRUSH)
 		Phase.CRUSH:
 			_crush(delta)
 			if t >= crush_time:
@@ -152,7 +152,6 @@ func _process(delta: float) -> void:
 			if _motor.frozen and t >= recover_time:
 				_motor.frozen = false
 			if t >= recover_time * 2.5:
-				_motor.visual.set(&"pull", 0.0)
 				_finish()
 
 
@@ -169,14 +168,19 @@ func _fly(u: float) -> void:
 ## The item's gone from the world: he's where it was.
 func _take_it() -> void:
 	var base := Vector3(_middle().x, _box.position.y, _middle().z)
-	var kind := _grid.objects.kind_of(_id)
-	_grid.objects.remove(_id)
+	var item_id := WorldObjects.item_id_for_kind(_grid.objects.kind_of(_id))
+	if item_id == &"" or not _grid.objects.remove(_id):
+		# Someone else took it while the blanket was closing.
+		_be_himself()
+		_finish()
+		return
 	_motor.teleport(base)
 	_bitten = 0
 	_left = 1.0
 	_calm = 0.0
 	_bite(0.5)
-	swallowed.emit(kind)
+	_go(Phase.CRUSH)
+	swallowed.emit(item_id)
 
 
 ## Bite by bite, smaller each time, thrown about.
@@ -246,6 +250,7 @@ func _be_himself() -> void:
 
 
 func _finish() -> void:
+	_motor.visual.set(&"pull", 0.0)
 	phase = Phase.NONE
 	if not _motor.ragdoll.limp:
 		_motor.frozen = false

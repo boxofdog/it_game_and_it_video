@@ -91,7 +91,7 @@ func _face() -> void:
 		check(most_out < 0.03, "his fist's on the stick (%.3f m off)" % most_out)
 		check(absf(tip_off - (length - showing)) < 0.02, "the pointy end's what's in there")
 		await _until(func() -> bool: return not stash.busy, 120)
-		check(not is_instance_valid(item) and gone == [&"Stick"], "then it's gone")
+		check(not is_instance_valid(item) and gone == [&"stick"], "then it's gone")
 		check(not player.frozen and not stash.busy and stash._pose == null, "and he's free again")
 	var apart := 0.0
 	for s in spots:
@@ -129,7 +129,7 @@ func _blanket() -> void:
 	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.FLY, 60)
 	check(not player.visual.visible and stash.blanket._mesh.visible, "he's a blanket")
 	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.CRUSH, 60)
-	check(not id in grid.objects.ids() and gone == [&"test_cube"], "wrapped up, the cube's out of the world")
+	check(not id in grid.objects.ids() and gone == [&"cube"], "wrapped up, the cube's out of the world")
 	await _until(func() -> bool: return not stash.busy, 200)
 	check(player.visual.visible and not stash.blanket._mesh.visible and not player.frozen, "he pops back into himself, free to move")
 	var at := player.global_position - box.get_center()
@@ -137,12 +137,21 @@ func _blanket() -> void:
 	if is_instance_valid(on_it):
 		on_it.queue_free()
 
+	gone.clear()
+	id = await _cube_by(player)
+	await _press(&"pick_up")
+	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.WRAP, 60)
+	grid.objects.remove(id)
+	await _until(func() -> bool: return not stash.busy, 60)
+	check(gone.is_empty() and not stash.busy and not player.frozen, "a vanished cube gives no pickup")
+	check(player.visual.visible and is_zero_approx(player.visual.get(&"pull")), "the Imp returns to his usual shape")
+
 	id = await _cube_by(player)
 	await _press(&"pick_up")
 	await _until(func() -> bool: return stash.blanket.phase == VoidBlanket.Phase.WRAP, 60)
 	player.ragdoll.go_limp(Vector3(0, 0, 1))
 	for i in 5: await physics_frame
-	check(player.visual.visible and not stash.busy and id in grid.objects.ids(), "knocked over partway he's himself again, the cube unharmed")
+	check(player.visual.visible and not stash.busy and id in grid.objects.ids() and gone.is_empty(), "knocked over partway he's himself again, the cube unharmed")
 	grid.objects.remove(id)
 	await _up()
 
@@ -174,7 +183,7 @@ func _villager() -> void:
 		check(hand_off < 0.05, "the stick's in its fist (%.3f m off)" % hand_off)
 		check(tip_off < 0.05, "then pointing into its pocket (%.3f m off)" % tip_off)
 		await _until(func() -> bool: return not pocket.busy, 120)
-		check(not is_instance_valid(item) and gone.size() == 1 and not villager.frozen and villager.errand == null, "gone, and it's free again")
+		check(not is_instance_valid(item) and gone == [&"stick"] and not villager.frozen and villager.errand == null, "gone, and it's free again")
 	var dropped := _stick_by(villager, Vector3(0.24, 0.0, -0.3), 30.0)
 	pocket.pick_up()
 	await _until(func() -> bool: return pocket._held, 200)
@@ -198,14 +207,14 @@ func _villager_large() -> void:
 	var size := WorldObjects.bounds(item).size
 	check(size[size.max_axis_index()] < 0.25, "shrunk to fit its hand (%.2f m)" % size[size.max_axis_index()])
 	await _until(func() -> bool: return not pocket.busy, 400)
-	check(not is_instance_valid(item) and gone == [&"test_cube"] and not villager.frozen, "and pocketed")
+	check(not is_instance_valid(item) and gone == [&"cube"] and not villager.frozen, "and pocketed")
 
 
 ## A fresh stick on the ground, `at` from someone (their own right, up, back).
 func _stick_by(who: CharacterMotor, at: Vector3, yaw: float) -> Item:
 	var item := stick.duplicate() as Item
 	who.get_parent().add_child(item)
-	item.name = "Stick"
+	item.name = "RenamedCopy"  # node names must never determine the stashed ID
 	item.freeze = true
 	item.global_position = who.global_position + Basis(Vector3.UP, who.facing_yaw) * at + Vector3.UP * 0.02
 	item.rotation.y = deg_to_rad(yaw)

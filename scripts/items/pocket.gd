@@ -4,12 +4,12 @@ extends Node3D
 ## Imp's is a VoidStash): it steps up to the nearest Item, bends down, picks it
 ## up and stuffs it in the pocket on its right hip (the "pocket" clip; owner's
 ## brief). There's no inventory yet, so in there it's gone. A large item
-## (WorldObjects.LARGE_ITEMS) shrinks down to fit its hand first.
+## shrinks down to fit its hand first.
 ##
 ## It's `busy` meanwhile, and `frozen` once it bends. Going limp partway
 ## through drops the item.
 
-signal stashed(what: StringName)
+signal stashed(item_id: StringName)
 
 const CLIP := &"pocket"
 const TORSO := ["hips", "belly", "bum", "spine", "chest"]
@@ -65,7 +65,7 @@ func pick_up() -> bool:
 	var item := _motor.hands.nearest_item()
 	if item == null:
 		item = _shrink_nearest()
-	if item == null:
+	if item == null or not ItemRegistry.has(item.item_id):
 		return false
 	busy = true
 	_item = item
@@ -92,7 +92,7 @@ func _shrink_nearest() -> Item:
 	var base := Vector3(around.get_center().x, around.position.y, around.get_center().z)
 	var small := small_size / around.get_longest_axis_size()
 	var item := Item.new()
-	item.name = grid.objects.kind_of(id)
+	item.item_id = WorldObjects.item_id_for_kind(grid.objects.kind_of(id))
 	item.freeze = true
 	# Its back to whoever's picking it up, held by that side, low down.
 	var shape := CollisionShape3D.new()
@@ -174,7 +174,7 @@ func _process(delta: float) -> void:
 		_item.take(_motor.hands, self)
 		_item.global_transform = _was
 	if _item and _frame >= SHOVES[-1].y:
-		var what := StringName(_item.name)
+		var what := _item.item_id
 		_item.queue_free()
 		_item = null
 		stashed.emit(what)

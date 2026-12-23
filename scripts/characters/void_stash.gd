@@ -6,13 +6,12 @@ extends Node3D
 ##
 ## - An Item is shoved into a random spot on his face, front (pointy) end
 ##   first, as far as his arm goes; his face sucks in the rest (`stuff`).
-## - A large item (WorldObjects.LARGE_ITEMS) he swallows whole, as a blanket of
-##   void (VoidBlanket).
+## - He swallows a large item whole as a blanket of void (VoidBlanket).
 ##
 ## He's `frozen` (and `busy`) meanwhile. Going limp partway through drops the
 ## item.
 
-signal stashed(what: StringName)  # an item's name, or a large item's kind
+signal stashed(item_id: StringName)
 
 ## How far off its near side a large item can be (metres).
 @export var large_reach := 0.55
@@ -61,7 +60,7 @@ func _ready() -> void:
 	blanket.name = "Blanket"
 	add_child(blanket)
 	blanket.setup(_motor, _head)
-	blanket.swallowed.connect(func(kind: String) -> void: stashed.emit(StringName(kind)))
+	blanket.swallowed.connect(stashed.emit)
 	blanket.finished.connect(func() -> void: busy = false)
 
 
@@ -84,7 +83,7 @@ func pick_up() -> bool:
 ## Stuff `item` into his face.
 func stuff(item: Item) -> bool:
 	var v := _motor.visual as GlbCharacterVisual
-	if busy or v == null or v.guard == null or item.holder:
+	if busy or v == null or v.guard == null or item.holder or not ItemRegistry.has(item.item_id):
 		return false
 	busy = true
 	_motor.frozen = true
@@ -150,7 +149,7 @@ func _sucked() -> float:
 
 
 func _swallow() -> void:
-	var what := StringName(_item.name)
+	var what := _item.item_id
 	_item.queue_free()
 	_item = null
 	_motor.visual.motion_event(&"bump", 0.35)

@@ -25,6 +25,7 @@ physics_material_override = SubResource("Phys_stick")
 continuous_cd = true
 angular_damp = 2.0
 script = ExtResource("1_stick")
+item_id = &"stick"
 grip = Vector3(0, 0, 0.155)
 
 [node name="Mesh" type="MeshInstance3D" parent="."]

@@ -4,16 +4,10 @@ extends RefCounted
 ## One record per object. The reverse tile index and physical bodies are
 ## derived, so neither can become a second source of truth in a save.
 
-const SIZES := {"block": Vector2i.ONE, "bench": Vector2i(2, 1), "test_cube": Vector2i.ONE, "test_pond": Vector2i(3, 2)}
-## Kinds drawn from a scene (origin at the middle of its base) rather than a
-## placeholder box; these are the ones EntityPlacer can pick up.
-const SCENES := {
-	"test_cube": "res://scenes/props/test_cube.tscn",
-	"test_pond": "res://scenes/props/test_pond.tscn",
-}
-## Large items: too big for a hand. The Imp swallows them whole (VoidStash); a
-## villager shrinks them down to pocket (Pocket).
-const LARGE_ITEMS := ["test_cube"]
+## Scenery plus the placeable items registered below. Only items can be stashed.
+static var _sizes := {"block": Vector2i.ONE, "bench": Vector2i(2, 1), "test_pond": Vector2i(3, 2)}
+static var scenes := {"test_pond": "res://scenes/props/test_pond.tscn"}
+static var _items_by_kind: Dictionary[String, StringName] = {}
 ## Structures: placed from the map overlook rather than by the Imp's powers.
 const STRUCTURES := ["test_pond"]
 ## Kinds sunk into the ground: the terrain leaves an oval hole for each,
@@ -28,6 +22,24 @@ var _cells := {}
 var _bodies := {}
 var _next := 1
 var reserved := {}  # fixed scenery and spawn points, rebuilt from the scene
+
+
+static func _static_init() -> void:
+	for id: StringName in ItemRegistry.ids():
+		var item := ItemRegistry.get_def(id)
+		if not item.has("world_kind"):
+			continue
+		var kind: String = item.world_kind
+		assert(not kind.is_empty() and not _sizes.has(kind), "Duplicate or empty world kind: " + kind)
+		_items_by_kind[kind] = id
+		_sizes[kind] = item.footprint
+		scenes[kind] = item.scene
+	scenes.make_read_only()
+
+
+## The registry ID for a saved world kind, empty for scenery and structures.
+static func item_id_for_kind(kind: String) -> StringName:
+	return _items_by_kind.get(kind, &"")
 
 
 func id_at(cell: Vector2i) -> String:
@@ -66,7 +78,7 @@ static func bounds(what: Node3D) -> AABB:
 func nearest_large(feet: Vector3, reach: float) -> String:
 	var best := ""
 	for id: String in _objects:
-		if not _objects[id].kind in LARGE_ITEMS or not _bodies.has(id):
+		if not _items_by_kind.has(_objects[id].kind) or not _bodies.has(id):
 			continue
 		var box := bounds(_bodies[id])
 		if absf(box.position.y - feet.y) > 0.3:
@@ -80,7 +92,7 @@ func nearest_large(feet: Vector3, reach: float) -> String:
 
 ## Oval radii (XZ, metres) for an inset kind, shared by terrain holes and scenes.
 static func inset_radii(kind: String, turns := 0) -> Vector2:
-	var size: Vector2i = SIZES.get(kind, Vector2i.ZERO)
+	var size: Vector2i = _sizes.get(kind, Vector2i.ZERO)
 	if turns % 2 != 0:
 		size = Vector2i(size.y, size.x)
 	return Vector2(size) * WorldGrid.TILE_SIZE * 0.5 - Vector2.ONE * float(INSETS.get(kind, 0.0))
@@ -121,12 +133,12 @@ func is_inset(cell: Vector2i) -> bool:
 
 
 func footprint(kind: String, origin: Vector2i, turns: int) -> Rect2i:
-	var size: Vector2i = SIZES.get(kind, Vector2i.ZERO)
+	var size: Vector2i = _sizes.get(kind, Vector2i.ZERO)
 	return Rect2i(origin, size if turns % 2 == 0 else Vector2i(size.y, size.x))
 
 
 func can_place(grid: WorldGrid, kind: String, origin: Vector2i, turns := 0, moving := "") -> bool:
-	if not SIZES.has(kind) or not grid.in_bounds(origin):
+	if not _sizes.has(kind) or not grid.in_bounds(origin):
 		return false
 	var rect := footprint(kind, origin, turns)
 	var origin_level := grid.get_level(origin)
@@ -197,8 +209,8 @@ func _spawn(grid: WorldGrid, id: String) -> void:
 	var rec: Dictionary = _objects[id]
 	var origin := Vector2i(rec.x, rec.z)
 	var middle := grid.to_local(footprint_center_world(grid, rec.kind, origin, rec.turns))
-	if SCENES.has(rec.kind):
-		var made := (load(SCENES[rec.kind]) as PackedScene).instantiate() as Node3D
+	if scenes.has(rec.kind):
+		var made := (load(scenes[rec.kind]) as PackedScene).instantiate() as Node3D
 		made.name = id
 		made.rotation.y = rec.turns * PI / 2.0
 		made.position = middle
@@ -210,7 +222,7 @@ func _spawn(grid: WorldGrid, id: String) -> void:
 	var body := StaticBody3D.new()
 	body.name = id
 	var height := 0.48 if rec.kind == "bench" else 0.9
-	var size := Vector3(SIZES[rec.kind].x - 0.08, height, SIZES[rec.kind].y - 0.08)
+	var size := Vector3(_sizes[rec.kind].x - 0.08, height, _sizes[rec.kind].y - 0.08)
 	var box := BoxShape3D.new()
 	box.size = size
 	var collision := CollisionShape3D.new()
