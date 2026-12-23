@@ -62,10 +62,12 @@ signal mouse_look_changed(enabled: bool)
 @onready var motor: CharacterMotor = get_parent()
 @onready var imp: CharacterMotor = get_parent()
 
-## The emote picker is up: he stands still (the arrows turn its drum) and
-## doesn't look along the right stick (it picks a slot).
+## A picker is up: he doesn't look along the right stick (it picks a slot),
+## the arrows turn its drum and not him, and he stands still if it says so.
 var picking := false
+var held_still := false
 
+@onready var _modes := get_node(^"/root/InputMode")
 var _spawn_point: Vector3
 var _stick_last := false
 var _cursor_still := 0.0
@@ -102,11 +104,15 @@ func drive(who: CharacterMotor) -> void:
 
 func _physics_process(delta: float) -> void:
 	_cursor_still += delta
-	var input := Vector2.ZERO if picking else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if held_still else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if picking and (Input.is_action_pressed("picker_up") or Input.is_action_pressed("picker_down")):
+		input.y = 0.0
 	var cam := motor.get_viewport().get_camera_3d()
 	var cam_yaw := cam.global_rotation.y if cam else 0.0
 	motor.move_direction = Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y)
-	motor.sprinting = Input.is_action_pressed("sprint")
+	# The pad's sprint button and right stick are the same thumb's: he keeps
+	# running while it picks.
+	motor.sprinting = Input.is_action_pressed("sprint") or (picking and _modes.pad and motor.sprinting)
 	_update_look(cam, cam_yaw)
 
 

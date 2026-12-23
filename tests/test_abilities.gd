@@ -62,7 +62,7 @@ func _initialize() -> void:
 	for i in Abilities.count():
 		await _send(_wheel(MOUSE_BUTTON_WHEEL_DOWN))
 		turns += "%d " % picker.selected
-	check(turns == "1 2 0 ", "the wheel turns it round and round (%s)" % turns)
+	check(turns == "1 2 3 0 ", "the wheel turns it round and round (%s)" % turns)
 	await _release(g)
 	check(picked[0] == &"subjugate" and brain.is_being_subjugated(), "letting go subjugates the villager beside him")
 	for i in 40: await physics_frame
@@ -83,14 +83,21 @@ func _initialize() -> void:
 	await _parse(trigger)
 	check(modes.pad and picker.is_open() and picker.style == WheelPicker.Style.RADIAL and picker.selected == -1,
 		"the left trigger brings up the radial, nothing picked yet")
-	# Three slots: up, lower right, lower left.
+	# Four slots: up, right, down, left.
 	Input.action_press("look_left")
 	for i in 3: await process_frame
-	Input.action_release("look_left")
 	check(picker.selected == Abilities.count() - 1, "the stick to the left picks the last slot (%d)" % picker.selected)
+	Input.action_press("look_back")
+	Input.action_release("look_left")
+	for i in 3: await process_frame
+	check(picker.is_open() and picker.id_of(picker.selected) == &"cleanse", "round to down, Cleanse")
+	Input.action_release("look_back")
+	for i in 2: await process_frame
+	check(not picker.is_open() and picked[0] == &"cleanse" and brain.is_being_cleansed(), "the stick springing back cleanses it")
 	trigger.axis_value = 0.0
+	picked[0] = &""
 	await _parse(trigger.duplicate())
-	check(not picker.is_open() and picked[0] == &"cleanse" and brain.is_being_cleansed(), "letting go cleanses it")
+	check(not picker.is_open() and picked[0] == &"", "letting go of the trigger after does nothing more")
 	var pattered := false
 	for i in 40:
 		await physics_frame

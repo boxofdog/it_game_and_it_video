@@ -137,16 +137,14 @@ func _initialize() -> void:
 			if pushed[a] > 0.01: Input.action_press(a, pushed[a])
 		await process_frame
 		await process_frame
-		for a in pushed: Input.action_release(a)
 		if picker.selected != i:
 			aims += "%d gave %d; " % [i, picker.selected]
+		for a in pushed: Input.action_release(a)  # on to the next, never back at the middle for a frame
 	check(aims == "", "the stick picks the slice it points at %s" % aims)
 	Input.action_press("look_forward")
 	await process_frame
 	await process_frame
-	Input.action_release("look_forward")
-	for i in 5: await process_frame
-	check(picker.selected == 0, "it stays picked when the stick springs back")
+	check(picker.is_open() and picker.selected == 0, "nothing's done while it leans")
 	await _release(up)
 	clapped = 0.0
 	for i in 30:

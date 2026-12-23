@@ -205,6 +205,8 @@ var _flare := PackedFloat32Array()
 var _flare_wait := PackedFloat32Array()
 ## Purple puffs popped off the hair so far (for tests).
 var flares_popped := 0
+## How much of his head there is (0..1): his hair's as big as it (VoidBuds).
+var grown := 1.0
 ## How far his hair stands on end (0..1, from the visual's `hair_on_end`).
 var on_end := 0.0
 var _next_puff := 0
@@ -506,7 +508,7 @@ func _after_pose() -> void:
 
 func _root(xform: Transform3D, k: int) -> Vector3:
 	# A little inside the head, so each strand grows out of its surface.
-	return xform.origin + (_attach.global_basis * _roots[k]).normalized() * head_radius * 0.85
+	return xform.origin + (_attach.global_basis * _roots[k]).normalized() * head_radius * grown * 0.85
 
 
 func _reset_strands(xform: Transform3D) -> void:
@@ -542,7 +544,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 	var grow := maxf(maxf(1.0 - (1.0 - t) * (1.0 - t), clampf(agitation, 0.0, 1.0)), on_end)
 	_length = lerpf(_length, lerpf(rest_length, 1.0, grow), 1.0 - exp(-length_rate * delta))
 	var centre := xform.origin
-	var min_r := head_radius * 1.02
+	var min_r := head_radius * grown * 1.02
 	# His body's travel carries the hair whole, so how far it sweeps back
 	# comes from the wind (his speed), not from catching up.
 	var body := _motor.global_position if _motor else centre
@@ -562,7 +564,7 @@ func _simulate(xform: Transform3D, delta: float, agitation: float) -> void:
 		var head_moved := root - pts[0]
 		pts[0] = root
 		var phase := float(k) * 1.7
-		var seg_len := _seg[k] * _length
+		var seg_len := _seg[k] * _length * grown
 		var bristle_base := (pts[0] - centre).normalized() * on_end_spread + Vector3.UP * (1.0 - on_end_spread) if on_end > 0.0 else Vector3.ZERO
 		for i in range(1, POINTS):
 			var s := float(i) / (POINTS - 1)
@@ -633,7 +635,7 @@ func _draw_wisps(delta: float, agitation: float) -> void:
 	for k in strands.size():
 		var pts := strands[k]
 		var seed := fmod(float(k) * 0.618, 1.0)
-		var size_k := wisp_size * lerpf(0.8, 1.15, seed) / 0.22
+		var size_k := wisp_size * lerpf(0.8, 1.15, seed) / 0.22 * grown
 		for j in wisps_per_strand:
 			var u := fposmod(_flow_time + (float(j) + seed) / wisps_per_strand, 1.0)
 			var x := u * (POINTS - 1)
@@ -686,11 +688,20 @@ func burst(at: Vector3, count: int, speed: float, size: float, toward := Vector3
 		_add_puff(at, (dir + toward * 1.5).normalized() * speed * _rng.randf_range(0.5, 1.0), size * _rng.randf_range(0.7, 1.3))
 
 
-func _add_puff(pos: Vector3, vel: Vector3, scale: float, kind := Puff.LOOSE) -> void:
+## Smoke left hanging from `from` to `to`, full puffs about `size` big, one
+## every `gap` metres, up to `spread` metres out from the line between (a
+## trail laid a bit each frame).
+func trail(from: Vector3, to: Vector3, gap: float, size: float, spread: float) -> void:
+	for i in maxi(roundi(from.distance_to(to) / gap), 1):
+		var out := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)).normalized()
+		_add_puff(from.lerp(to, _rng.randf()) + out * spread * _rng.randf_range(0.5, 1.0), out * 0.5 + (to - from).normalized() * 0.8, size * _rng.randf_range(0.6, 1.3), Puff.LOOSE, 0.12)
+
+
+func _add_puff(pos: Vector3, vel: Vector3, scale: float, kind := Puff.LOOSE, age := 0.0) -> void:
 	_puffs_kind[_next_puff] = kind
 	_puffs_pos[_next_puff] = pos
 	_puffs_vel[_next_puff] = vel.limit_length(5.0)
-	_puffs_age[_next_puff] = 0.0
+	_puffs_age[_next_puff] = age
 	_puffs_scale[_next_puff] = scale
 	_next_puff = (_next_puff + 1) % SHED_POOL
 
@@ -730,6 +741,16 @@ func _update_puffs(delta: float) -> void:
 		mm.set_instance_custom_data(shown, Color(1.0 if kind == Puff.EMBER else 0.0, _puffs_age[i], 1.0, seed))
 		shown += 1
 	mm.visible_instance_count = shown
+
+
+## His own purple outline, to go over a darker one.
+func outline_over() -> Material:
+	var body := _attach.get_parent().get_node(^"Body") as MeshInstance3D if _attach else null
+	var own := body.get_surface_override_material(body_surface) if body else null
+	var over := own.next_pass.duplicate() as ShaderMaterial if own and own.next_pass is ShaderMaterial else null
+	if over:
+		over.set_shader_parameter("push_back", 0.05)
+	return over
 
 
 ## A copy of an outline pass in his outline colour (or null).

@@ -80,6 +80,14 @@ func pick_up() -> bool:
 	return busy
 
 
+## Shoot off as a wisp (VoidBlanket.shoot): false if he can't.
+func wisp() -> bool:
+	if busy:
+		return false
+	busy = blanket.shoot()
+	return busy
+
+
 ## Stuff `item` into his face.
 func stuff(item: Item) -> bool:
 	var v := _motor.visual as GlbCharacterVisual

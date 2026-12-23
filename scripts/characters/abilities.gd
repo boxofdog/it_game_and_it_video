@@ -9,8 +9,11 @@ extends RefCounted
 ## - Place block: starts placing the cube (EntityPlacer.begin).
 ## - Cleanse: the nearest subjugated villager within REACH, shot back to
 ##   itself (VillagerBrain.cleanse); he turns to face it and watches it go.
+## - Wisp: turns into a wisp of void and shoots off the way he's going (or
+##   facing), over rivers and up cliffs, to the furthest spot in reach he can
+##   stand on (VoidBlanket.shoot, WispPath).
 
-const LIST: Array[StringName] = [&"subjugate", &"place_block", &"cleanse"]
+const LIST: Array[StringName] = [&"subjugate", &"place_block", &"cleanse", &"wisp"]
 ## How far (m, along the ground) a villager can be for him to subjugate or
 ## cleanse it (proposal).
 const REACH := 4.0
@@ -46,6 +49,9 @@ static func use(imp: CharacterMotor, id: StringName) -> bool:
 					at.y = body.visual.get_eye_position().y
 					imp.face(at)
 					return true
+		&"wisp":
+			var stash := imp.get_node_or_null(^"Stash") as VoidStash
+			return stash != null and stash.wisp()
 	return false
 
 

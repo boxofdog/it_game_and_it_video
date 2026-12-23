@@ -6,8 +6,8 @@ extends "res://tools/capture/capture_base.gd"
 ##   letting go does it. He turns to the villager as he sets about it.
 ##   Plus a still, drum.png.
 ## - <out>/cleanse: he steps off to the right, his back half to it; the
-##   radial comes up, the stick leans left to Cleanse and letting go does
-##   it. He turns round on the spot to face it. Plus a still, radial.png.
+##   radial comes up and a flick of the stick down to Cleanse does it. He
+##   turns round on the spot to face it. Plus a still, radial.png.
 
 
 func run() -> void:
@@ -46,10 +46,10 @@ func run() -> void:
 	modes.set_pad(true)
 	press(&"ability", true)
 	await screen(12)
-	Input.action_press(&"look_left")
+	Input.action_press(&"look_back")
 	await screen(8)
-	Input.action_release(&"look_left")
-	await screen(6)
 	await still("radial")
+	Input.action_release(&"look_back")
+	await screen(2)
 	press(&"ability", false)
 	await screen(130)

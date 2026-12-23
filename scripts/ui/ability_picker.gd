@@ -9,6 +9,7 @@ extends WheelPicker
 func _init() -> void:
 	open_action = &"ability"
 	icon_folder = "res://assets/ui/abilities"
+	walk_on = true  # so he can wisp off mid-stride
 
 
 func count() -> int:

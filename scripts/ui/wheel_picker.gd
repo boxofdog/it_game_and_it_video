@@ -8,31 +8,34 @@ extends Control
 ## <icon_folder>/<id>.png, see assets/ui/README.md.
 ##
 ## - On a gamepad (InputMode.pad) it's a radial round the Imp: lean the
-##   right stick toward a slice to pick it (it stays picked when the stick
-##   springs back). Let go with nothing picked and it just goes away.
+##   right stick toward a slice to pick it, and let it spring back to do it
+##   (a flick), or let go of the button. With nothing picked it just goes away.
 ## - On mouse and keyboard it's a drum to his right: the up and down arrows
 ##   or the scroll wheel turn it, and the big picture in the middle is the
-##   pick. It opens on the last one done. A left click does it at once.
+##   pick. It opens on the last one done. Space or a left click does it at
+##   once.
 ##
-## While it's up he stands still (the arrows turn the drum, not him) and
-## doesn't look along the right stick. Esc, the pad's B or a right click puts
-## it away. Switching controls while it's up switches it over. Pickers live
-## in main.tscn's UI layer, drawn at UI size, round whoever the controls
-## drive.
+## While it's up he stands still, unless the picker lets him `walk_on`, and
+## doesn't look along the right stick (the arrows turn the drum, not him).
+## Esc, the pad's B or a right click puts it away. Switching controls while
+## it's up switches it over. Pickers live in main.tscn's UI layer, drawn at UI
+## size, round whoever the controls drive.
 
 signal chosen(id: StringName)
 
 enum Style { RADIAL, DRUM }
+enum Stick { UNSEEN, CENTRED, FLICKED }
 
 ## Radial, round whoever the controls drive (feet to the top of the head): a
 ## ring cut into a slice per pick, its picture in the middle of the slice.
 ## How far out the ring's middle sits at least (further for someone tall on
-## screen), how wide it is and the line between slices (UI pixels), and how
-## far the stick must lean to pick one.
+## screen), how wide it is and the line between slices (UI pixels), how far
+## the stick must lean to pick one, and how near its middle it's back.
 @export var ring_radius := 200.0
 @export var ring_width := 144.0
 @export var slice_line := 3.0
 @export_range(0.1, 1.0) var stick_pick := 0.5
+@export_range(0.0, 1.0) var stick_back := 0.3
 ## Drum: pictures floating beside them, the pick in the middle and one above
 ## and below. Where the pick sits from their middle on screen, how big its
 ## picture is and how far apart they sit (UI pixels), and how big (a share of
@@ -57,6 +60,8 @@ const LINE := Color(0.09, 0.08, 0.11)
 ## picks' pictures, <id>.png each (set by each picker).
 var open_action := &""
 var icon_folder := ""
+## He can keep moving while it's up (set by each picker).
+var walk_on := false
 var style := Style.RADIAL
 ## The index picked now (-1: none yet).
 var selected := -1
@@ -64,6 +69,7 @@ var selected := -1
 var _open := false
 var _held := 0.0  # seconds its button has been held since it opened
 var _picked := false  # a pick was made since it opened
+var _stick := Stick.UNSEEN  # a flick only counts out from the middle and back
 var _latched := false  # tapped open: stays up till the button's pressed again
 var _shown := 0.0  # 0 away .. 1 up
 var _turned := 0  # the drum's row, counted on round and round (selected is it wrapped)
@@ -125,6 +131,7 @@ func open() -> void:
 	_open = true
 	_held = 0.0
 	_picked = false
+	_stick = Stick.UNSEEN
 	_latched = false
 	selected = -1
 	_set_style(_modes.pad)
@@ -166,6 +173,13 @@ func _process(delta: float) -> void:
 			var step := TAU / count()
 			selected = posmod(roundi(atan2(stick.x, -stick.y) / step), count())
 			_picked = true
+			if _stick == Stick.CENTRED:
+				_stick = Stick.FLICKED
+		elif stick.length() <= stick_back:
+			if _stick == Stick.FLICKED:
+				_finish()
+			else:
+				_stick = Stick.CENTRED
 	var was := _shown
 	if _open:
 		_frame_driven()
@@ -239,12 +253,13 @@ func _set_style(pad: bool) -> void:
 	queue_redraw()
 
 
-## While it's up he stands still and stops looking along the right stick:
-## the arrows and the stick are picking.
+## While it's up he stands still (unless he can walk on) and stops looking
+## along the right stick: the arrows and the stick are picking.
 func _hold_still() -> void:
 	var controller := _controller()
 	if controller:
 		controller.picking = _open
+		controller.held_still = _open and not walk_on
 
 
 ## Centre on whoever the controls drive, feet to the top of the head as the

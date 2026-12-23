@@ -14,7 +14,7 @@ void vertex() {
 	vec3 p = sheet_facing(UV, n);
 	float theta;
 	vec3 right;
-	VERTEX = curve_point(p, theta, right);
+	VERTEX = curve_point(p, theta, right) + camera_back * forward;
 	NORMAL = n;
 }
 

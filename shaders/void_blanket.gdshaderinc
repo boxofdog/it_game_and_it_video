@@ -22,6 +22,10 @@ uniform float wrapped = 0.0;  // 0 either of those .. 1 wrapped round the item
 uniform float rounded = 0.0;  // 0 the item's own box .. 1 a ball
 uniform float lumps = 0.0;  // jagged bulges, by this share of its size
 uniform float seed = 0.0;
+uniform float spikes = 0.0;  // 0 lumpy .. 1 those bulges blunt jags (the wisp)
+uniform float pooled = 0.0;  // 1: the spread sheet is a ragged pool, its middle drawn up from it first
+uniform float smear = 0.0;  // the pool drawn out along `way`, by this share
+uniform float forward = 0.0;  // drawn this far (metres) toward the camera, clear of what it lies on or is round
 uniform vec2 rock = vec2(0.0);  // tipped over (radians, along X and Z)
 
 // His figure, crown to under his feet: how wide and how high (metres).
@@ -34,6 +38,8 @@ float hug(vec3 d) {
 	vec3 q = abs(d) / (item_half + 0.035);
 	float r = pow(pow(q.x, p) + pow(q.y, p) + pow(q.z, p), -1.0 / p);
 	float jag = sin(dot(d, vec3(3.1, 2.3, -2.7)) + seed * 7.0) * sin(dot(d, vec3(-2.3, 3.5, 3.7)) + seed * 11.0);
+	float spike = sin(dot(d, vec3(5.1, 3.7, -4.3)) + seed * 7.0) * sin(dot(d, vec3(-3.9, 5.9, 6.1)) + seed * 11.0);
+	jag = mix(jag, pow(max(spike, 0.0), 1.5) * 1.6 - 0.15, spikes);
 	// Cloth pulled tight: pleats running down it, deeper toward the ground.
 	float round_it = atan(d.z, d.x);
 	float pleat = abs(sin(round_it * 5.0 + 0.7 * sin(d.y * 3.0 + seed)));
@@ -51,14 +57,16 @@ vec3 sheet(vec2 uv) {
 	vec3 figure = figure_at + vec3(round_it.x * at.x / sqrt(figure_tall), at.y * figure_tall, round_it.y * at.x / sqrt(figure_tall));
 
 	// Square, the corners trailing, its edges flapping.
-	float far = s * reach * mix(1.0, 1.0 / max(abs(round_it.x), abs(round_it.y)), 0.85 * s);
+	float far = s * reach * mix(1.0, 1.0 / max(abs(round_it.x), abs(round_it.y)), 0.85 * s * (1.0 - pooled));
+	far *= 1.0 + pooled * s * (0.13 * sin(a * 5.0 + TIME * 17.0) + 0.08 * sin(a * 8.0 - TIME * 11.0));
 	vec3 flat_at = vec3(round_it.x * far, 0.0, round_it.y * far);
 	flat_at.y = 0.09 * s * sin(a * 5.0 + TIME * 26.0) - 0.42 * far * far;
 	float along = dot(flat_at.xz, way);
 	flat_at.y += along * sin(reared);
-	flat_at.xz += way * along * (cos(reared) - 1.0);
+	flat_at.xz += way * along * (cos(reared) - 1.0 + smear);
 	// The middle leads, the edges follow.
-	vec3 p = mix(figure, over + flat_at, smoothstep(0.0, 1.0, clamp(opened * 1.35 - 0.35 * s, 0.0, 1.0)));
+	float late = mix(s, 1.0 - s, pooled);
+	vec3 p = mix(figure, over + flat_at, smoothstep(0.0, 1.0, clamp(opened * 1.35 - 0.35 * late, 0.0, 1.0)));
 
 	if (wrapped > 0.0) {
 		// Swung round the item, never through it.
@@ -70,8 +78,8 @@ vec3 sheet(vec2 uv) {
 		out_to = normalize(mix(out_to, round_it, t) + round_it * 0.001);
 		vec3 d = vec3(out_to.x * sin(down), cos(down), out_to.y * sin(down));
 		p = item_at + d * mix(max(from, hug(d)), hug(d), t);
-		p.y = max(p.y, ground + 0.012);
 	}
+	p.y = max(p.y, ground + 0.012);
 	vec3 up = p - vec3(item_at.x, ground, item_at.z);
 	p.xz += rock * up.y;
 	return p;

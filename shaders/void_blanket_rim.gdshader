@@ -14,11 +14,13 @@ uniform float solid = 1.0;
 void vertex() {
 	vec3 n;
 	vec3 p = sheet_facing(UV, n);
+	// A pool's edge faces out along the ground, so its outline goes all round.
+	n = mix(n, vec3(cos(UV.x * 2.0 * PI), 0.0, sin(UV.x * 2.0 * PI)), pooled * opened * (1.0 - wrapped) * step(0.8, UV.y));
 	vec3 across = n - camera_back * dot(n, camera_back);
 	float theta;
 	vec3 right;
 	VERTEX = curve_point(p, theta, right) + across / max(length(across), 0.05) * grow * pixel_world_size;
-	VERTEX += camera_back * 0.03;  // clear of the ground it lies on
+	VERTEX += camera_back * (0.03 + forward);
 }
 
 void fragment() {
