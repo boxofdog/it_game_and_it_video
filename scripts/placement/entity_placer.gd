@@ -5,19 +5,21 @@ extends Node3D
 ## (one of WorldObjects.scenes) as a see-through purple ghost that takes the
 ## mouse cursor's place: the cursor hides and the ghost follows whatever is
 ## under it, snapped to its tile (pointing at the side of something puts it in
-## the tile beside). It tints red where it can't go: out of the Imp's reach,
-## somewhere WorldObjects won't take it (taken, reserved, a tree, uneven or
-## unsuitable ground), or where a character stands. Meanwhile the Imp is
-## frozen in place, moving it with his powers: arms held out toward it,
-## trembling, eyes on it, turning on the spot to keep it in front of him (see
-## GlbCharacterVisual's channel). Confirm (`place_confirm`) and it's placed
+## the tile beside). On a gamepad (InputMode.pad) the left stick slides it over
+## the ground instead, no further than he can reach or the screen shows. It
+## tints red where it can't go: out of the Imp's reach, somewhere WorldObjects
+## won't take it (taken, reserved, a tree, uneven or unsuitable ground), or
+## where a character stands. Meanwhile the Imp is frozen in place, moving it
+## with his powers: arms held out toward it, trembling, eyes on it, turning on
+## the spot to keep it in front of him (see GlbCharacterVisual's channel). Confirm (`place_confirm`) and it's placed
 ## for good through the grid's WorldObjects (saved with the world), landing
 ## solid with a thunk; cancel (`place_cancel`) to let it go.
 ##
 ## Structures (WorldObjects.STRUCTURES: ponds, later houses, bridges, the
 ## patron's pool) are placed from the map overlook instead: the camera flies
 ## up to look down over the map (IsoCamera.set_overlook; pan with the
-## movement controls, tilt while held, springing back), the Imp is hidden
+## movement controls, tilt while held, springing back; on a gamepad the ghost
+## stays in the middle of the view), the Imp is hidden
 ## and there's no reach limit. Kinds sunk into the ground (WorldObjects.
 ## INSETS) show their ghost through the ground over them. Clicking on a spot
 ## where only villagers are in the way shoos them: they jump, startled, and
@@ -30,6 +32,8 @@ signal cancelled
 signal shooed(villagers: Array)
 
 const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
+## Length (m) of each straight piece of a line of sight (see aim_at_screen).
+const SIGHT_PIECE := 1.5
 
 ## How far from the Imp (m, along the ground) he can put something.
 @export var reach := 8.0
@@ -43,6 +47,8 @@ const GHOST_SHADER := preload("res://shaders/placement_ghost.gdshader")
 @export var step_time := 0.33
 ## The ghost glides to each new tile rather than jumping (per second).
 @export var glide := 22.0
+## How fast the left stick slides it (m/s along the ground).
+@export var stick_speed := 6.0
 ## The ghost's see-through purple (alpha = how see-through).
 @export var ghost_tint := Color(0.58, 0.16, 1.0, 0.55)
 ## Follow the real mouse (off for tests, which aim it themselves).
@@ -60,6 +66,8 @@ var valid := false
 ## The tile it's over, and where it would stand (the middle of its base).
 var cell := Vector2i.ZERO
 var target := Vector3.ZERO
+## The point aimed at, before snapping to its tile.
+var _aim := Vector3.ZERO
 ## Quarter turns (WorldObjects' rotation; always 0 for now).
 var turns := 0
 var ghost: Node3D
@@ -86,6 +94,7 @@ var _step_left := 0.0
 var _step_length := 0.0
 var _step_from := 0.0
 var _step_turn := 0.0
+@onready var _modes := get_node(^"/root/InputMode")
 
 
 func _ready() -> void:
@@ -299,12 +308,13 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_player) or (_player.ragdoll and _player.ragdoll.limp):
 		cancel()
 		return
+	var vp := _player.get_viewport()
+	var cam := vp.get_camera_3d() as IsoCamera
 	var aimed := false
-	if follow_mouse and DisplayServer.get_name() != "headless":
-		var vp := _player.get_viewport()
-		var cam := vp.get_camera_3d()
-		if cam:
-			aimed = _aim_at_screen(cam, vp.get_mouse_position())
+	if cam and _modes.pad:
+		aimed = aim_at_screen(cam, vp.get_visible_rect().get_center()) if overlook else _aim_by_stick(cam, delta)
+	elif cam and follow_mouse and DisplayServer.get_name() != "headless":
+		aimed = aim_at_screen(cam, vp.get_mouse_position())
 	if not aimed:
 		valid = _fits(_grid())  # things move: shooed villagers clear off, others wander in
 	ghost.global_position = ghost.global_position.lerp(target, 1.0 - exp(-glide * delta))
@@ -350,23 +360,58 @@ func _channel(delta: float) -> void:
 	steps_taken += 1
 
 
-## Aim at whatever is under screen point `at` of camera `cam`.
-func aim_at_screen(cam: Camera3D, at: Vector2) -> void:
-	_aim_at_screen(cam, at)
-
-
-func _aim_at_screen(cam: Camera3D, at: Vector2) -> bool:
-	var from := cam.project_ray_origin(at)
-	var dir := cam.project_ray_normal(at)
-	var hit := _ray(from, from + dir * 200.0)
-	if hit:
-		aim_at_world(hit.position, hit.normal)
-		return true
-	var ground = Plane(Vector3.UP, _player.global_position.y).intersects_ray(from, dir)
-	if ground != null:
-		aim_at_world(ground)
-		return true
+## Aim at whatever is drawn under screen point `at` of camera `cam`; false if
+## that's nothing. The line of sight bends the other way to the drawn globe
+## through the flat world, so it's followed in short straight pieces.
+func aim_at_screen(cam: IsoCamera, at: Vector2) -> bool:
+	var pieces := ceili((cam.far - cam.near) / SIGHT_PIECE)
+	var from := cam.unbend(cam.project_position(at, cam.near))
+	for i in pieces:
+		var to := cam.unbend(cam.project_position(at, cam.near + (i + 1) * SIGHT_PIECE))
+		var hit := _ray(from, to)
+		if hit:
+			aim_at_world(hit.position, hit.normal)
+			return true
+		from = to
 	return false
+
+
+## The left stick slides the aim over the ground, along the screen, up and
+## down cliffs alike; false if it's at rest. It stays in his reach and wholly
+## on the screen, sliding along the edge when only part of the way is open.
+func _aim_by_stick(cam: IsoCamera, delta: float) -> bool:
+	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if stick.is_zero_approx():
+		_aim = target  # the next nudge starts from the middle of its tile
+		return false
+	var turned := Basis(Vector3.UP, cam.global_rotation.y)
+	var across := turned.x * stick.x
+	var along := turned.z * stick.y
+	for way: Vector3 in [across + along, across, along]:
+		var next := _aim + way * stick_speed * delta
+		if _stick_can_reach(cam, next):
+			aim_at_world(next)
+			return true
+	return false
+
+
+func _stick_can_reach(cam: IsoCamera, point: Vector3) -> bool:
+	if _from_him(point) < _from_him(_aim):
+		return true  # always back toward him, wherever the mouse had left it
+	var grid := _grid()
+	var middle := grid.cell_to_world(grid.world_to_cell(point))
+	if _from_him(middle) > reach:
+		return false
+	var screen := cam.get_viewport().get_visible_rect()
+	for i in 8:
+		if not screen.has_point(cam.unproject_position(cam.bend(middle + _footprint.get_endpoint(i)))):
+			return false
+	return true
+
+
+## How far `point` is from the Imp along the ground.
+func _from_him(point: Vector3) -> float:
+	return Vector2(point.x - _player.global_position.x, point.z - _player.global_position.z).length()
 
 
 ## Aim at a world point (on a surface with `normal`): the tile it's on, or,
@@ -376,6 +421,7 @@ func aim_at_world(point: Vector3, normal := Vector3.UP) -> void:
 	var side := Vector3(normal.x, 0.0, normal.z)
 	if side.length() > 0.7:
 		point += side.normalized() * 0.5 * WorldGrid.TILE_SIZE
+	_aim = point
 	cell = grid.world_to_cell(point)
 	target = grid.objects.footprint_center_world(grid, placing, cell, turns)
 	valid = _fits(grid)
@@ -387,8 +433,7 @@ func _fits(grid: WorldGrid) -> bool:
 	in_the_way.clear()
 	if not grid.objects.can_place(grid, placing, cell, turns):
 		return false
-	var flat := Vector2(target.x - _player.global_position.x, target.z - _player.global_position.z)
-	if flat.length() > reach and not overlook:
+	if _from_him(target) > reach and not overlook:
 		return false
 	# Clear of everyone (from the overlook, the hidden Imp steps aside instead).
 	_fit_query.transform = Transform3D(Basis(), target + _fit_offset)
@@ -444,11 +489,11 @@ func _step_aside(area: Rect2i) -> void:
 		_player.reset_physics_interpolation()
 
 
-## A ray that passes through characters.
+## A ray that passes through characters, and the grid's invisible barriers.
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(from, to)
-	var skip: Array[RID] = []
+	var skip: Array[RID] = [_grid().barrier_rid()]
 	for i in 6:
 		query.exclude = skip
 		var hit := space.intersect_ray(query)

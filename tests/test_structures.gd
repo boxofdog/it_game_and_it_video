@@ -110,8 +110,18 @@ func _initialize() -> void:
 	check(far_cell.x >= 0, "(found open ground out of his reach: %s)" % far_cell)
 	placer.aim_at_world(grid.cell_to_world(far_cell))
 	check(placer.valid, "no reach limit from up here (%.0f m from the Imp)" % grid.cell_to_world(far_cell).distance_to(stood))
-	placer.aim_at_screen(cam, cam.unproject_position(grid.cell_to_world(far_cell)))
+	placer.aim_at_screen(cam, cam.unproject_position(cam.bend(grid.cell_to_world(far_cell))))
 	check(placer.cell == far_cell, "the cursor aims through the overlook camera (%s)" % placer.cell)
+	var modes := root.get_node(^"/root/InputMode")
+	modes.set_pad(true)
+	Input.action_press(&"move_right")
+	for i in 30: await process_frame
+	Input.action_release(&"move_right")
+	for i in 10: await process_frame
+	var middle := cam.get_viewport().get_visible_rect().get_center()
+	var ghost_at := cam.unproject_position(cam.bend(placer.target))
+	check(ghost_at.distance_to(middle) < 0.08 * middle.y * 2.0, "on a gamepad it stays in the middle of the view as that pans (%.0f px off)" % ghost_at.distance_to(middle))
+	modes.set_pad(false)
 	placer.aim_at_world(grid.cell_to_world(Vector2i(32, 32)))
 	var lake_ok := placer.valid
 	check(not lake_ok or grid.get_kind(Vector2i(32, 32)) == WorldGrid.Kind.GRASS, "not where the ground won't take it")

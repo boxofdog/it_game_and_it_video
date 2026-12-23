@@ -96,6 +96,11 @@ var overlook_focus := Vector3.ZERO
 var tilt := 0.0
 ## Where the overlook may pan (world XZ), set by whoever turns it on.
 var overlook_bounds := Rect2()
+## The globe as drawn right now: where the bend starts from, the way up the
+## screen along the ground, and its radius (0 = flat).
+var _curve_origin := Vector3.ZERO
+var _curve_forward := Vector3.FORWARD
+var _curve_radius := 0.0
 var _drag_tilt := 0.0
 var _dragging := false
 
@@ -235,12 +240,12 @@ func _update_transform(k := NAN, b: Variant = null, target_pos: Variant = null) 
 
 
 func _update_world_curve(b: Basis, origin: Vector3, k: float, texel: float, target_pos: Vector3) -> void:
-	var forward := -b.z
-	forward.y = 0.0
-	RenderingServer.global_shader_parameter_set("curve_origin", origin)
-	RenderingServer.global_shader_parameter_set("curve_forward", forward.normalized())
-	var radius := lerpf(world_curve_radius, overlook_curve_radius, k)
-	RenderingServer.global_shader_parameter_set("curve_radius", radius if world_curve_enabled else 0.0)
+	_curve_origin = origin
+	_curve_forward = Vector3(-b.z.x, 0.0, -b.z.z).normalized()
+	RenderingServer.global_shader_parameter_set("curve_origin", _curve_origin)
+	RenderingServer.global_shader_parameter_set("curve_forward", _curve_forward)
+	_curve_radius = lerpf(world_curve_radius, overlook_curve_radius, k) if world_curve_enabled else 0.0
+	RenderingServer.global_shader_parameter_set("curve_radius", _curve_radius)
 	RenderingServer.global_shader_parameter_set("camera_back", b.z)
 	RenderingServer.global_shader_parameter_set("main_camera_position", global_position)
 	# Metres per low-res pixel (orthographic), for pixel-wide outlines.
@@ -248,6 +253,28 @@ func _update_world_curve(b: Basis, origin: Vector3, k: float, texel: float, targ
 		RenderingServer.global_shader_parameter_set("pixel_world_size", texel)
 	if target:
 		RenderingServer.global_shader_parameter_set("player_position", target_pos)
+
+
+## Where a point of the (flat) world is drawn on the tiny globe: the shaders'
+## curve_point (world_curve.gdshaderinc), less its touch-up along the crest.
+func bend(point: Vector3) -> Vector3:
+	if _curve_radius <= 0.0:
+		return point
+	var rel := point - _curve_origin
+	var along := rel.dot(_curve_forward)
+	var up := rel.y + _curve_radius
+	var round_it := along / _curve_radius
+	return point + _curve_forward * (sin(round_it) * up - along) + Vector3.UP * (cos(round_it) * up - up)
+
+
+## The point of the (flat) world that's drawn at `drawn`: bend, undone.
+func unbend(drawn: Vector3) -> Vector3:
+	if _curve_radius <= 0.0:
+		return drawn
+	var rel := drawn - _curve_origin
+	var along := rel.dot(_curve_forward)
+	var up := rel.y + _curve_radius
+	return drawn + _curve_forward * (atan2(along, up) * _curve_radius - along) + Vector3.UP * (Vector2(along, up).length() - up)
 
 
 ## A full-screen quad in front of the camera that draws the world's outline.

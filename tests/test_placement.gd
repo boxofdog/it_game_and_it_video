@@ -3,7 +3,9 @@ extends SceneTree
 ## The entity placer: a see-through ghost follows the (hidden) cursor, snapped
 ## to tiles, red where it can't go; the Imp is frozen, arms out toward it and
 ## trembling, eyes on it, turning on the spot; confirming places a solid world
-## object (WorldObjects, so it's saved), cancelling leaves nothing.
+## object (WorldObjects, so it's saved), cancelling leaves nothing. By a
+## cliff, every tile in sight can be pointed at; on a gamepad the left stick
+## slides the ghost, up and down the cliff too.
 
 var failures := 0
 
@@ -22,7 +24,7 @@ func _initialize() -> void:
 	var player: CharacterMotor = main.find_child("Player", true, false)
 	var grid: WorldGrid = main.find_child("WorldGrid", true, false)
 	var menu: DebugMenu = main.find_child("DebugMenu", true, false)
-	var cam := player.get_viewport().get_camera_3d()
+	var cam := player.get_viewport().get_camera_3d() as IsoCamera
 	var v := player.visual as GlbCharacterVisual
 	var sk: Skeleton3D = v.find_children("*", "Skeleton3D", true, false).front()
 	var follow: FollowThrough = sk.get_node("FollowThrough")
@@ -58,7 +60,7 @@ func _initialize() -> void:
 
 	# Aim through the camera at a tile two to the right of him.
 	var spot := grid.cell_to_world(Vector2i(29, 21))
-	placer.aim_at_screen(cam, cam.unproject_position(spot + Vector3(0.2, 0.0, -0.15)))
+	placer.aim_at_screen(cam, cam.unproject_position(cam.bend(spot + Vector3(0.2, 0.0, -0.15))))
 	check(placer.target.distance_to(spot) < 0.02, "aimed through the camera, it snaps to the tile centre on the ground (%s)" % placer.target)
 	check(placer.valid, "and fits there")
 	var stood := player.global_position
@@ -208,7 +210,7 @@ func _initialize() -> void:
 	print("Beside it")
 	placer.begin("test_cube")
 	var top := spot + Vector3(0.1, 0.8, 0.1)
-	placer.aim_at_screen(cam, cam.unproject_position(top))
+	placer.aim_at_screen(cam, cam.unproject_position(cam.bend(top)))
 	check(placer.cell == Vector2i(29, 21) and not placer.valid, "pointing at its top: that tile is taken")
 	placer.aim_at_world(spot + Vector3(0.0, 0.4, 0.0), Vector3.RIGHT)
 	check(placer.valid and placer.target.distance_to(grid.cell_to_world(Vector2i(30, 21))) < 0.02, "pointing at its side goes beside it")
@@ -230,6 +232,85 @@ func _initialize() -> void:
 		await process_frame
 		calm = maxf(calm, absf(follow.rebound))
 	check(calm < 1e-3, "his arms just ease down, no rebound: nothing was placed")
+
+	print("By a cliff")
+	root.size = Vector2i(1920, 1080)  # headless starts tiny and square
+	for i in 3: await process_frame
+	menu.clear_placed()
+	var modes := root.get_node(^"/root/InputMode")
+	var screen := cam.get_viewport().get_visible_rect()
+	for stand: Vector2i in [Vector2i(35, 13), Vector2i(35, 15)]:  # up top at the edge, and at its foot
+		var where := "from the top" if stand.y < 14 else "from the foot"
+		menu.teleport(stand)
+		for i in 60: await physics_frame
+		placer.begin("test_cube")
+		var missed: Array[Vector2i] = []
+		var seen := 0
+		for x in range(33, 42):  # clear of the ramps
+			for z in range(9, 20):
+				var tile := Vector2i(x, z)
+				var at := cam.unproject_position(cam.bend(grid.cell_to_world(tile)))
+				if screen.has_point(at):
+					seen += 1
+					if not placer.aim_at_screen(cam, at) or placer.cell != tile:
+						missed.append(tile)
+		check(seen > 60 and missed.is_empty(), "%s, pointing at any of the %d tiles in sight picks that tile (missed %s)" % [where, seen, missed])
+		var edge := Vector2i(36, 13)
+		placer.aim_at_screen(cam, cam.unproject_position(cam.bend(grid.cell_to_world(edge))))
+		check(placer.cell == edge and placer.valid, "%s, it fits right on the top edge" % where)
+		placer.aim_at_screen(cam, cam.unproject_position(cam.bend(grid.cell_to_world(edge) + Vector3(0.0, -0.6, 0.5))))
+		check(placer.cell == Vector2i(36, 14) and placer.valid, "%s, pointing at the cliff's face puts it at the foot" % where)
+		placer.cancel()
+
+	print("On a gamepad")
+	modes.set_pad(true)
+	var home := player.global_position
+	placer.begin("test_cube")
+	for i in 5: await process_frame
+	var began := placer.cell
+	check(began == grid.world_to_cell(home + Basis(Vector3.UP, player.facing_yaw) * Vector3.FORWARD * 2.0), "it starts in front of him and stays till the stick moves")
+	var right := Vector2(cam.global_basis.x.x, cam.global_basis.x.z).normalized()
+	for push: Array in [[&"move_right", right], [&"move_left", -right], [&"move_forward", right.rotated(-PI / 2.0)], [&"move_back", right.rotated(PI / 2.0)]]:
+		placer.aim_at_world(home)
+		var from := Vector2(home.x, home.z)
+		var jump := 0.0
+		var stayed := true
+		var last := placer.target
+		Input.action_press(push[0])
+		for i in 180:
+			await process_frame
+			jump = maxf(jump, Vector2(placer.target.x - last.x, placer.target.z - last.z).length())
+			last = placer.target
+			stayed = stayed and Vector2(last.x, last.z).distance_to(from) <= placer.reach and screen.has_point(cam.unproject_position(cam.bend(last))) \
+					and screen.has_point(cam.unproject_position(cam.bend(last + Vector3.UP * 0.8)))
+		Input.action_release(push[0])
+		var went := Vector2(placer.target.x, placer.target.z) - from
+		check(went.length() > 2.5 and absf(went.angle_to(push[1])) < deg_to_rad(20.0), "%s slides it that way along the screen (%.1f m)" % [push[0], went.length()])
+		check(jump < 1.5 and stayed, "a tile at a time, in his reach and all on the screen (biggest step %.2f m)" % jump)
+	check(player.global_position.distance_to(home) < 0.02, "without him moving")
+	placer.aim_at_world(home + Vector3(right.x, 0.0, right.y) * 12.0)
+	Input.action_press(&"move_left")
+	for i in 90: await process_frame
+	Input.action_release(&"move_left")
+	check(placer.valid, "left out of reach by the mouse, the stick can still bring it back")
+	placer.aim_at_world(grid.cell_to_world(Vector2i(37, 15)))
+	var levels := {}
+	Input.action_press(&"move_forward")
+	for i in 60:
+		await process_frame
+		levels[grid.get_level(placer.cell)] = true
+	Input.action_release(&"move_forward")
+	check(levels.size() == 2 and is_equal_approx(placer.target.y, grid.cell_to_world(Vector2i(37, 13)).y), "and right up the cliff")
+	placer.aim_at_world(grid.cell_to_world(Vector2i(36, 13)))
+	for i in 60: await process_frame
+	Input.action_press(&"place_confirm")
+	await process_frame
+	Input.action_release(&"place_confirm")
+	check(grid.objects.id_at(Vector2i(36, 13)) != "", "a cube set down on the top edge from below")
+	modes.set_pad(false)
+	menu.clear_placed()
+	menu.teleport(Vector2i(27, 21))
+	for i in 60: await physics_frame
 
 	print("Busy")
 	player.ragdoll.go_limp()

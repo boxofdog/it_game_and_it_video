@@ -221,6 +221,7 @@ var _tree := PackedByteArray()  # lone trees standing in the clearing
 var _mesh_instance: MeshInstance3D
 var _body: StaticBody3D
 var _collision: CollisionShape3D
+var _barriers: CollisionShape3D
 var _slabs: Array[CollisionShape3D] = []
 var _trees: MultiMeshInstance3D
 var _tree_body: StaticBody3D
@@ -653,6 +654,7 @@ func rebuild() -> void:
 	var terrain := _Builder.new()
 	var water := _Builder.new()
 	var collision := PackedVector3Array()
+	var barriers := PackedVector3Array()
 	var origin := _origin()
 	var holes := objects.insets(self)
 
@@ -727,15 +729,19 @@ func rebuild() -> void:
 							Vector3(p1.x, lo_y, p1.z), Vector3(p0.x, lo_y, p0.z), pond_color.lightened(0.2), normal)
 
 				# Invisible barrier: wherever heights jump, or you'd step from
-				# walkable ground into forest/river. Once per edge.
+				# walkable ground into forest/river. Once per edge. The part
+				# that can be seen, a cliff's face, is solid terrain under it.
 				if dir == Dir.EAST or dir == Dir.SOUTH or not in_bounds(ncell):
 					var lo := minf(minf(a0, a1), minf(b0, b1)) - 0.1
 					var hi := maxf(maxf(a0, a1), maxf(b0, b1)) + barrier_height
 					var w0 := Vector3(p0.x, lo, p0.z)
 					var w1 := Vector3(p1.x, lo, p1.z)
+					var m0 := Vector3(p0.x, maxf(a0, b0), p0.z)
+					var m1 := Vector3(p1.x, maxf(a1, b1), p1.z)
 					var w2 := Vector3(p1.x, hi, p1.z)
 					var w3 := Vector3(p0.x, hi, p0.z)
-					collision.append_array([w0, w1, w2, w0, w2, w3])
+					collision.append_array([w0, w1, m1, w0, m1, m0])
+					barriers.append_array([m0, m1, w2, m0, w2, w3])
 
 	for hole in holes:
 		_build_hole(terrain, hole)
@@ -747,10 +753,8 @@ func rebuild() -> void:
 		water.commit(mesh, _get_water_material())
 	_mesh_instance.mesh = mesh
 
-	var shape := ConcavePolygonShape3D.new()
-	shape.backface_collision = true
-	shape.set_faces(collision)
-	_collision.shape = shape
+	_collision.shape = _faces_shape(collision)
+	_barriers.shape = _faces_shape(barriers)
 	_build_slabs()
 
 	_build_trees()
@@ -761,6 +765,20 @@ func rebuild() -> void:
 		curve.apply_to(_mesh_instance)
 		curve.apply_to(_trees)
 	rebuilt.emit()
+
+
+static func _faces_shape(faces: PackedVector3Array) -> ConcavePolygonShape3D:
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	return shape
+
+
+## The invisible barriers' body, for rays that should only meet what can be
+## seen (whatever the player points at) to leave out.
+func barrier_rid() -> RID:
+	_ensure_nodes()
+	return (_barriers.get_parent() as StaticBody3D).get_rid()
 
 
 ## Back flat ground with solid boxes under its surface, so small or thin
@@ -1077,6 +1095,11 @@ func _ensure_nodes() -> void:
 	add_child(_body, false, Node.INTERNAL_MODE_FRONT)
 	_collision = CollisionShape3D.new()
 	_body.add_child(_collision)
+	var barrier_body := StaticBody3D.new()
+	barrier_body.name = "BarrierBody"
+	add_child(barrier_body, false, Node.INTERNAL_MODE_FRONT)
+	_barriers = CollisionShape3D.new()
+	barrier_body.add_child(_barriers)
 	_trees = MultiMeshInstance3D.new()
 	_trees.name = "Trees"
 	add_child(_trees, false, Node.INTERNAL_MODE_FRONT)
