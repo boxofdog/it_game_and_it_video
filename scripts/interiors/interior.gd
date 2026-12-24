@@ -4,10 +4,13 @@ extends Node3D
 ##
 ## Expected children:
 ##  - Entry: a Marker3D where the player appears, facing its -Z.
+##  - Threshold: a Marker3D on the floor at the foot of the door, facing its
+##    -Z into the room. As a wisp the Imp soaks through the door there.
 ##  - Exit: an Area3D the player walks into to leave; its +Z points out.
 ##  - Walls: any wall pieces. A wall whose outward side faces the camera
 ##    stops drawing (it still casts shadows and blocks), so the room reads
-##    as a cutaway from any camera turn.
+##    as a cutaway from any camera turn. The door goes with its wall; its
+##    frame, outside Walls, stays.
 
 ## The camera uses this while the player is inside (black surround, no fog).
 @export var environment: Environment
@@ -24,10 +27,9 @@ func entry_transform() -> Transform3D:
 	return ($Entry as Node3D).global_transform
 
 
-## Where the Imp seeps in as a pool: the doormat, facing into the room.
+## The foot of the door, facing into the room.
 func threshold_transform() -> Transform3D:
-	var into := -_exit.global_basis.z
-	return Transform3D(Basis.looking_at(Vector3(into.x, 0.0, into.z)), _exit.global_position)
+	return ($Threshold as Node3D).global_transform
 
 
 func _process(_delta: float) -> void:

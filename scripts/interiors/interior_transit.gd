@@ -9,8 +9,8 @@ extends Node
 ## vertices) and the sun is off, so a room needs no ceiling and only its own
 ## lights reach it. Leaving reverses it all and puts the player outside the
 ## door they came in by, facing out. One interior exists at a time and is
-## freed on the way out. The Imp can also seep in, as the pool his wisp
-## splashed into on the door (VoidBlanket, which carries on from `entered`).
+## freed on the way out. The Imp can also soak in through the door, as the pool
+## his wisp splashed into on it (VoidBlanket, which carries on from `entered`).
 ##
 ## Doors find it with `InteriorTransit.find_or_make()`, so any level with a
 ## house gets one without adding it to the scene.
@@ -56,7 +56,7 @@ func is_busy() -> bool:
 
 
 ## Go in through `door`: he's in the room, free to move, or `seeping` he's a
-## pool on its doormat and stays frozen for VoidBlanket to let go. Await it.
+## pool on its door and stays frozen for VoidBlanket to let go. Await it.
 func enter(door: HouseDoor, player: CharacterMotor, seeping := false) -> void:
 	if _busy or inside:
 		return

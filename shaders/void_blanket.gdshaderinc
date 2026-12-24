@@ -22,7 +22,8 @@ uniform float lumps = 0.0;  // jagged bulges, by this share of its size
 uniform float seed = 0.0;
 uniform float spikes = 0.0;  // 0 lumpy .. 1 those bulges blunt jags (the wisp)
 uniform float pooled = 0.0;  // 1: the spread sheet is a ragged pool, its middle drawn up from it first
-uniform vec3 wall = vec3(0.0);  // the way an upright pool faces, on a door (0: it's on the ground)
+uniform vec3 wall = vec3(0.0);  // the way a door faces that the pool's on (0: none). `over` is the foot of it
+uniform float poured = 0.0;  // the pool's middle: that far (metres) out along the ground from there, or below 0 up the door
 uniform float smear = 0.0;  // the pool drawn out along `way`, by this share
 uniform float flap = 1.0;  // how much the spread sheet ripples (0 still)
 uniform float forward = 0.0;  // drawn this far (metres) toward the camera, clear of what it lies on or is round
@@ -42,9 +43,16 @@ float hug(vec3 d) {
 	return r * (1.0 + lumps * jag - 0.16 * (1.0 - rounded) * (0.35 - 0.65 * min(d.y, 0.0)) * pow(1.0 - pleat, 2.0) * sin(acos(clamp(d.y, -1.0, 1.0))));
 }
 
-// A direction on the pool (y off what it lies on), as it lies in the world.
-vec3 lie(vec3 v) {
-	return wall == vec3(0.0) ? v : cross(vec3(0.0, 1.0, 0.0), wall) * v.x + wall * v.y - vec3(0.0, v.z, 0.0);
+// A point of the spread sheet, from its middle (y off what it lies on), out in
+// the world: on a door it clings to it, bending at its foot out over the ground.
+vec3 lay(vec3 v) {
+	if (wall == vec3(0.0)) {
+		return over + v;
+	}
+	vec3 up = vec3(0.0, 1.0, 0.0);
+	float down = poured + v.z;
+	vec3 off = normalize(mix(wall, up, smoothstep(-0.08, 0.08, down)));
+	return over + cross(up, wall) * v.x + wall * max(down, 0.0) + up * max(-down, 0.0) + off * max(v.y + 0.06, 0.012);
 }
 
 // How far round the item the sheet's swung, `s` of the way out to its rim (0..1).
@@ -65,8 +73,10 @@ vec3 sheet(vec2 uv) {
 	float along = dot(flat_at.xz, way);
 	flat_at.y += along * sin(reared);
 	flat_at.xz += way * along * (cos(reared) - 1.0 + smear);
-	vec3 p = over + lie(flat_at);
-	p += wall * max(-0.088 - dot(p - over, wall), 0.0);  // (`over` is 0.1 off it)
+	vec3 p = lay(flat_at);
+	if (wall != vec3(0.0)) {
+		round_it = cross(vec3(0.0, 1.0, 0.0), wall).xz * round_it.x + wall.xz * round_it.y;
+	}
 
 	if (wrapped > 0.0) {
 		// Swung round the item, never through it.
@@ -86,12 +96,14 @@ vec3 sheet(vec2 uv) {
 }
 
 // The sheet at `uv` (world, before the globe's bend) and which way it faces.
-vec3 sheet_facing(vec2 uv, out vec3 n) {
+// `outward` is along it, away from its middle.
+vec3 sheet_facing(vec2 uv, out vec3 n, out vec3 outward) {
 	vec2 d = vec2(0.012, 0.02);
 	uv.y = clamp(uv.y, 0.015, 0.985);
 	vec3 p = sheet(uv);
 	vec3 round_it = sheet(uv + vec2(d.x, 0.0)) - sheet(uv - vec2(d.x, 0.0));
 	vec3 down = sheet(uv + vec2(0.0, d.y)) - sheet(uv - vec2(0.0, d.y));
+	outward = length(down) > 1e-7 ? normalize(down) : vec3(0.0, 1.0, 0.0);
 	n = cross(down, round_it);
 	n = length(n) > 1e-7 ? -normalize(n) : vec3(0.0, 1.0, 0.0);
 	return p;

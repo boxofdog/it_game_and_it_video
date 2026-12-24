@@ -11,7 +11,8 @@ uniform vec3 edge : source_color = vec3(0.46, 0.2, 0.66);
 
 void vertex() {
 	vec3 n;
-	vec3 p = sheet_facing(UV, n);
+	vec3 outward;
+	vec3 p = sheet_facing(UV, n, outward);
 	float theta;
 	vec3 right;
 	VERTEX = curve_point(p, theta, right);

@@ -59,7 +59,7 @@ The village follows local real time. Terrain changes and placed objects persist.
 
 **Placement proposal.** The Imp channels a translucent purple preview with trembling hands, narrowed eyes and flaring smoke. He shuffles in place to face it. Blocked tiles turn red. On confirmation the object lands with a thunk and a wobble as he recoils and exhales.
 
-**Interior proposal.** The action button at a door dips to black and opens on a cutaway room, its near walls hidden. A wisp splats on the door, soaks in and seeps over the doormat, and the Imp oozes out of the puddle. Indoors is flat, lit by the room. The doormat leads out. A [seamless way in](DEV_IDEAS.md#open-design-questions) is open.
+**Interior proposal.** The action button at a door dips to black and opens on a cutaway room, its near walls hidden. A wisp splats on the door, soaks through, pours down its inside, and the Imp oozes out of the puddle. Indoors is flat, lit by the room. The doormat leads out. A [seamless way in](DEV_IDEAS.md#open-design-questions) is open.
 
 **Structure placement proposal.** For houses, bridges and the patron's pond, the camera rises to a nearly top-down isometric view. The Imp hides and there is no reach limit.
 

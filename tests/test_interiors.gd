@@ -2,8 +2,9 @@ extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_interiors.gd.
 ## The action button at the range house's front door takes the player inside a
 ## room (walking into it doesn't), and walking out over the doormat brings them
-## back out the same door. A wisp shot at the door splats on it, soaks in and
-## seeps into the room, where he oozes up out of the pool.
+## back out the same door. A wisp shot at the door splats on it, soaks in, comes
+## out of the inside of the door, pours down it to the floor and he oozes up out
+## of the pool.
 
 var failures := 0
 var player: CharacterMotor
@@ -74,7 +75,8 @@ func _initialize() -> void:
 		var toward := Vector2(w.x, w.z).normalized().dot(Vector2(cam.global_basis.z.x, cam.global_basis.z.z).normalized()) > 0.2
 		check(room.is_cut(wall) == toward, "%s wall %s" % [wall.name, "cut away (faces the camera)" if toward else "drawn"])
 		if toward: cut.append(wall.name)
-	check(cut.size() == 2, "two walls cut at the corner view (%s)" % ", ".join(cut))
+	check(cut.size() == 3 and "Door" in cut, "two walls cut at the corner view, the door with its own (%s)" % ", ".join(cut))
+	check((room.get_node("DoorFrame/Lintel") as Node3D).is_visible_in_tree(), "its frame stays")
 	for i in 10: await physics_frame
 
 	print("Walls hold")
@@ -111,6 +113,7 @@ func _initialize() -> void:
 		var biggest := 0.0
 		var last := Vector3.INF
 		var pooled := false
+		var pour := PackedFloat32Array()  # how far down and along the pool is
 		var formed_at := Vector3.INF
 		for i in 300:
 			await process_frame
@@ -122,6 +125,7 @@ func _initialize() -> void:
 				last = b._was_at
 			if b.phase == VoidBlanket.Phase.POOL:
 				pooled = pooled or (transit.inside != null and not player.visual.visible and b._mesh.visible)
+				pour.append(b._mats[0].get_shader_parameter("poured"))
 			if b.phase == VoidBlanket.Phase.FORM and formed_at == Vector3.INF:
 				formed_at = player.global_position
 			if b.phase == VoidBlanket.Phase.POPPED:
@@ -134,6 +138,10 @@ func _initialize() -> void:
 		if transit.inside == null:
 			break
 		var entry := transit.inside.entry_transform()
+		var threshold := transit.inside.threshold_transform().origin
+		var falling := range(1, pour.size()).all(func(k: int) -> bool: return pour[k] >= pour[k - 1])
+		check(b._mats[0].get_shader_parameter("over").distance_to(threshold) < 0.01 and is_equal_approx(pour[0], -0.75) and falling, "it comes out of the middle of the inside of the door and runs down it (from %.2f m)" % -pour[0])
+		check(absf(pour[-1] - threshold.distance_to(entry.origin)) < 0.1, "and out over the mat (%.2f m)" % pour[-1])
 		check(formed_at.distance_to(entry.origin) < 0.05 and player.global_position.distance_to(entry.origin) < 0.1, "he comes up out of it where anyone comes in")
 		check(player.visual.visible and not b._mesh.visible and not player.frozen and player.collision_layer != 0 and player.is_physics_processing(), "himself again, free to move")
 		check(absf(angle_difference(player.facing_yaw, atan2(entry.basis.z.x, entry.basis.z.z))) < 0.2, "facing into the room")

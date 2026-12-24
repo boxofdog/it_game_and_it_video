@@ -26,8 +26,9 @@ extends Node3D
 ## to land in his stride.
 ##
 ## Shot at a house's door (HouseDoor) it splats on that instead and soaks in,
-## the view dips to black as for any door (InteriorTransit), and the pool seeps
-## in over the doormat, wells up into a mound and he oozes up out of that.
+## the view dips to black as for any door (InteriorTransit), and the pool soaks
+## out of the other side of the door, pours down it and over the doormat, wells
+## up into a mound and he oozes up out of that.
 
 signal swallowed(item_id: StringName)
 signal finished
@@ -104,14 +105,15 @@ const ACROSS := 28
 @export var leap_speed := 2.7
 @export var form_pop := 0.16
 ## A door: half as wide as it splats on it (metres), seconds till it starts to
-## soak in, and to do it; then, inside, to seep in from the doormat and to ooze
-## up into himself; how far through that (0..1) he starts to bud, and the last
+## soak in, and to do it; then, inside, to soak out of the door, to pour down it
+## to where he stops, and to ooze up into himself; how far through that (0..1) he starts to bud, and the last
 ## of the pool's drawn up into him; and half the size of the mound he wells up
 ## as (metres).
 @export var splat_size := 0.42
 @export var splat_time := 0.14
 @export var soak_time := 0.25
-@export var seep_time := 0.45
+@export var seep_time := 0.3
+@export var pour_time := 0.5
 @export var ooze_time := 1.0
 @export var ooze_buds := 0.3
 @export var ooze_drained := 0.85
@@ -277,10 +279,13 @@ func _process(delta: float) -> void:
 				transit.enter(_door, _motor, true)
 				_door = null
 		Phase.POOL:
-			_slither(t)
-			_tell(&"wrapped", clampf(1.0 - t / splash_time, 0.0, 1.0) if _room == null else 0.0)
-			_tell(&"reach", pool_size * (lerpf(0.4, 1.0, 1.0 - pow(1.0 - minf(t / pool_time, 1.0), 2.0)) if _room == null else smoothstep(0.0, seep_time, t)))
-			if t >= (pool_time if _room == null else seep_time):
+			if _room:
+				_pour(t)
+			else:
+				_slither(t)
+				_tell(&"wrapped", clampf(1.0 - t / splash_time, 0.0, 1.0))
+				_tell(&"reach", pool_size * lerpf(0.4, 1.0, 1.0 - pow(1.0 - minf(t / pool_time, 1.0), 2.0)))
+			if t >= (pool_time if _room == null else seep_time + pour_time):
 				_let_go()
 				_here = null
 				if _leap > 0.0:  # he flies it himself, running on
@@ -392,7 +397,8 @@ func _place_lump() -> void:
 	_tell(&"seed", t * 2.5)
 	_tell(&"forward", 0.3 * (1.0 - himself))
 	if phase == Phase.FORM and _to != null:
-		_tell(&"over", Vector3(drawn.x, _down.y + _pool_high(), drawn.z))
+		if _room == null:
+			_tell(&"over", Vector3(drawn.x, _down.y + 0.1, drawn.z))
 
 
 ## Off as a wisp from where he is now.
@@ -472,7 +478,8 @@ func _splat() -> void:
 	var at := _door.front()
 	_tell(&"ground", _door.global_position.y)
 	_tell(&"wall", _door.out())
-	_tell(&"over", at + _door.out() * 0.1)
+	_tell(&"over", at + Vector3.DOWN * _end_high)
+	_tell(&"poured", -_end_high)
 	_tell(&"item_at", at + _door.out() * ball_size)
 	_tell(&"pooled", 1.0)
 	_tell(&"lumps", 0.0)
@@ -483,8 +490,8 @@ func _splat() -> void:
 		_head.burst(at + _door.out() * 0.1, 12, 4.2, trail_size, _door.out() * 0.6)
 
 
-## He's through, still a pool, on the doormat of `room`: over it to where
-## anyone else would come in.
+## He's through, still a pool, on the inside of the door of `room`: down it and
+## over to where anyone else would come in.
 func _seep_in(room: Interior) -> void:
 	if phase != Phase.SOAK:  # knocked out of it on the way
 		_motor.frozen = false
@@ -496,13 +503,13 @@ func _seep_in(room: Interior) -> void:
 	_way = _down.direction_to(_to)
 	_slide = _down.distance_to(_to)
 	_tell(&"ground", _down.y)
-	_tell(&"wall", Vector3.ZERO)
+	_tell(&"wall", _way)
+	_tell(&"over", _down)
 	_tell(&"flap", 0.2)
 	_tell(&"trail", 2.0)
-	_tell(&"way", Vector2(_way.x, _way.z))
-	_tell(&"reach", 0.0)
+	_tell(&"way", Vector2(0.0, 1.0))  # (down the door)
 	_tell(&"wrapped", 0.0)
-	_slither(0.0)
+	_pour(0.0)
 	_go(Phase.POOL)
 
 
@@ -512,19 +519,25 @@ func _airtime() -> float:
 
 
 ## The pool, and him in it, slid on `time` seconds from where it splashed: fast
-## at first, then at his own pace. Seeping in, it eases there.
+## at first, then at his own pace.
 func _slither(time: float) -> void:
 	var gone := func(x: float) -> float: return _pace * x + pool_slide * (1.0 - exp(-x / 0.07))
-	var share: float = gone.call(time) / gone.call(pool_time) if _room == null else smoothstep(0.0, seep_time, time)
-	_here = _down + _way * _slide * share
-	_tell(&"over", _here + Vector3.UP * _pool_high())
-	_tell(&"item_at", _here + Vector3.UP * (ball_size if _room == null else 0.0))
-	_tell(&"smear", 0.8 * exp(-time / 0.08) if _room == null else 0.5 * (1.0 - share))
+	_here = _down + _way * _slide * gone.call(time) / gone.call(pool_time)
+	_tell(&"over", _here + Vector3.UP * 0.1)
+	_tell(&"item_at", _here + Vector3.UP * ball_size)
+	_tell(&"smear", 0.8 * exp(-time / 0.08))
 
 
-## How high the pool's middle is (metres): seeping in, it's flat and quiet.
-func _pool_high() -> float:
-	return 0.1 if _room == null else 0.05
+## The pool `time` seconds after he's through the door: soaking out of it as big
+## as it went in, then down it, drawn out as it goes, and spreading on the floor.
+func _pour(time: float) -> void:
+	var u := clampf((time - seep_time) / pour_time, 0.0, 1.0)
+	var poured := lerpf(-_end_high, _slide, smoothstep(0.0, 1.0, u))
+	_here = _down + _way * maxf(poured, 0.0)
+	_tell(&"poured", poured)
+	_tell(&"item_at", _here)
+	_tell(&"reach", lerpf(splat_size * smoothstep(0.0, seep_time, time), pool_size, u * u))
+	_tell(&"smear", 0.6 * sin(PI * u))
 
 
 ## The camera follows him, so he's carried along with it.

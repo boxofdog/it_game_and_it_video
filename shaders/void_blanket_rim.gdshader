@@ -13,9 +13,10 @@ uniform float solid = 1.0;
 
 void vertex() {
 	vec3 n;
-	vec3 p = sheet_facing(UV, n);
+	vec3 outward;
+	vec3 p = sheet_facing(UV, n, outward);
 	// A pool's edge faces out along what it's on, so its outline goes all round.
-	n = mix(n, lie(vec3(cos(UV.x * 2.0 * PI), 0.0, sin(UV.x * 2.0 * PI))), pooled * (1.0 - swung(UV.y)) * step(0.8, UV.y));
+	n = mix(n, outward, pooled * (1.0 - swung(UV.y)) * step(0.8, UV.y));
 	vec3 across = n - camera_back * dot(n, camera_back);
 	float theta;
 	vec3 right;
