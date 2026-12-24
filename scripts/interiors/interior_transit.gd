@@ -47,6 +47,12 @@ static func find_or_make(near: Node) -> InteriorTransit:
 	return found
 
 
+## Whether the player's outside, in `near`'s world, and not on the way in or out.
+static func outdoors(near: Node) -> bool:
+	var transit := near.get_tree().get_first_node_in_group(GROUP) as InteriorTransit
+	return transit == null or not (transit.inside or transit._busy)
+
+
 func _enter_tree() -> void:
 	add_to_group(GROUP)
 

@@ -1,5 +1,6 @@
 extends Control
-## Only the doodle fades. The shortcut stays readable mid-stride.
+## The doodle fades mid-stride and the ability shortcut stays readable. That
+## only fades where abilities don't work.
 
 @onready var _map: TextureRect = $Map
 @onready var _picker: AbilityPicker = $"../AbilityPicker"
@@ -7,6 +8,7 @@ extends Control
 @onready var _controller := get_tree().get_first_node_in_group(&"player").get_node(^"Controller")
 var _previous: Vector3
 var _fade_delay := 0.0
+var _slot := 1.0  # how solid the ability shortcut is
 
 
 func _ready() -> void:
@@ -26,23 +28,25 @@ func _physics_process(delta: float) -> void:
 	var moving := _fade_delay > 0.0
 	var was := _map.modulate.a
 	_map.modulate.a = move_toward(_map.modulate.a, 0.0 if moving else 1.0, delta / (0.2 if moving else 0.32))
-	if was != _map.modulate.a:
+	var slot := _slot
+	_slot = move_toward(_slot, 1.0 if _picker.available() else 0.25, delta / 0.2)
+	if was != _map.modulate.a or slot != _slot:
 		queue_redraw()
 
 
 func _draw() -> void:
 	var slot := Rect2(308, 100, 94, 94)
-	var ink := WheelPicker.LINE
-	var paper := WheelPicker.CREAM
+	var ink := Color(WheelPicker.LINE, _slot)
+	var paper := Color(WheelPicker.CREAM, _slot)
 	var font := get_theme_default_font()
 	draw_rect(slot, ink)
 	draw_rect(slot.grow(-4), paper)
 	var icon := _picker.last_icon()
 	if icon:
-		draw_texture_rect(icon, slot.grow(-7), false)
+		draw_texture_rect(icon, slot.grow(-7), false, Color(1.0, 1.0, 1.0, _slot))
 	else:
 		draw_string(font, Vector2(308, 163), "?", HORIZONTAL_ALIGNMENT_CENTER, 94, 50, ink)
-	_keycap("ability", 410, ink, paper)
+	_keycap("ability", 410, ink, paper, _slot)
 	_keycap("world_map", 288, ink, paper, _map.modulate.a)
 
 

@@ -129,6 +129,12 @@ func is_open() -> bool:
 	return _open
 
 
+## Whether what's on it can be done now (the hints and corner HUD follow it).
+func available() -> bool:
+	var controller := _controller()
+	return controller != null and _allowed(controller)
+
+
 func last_icon() -> Texture2D:
 	return icon_of(_last) if _last >= 0 else null
 
@@ -180,6 +186,8 @@ func _process(delta: float) -> void:
 			_finish(true)
 		else:
 			_latched = true
+	if _open and not available():
+		close()  # (gone indoors with it up)
 	if _open:
 		_held += delta
 	if _open and style == Style.RADIAL:
@@ -229,10 +237,9 @@ static func _clicked(event: InputEvent, button: MouseButton) -> bool:
 
 
 func _can_open() -> bool:
-	var controller := _controller()
-	if get_tree().paused or controller == null or not _allowed(controller):
+	if get_tree().paused or not available():
 		return false
-	var cam := controller.get_viewport().get_camera_3d() as IsoCamera
+	var cam := _controller().get_viewport().get_camera_3d() as IsoCamera
 	if cam and cam.showing_map():
 		return false
 	for other in get_tree().get_nodes_in_group(&"wheel_picker"):
@@ -249,8 +256,7 @@ func _finish(confirm := false) -> void:
 	if pick < 0:
 		return
 	var id := id_of(pick)
-	var controller := _controller()
-	if controller and _allowed(controller) and _do(id, controller.motor):
+	if available() and _do(id, _controller().motor):
 		_last = pick
 	chosen.emit(id)
 

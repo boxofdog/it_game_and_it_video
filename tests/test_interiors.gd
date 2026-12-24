@@ -4,7 +4,7 @@ extends SceneTree
 ## room (walking into it doesn't), and walking out over the doormat brings them
 ## back out the same door. A wisp shot at the door splats on it, soaks in, comes
 ## out of the inside of the door, pours down it to the floor and he oozes up out
-## of the pool.
+## of the pool. No abilities work in there, and their picker won't come up.
 
 var failures := 0
 var player: CharacterMotor
@@ -79,6 +79,26 @@ func _initialize() -> void:
 	check((room.get_node("DoorFrame/Lintel") as Node3D).is_visible_in_tree(), "its frame stays")
 	for i in 10: await physics_frame
 
+	print("No abilities indoors")
+	var picker := main.find_child("AbilityPicker", true, false) as AbilityPicker
+	var brain := villager.get_node("Brain") as VillagerBrain
+	var home := villager.global_position
+	brain.process_mode = Node.PROCESS_MODE_DISABLED  # (it'd stay home)
+	villager.teleport(player.global_position + Vector3(1.2, 0.05, -1.0))
+	for i in 5: await physics_frame
+	check(player.hands.can_act() and player.is_on_floor() and player.global_position.distance_to(villager.global_position) < Abilities.REACH, "he's free to, with a villager in reach")
+	var used := range(Abilities.count()).filter(func(i: int) -> bool: return Abilities.use(player, Abilities.id_of(i)))
+	check(used.is_empty() and not brain.is_being_subjugated() and not (player.get_node("Stash") as VoidStash).busy, "none of them does anything")
+	picker._last = 0
+	await _key(KEY_G, true)
+	var up := picker.is_open()
+	await _key(KEY_G, false)
+	check(not up and not picker.is_open() and not brain.is_being_subjugated(), "holding or tapping the ability button doesn't either")
+	picker._last = -1
+	check(not "abilities" in hint.text and "emote" in hint.text, "and the hints don't offer them")
+	villager.teleport(home)
+	brain.process_mode = Node.PROCESS_MODE_INHERIT
+
 	print("Walls hold")
 	var start := player.global_position
 	await _steer(Vector3(-1, 0, 0), 180)
@@ -99,6 +119,15 @@ func _initialize() -> void:
 	for i in 60: await physics_frame
 	check(transit.inside == null, "standing there doesn't go straight back in")
 	check(not is_instance_valid(room), "the room is freed")
+	await _key(KEY_G, true)
+	check(picker.is_open(), "the ability button's back")
+	transit.enter(door, player)
+	for i in 3: await process_frame
+	check(not picker.is_open(), "their picker goes away if he goes in with it up")
+	await _key(KEY_G, false)
+	for i in 60: await physics_frame
+	await _steer(Vector3(0, 0, 1), 150)
+	check(transit.inside == null and "abilities" in hint.text, "and they're offered again outside")
 
 	print("As a wisp")
 	var stash := player.get_node("Stash") as VoidStash
@@ -179,12 +208,19 @@ func _action() -> void:
 	var controller := player.get_node("Controller")
 	controller.process_mode = Node.PROCESS_MODE_INHERIT
 	for down: bool in [true, false]:
-		var e := InputEventKey.new()
-		e.physical_keycode = KEY_SPACE
-		e.pressed = down
-		Input.parse_input_event(e)
-		for i in 2: await process_frame
+		await _key(KEY_SPACE, down)
 	controller.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Sent from a process frame (one sent from a physics frame lands a frame
+## later), then given two frames to take.
+func _key(code: Key, down: bool) -> void:
+	await process_frame
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+	for i in 2: await process_frame
 
 
 func _finish() -> void:

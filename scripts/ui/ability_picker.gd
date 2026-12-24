@@ -1,9 +1,9 @@
 class_name AbilityPicker
 extends WheelPicker
 ## The ability picker: Abilities.LIST on the ability button (the left trigger
-## on a gamepad, G on mouse and keyboard). They're the Imp's alone: it won't
-## come up while the controls drive a villager. How picking works:
-## WheelPicker.
+## on a gamepad, G on mouse and keyboard). They're the Imp's alone, and only
+## work outdoors: it won't come up while the controls drive a villager or he's
+## in a house. How picking works: WheelPicker.
 
 
 func _init() -> void:
@@ -22,7 +22,7 @@ func id_of(i: int) -> StringName:
 
 
 func _allowed(controller: Node) -> bool:
-	return controller.motor == controller.imp
+	return controller.motor == controller.imp and Abilities.work_here(controller.imp)
 
 
 func _do(id: StringName, who: CharacterMotor) -> bool:

@@ -18,6 +18,7 @@ const MOUSE := {MOUSE_BUTTON_LEFT: "LMB", MOUSE_BUTTON_RIGHT: "RMB", MOUSE_BUTTO
 @onready var _emotes: EmotePicker = $"../EmotePicker"
 var _mode := Mode.EXPLORE
 var _at_door := false
+var _can_cast := true
 
 
 func _ready() -> void:
@@ -34,8 +35,10 @@ func _process(_delta: float) -> void:
 	elif _abilities.is_showing() or _emotes.is_showing():
 		next = Mode.PICK
 	var at_door := next == Mode.EXPLORE and HouseDoor.at(_controller.motor) != null
-	if next != _mode or at_door != _at_door:
+	var can_cast := _abilities.available()
+	if next != _mode or at_door != _at_door or can_cast != _can_cast:
 		_mode = next
+		_can_cast = can_cast
 		_at_door = at_door
 		_refresh()
 
@@ -76,8 +79,9 @@ func _refresh() -> void:
 			hints.append(binding("use_item") + (" enter" if _at_door else " take/use"))
 			hints.append(binding("pick_up") + " stash/drop")
 			hints.append(binding("emote") + " emote")
-			var ability := binding("ability")
-			hints.append(ability + " hold abilities · tap repeat" if _abilities.can_repeat() else ability + " abilities")
+			if _can_cast:
+				var ability := binding("ability")
+				hints.append(ability + " hold abilities · tap repeat" if _abilities.can_repeat() else ability + " abilities")
 			hints.append("mind the deep water")
 		else:
 			if _mode == Mode.OVERLOOK:

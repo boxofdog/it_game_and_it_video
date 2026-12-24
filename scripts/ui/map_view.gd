@@ -23,13 +23,8 @@ func _ready() -> void:
 	_edge.shader = preload("res://shaders/map_edge.gdshader")
 
 
-func _outdoors() -> bool:
-	var transit := get_tree().get_first_node_in_group(InteriorTransit.GROUP) as InteriorTransit
-	return not transit or (not transit.inside and not transit.is_busy())
-
-
 func _can_open() -> bool:
-	if not _outdoors() or _placer.is_placing() or _imp.get_node("Controller").picking:
+	if not InteriorTransit.outdoors(self) or _placer.is_placing() or _imp.get_node("Controller").picking:
 		return false
 	# Let a build-mode descent finish. A map descent can reverse immediately.
 	return _camera.showing_map() or _camera.overlook_weight == 0.0
@@ -69,7 +64,7 @@ func _process(_delta: float) -> void:
 		if visible:
 			_show_hud(true)
 		return
-	if not _outdoors():
+	if not InteriorTransit.outdoors(self):
 		dismiss()
 		return
 	if not visible:

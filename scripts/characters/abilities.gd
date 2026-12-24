@@ -12,6 +12,8 @@ extends RefCounted
 ## - Wisp: turns into a wisp of void and shoots off the way he's going (or
 ##   facing), over rivers and up cliffs, to the furthest spot in reach he can
 ##   stand on (VoidBlanket.shoot, WispPath).
+##
+## None of them work indoors (owner's rule).
 
 const LIST: Array[StringName] = [&"subjugate", &"place_block", &"cleanse", &"wisp"]
 ## How far (m, along the ground) a villager can be for him to subjugate or
@@ -27,10 +29,15 @@ static func id_of(i: int) -> StringName:
 	return LIST[i]
 
 
-## `imp` uses ability `id`: false if nothing came of it (nobody in reach,
-## or he's not free to: limp, frozen, rising or in the air).
+## Whether abilities work where `imp` is.
+static func work_here(imp: CharacterMotor) -> bool:
+	return InteriorTransit.outdoors(imp)
+
+
+## `imp` uses ability `id`: false if nothing came of it (nobody in reach, he's
+## indoors, or he's not free to: limp, frozen, rising or in the air).
 static func use(imp: CharacterMotor, id: StringName) -> bool:
-	if imp == null or not imp.hands.can_act() or not imp.is_on_floor():
+	if imp == null or not work_here(imp) or not imp.hands.can_act() or not imp.is_on_floor():
 		return false
 	match id:
 		&"subjugate":
