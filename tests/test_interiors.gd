@@ -1,7 +1,9 @@
 extends SceneTree
 ## Run with --headless --fixed-fps 60 -s res://tests/test_interiors.gd.
-## Walking into the range house's front door takes the player inside a room
-## and walking out its doormat brings them back out the same door.
+## The action button at the range house's front door takes the player inside a
+## room (walking into it doesn't), and walking out over the doormat brings them
+## back out the same door. A wisp shot at the door splats on it, soaks in and
+## seeps into the room, where he oozes up out of the pool.
 
 var failures := 0
 var player: CharacterMotor
@@ -37,10 +39,24 @@ func _initialize() -> void:
 	check(transit == null or transit.inside == null, "walking across the door front doesn't go in")
 
 	print("Going in")
+	var hint := main.get_node("UI/Scaled/ControlsHint") as Label
+	player.teleport(front + out)
+	player.facing_yaw = atan2(out.x, out.z)
+	for i in 5: await physics_frame
+	check(HouseDoor.at(player) == null and not "enter" in hint.text, "too far off to go in")
 	player.teleport(front)
 	await _steer(-out, 120)
 	transit = tree_transit()
-	check(transit != null and transit.inside != null, "walking into the door goes inside")
+	check(transit == null or transit.inside == null, "walking into the door doesn't go inside")
+	check("LMB/Space enter" in hint.text, "the hints offer to go in")
+	player.facing_yaw = atan2(-out.x, -out.z)
+	await _action()
+	check(tree_transit() == null or not tree_transit().is_busy(), "nor does the action button with his back to it")
+	player.facing_yaw = atan2(out.x, out.z)
+	await _action()
+	for i in 60: await physics_frame
+	transit = tree_transit()
+	check(transit != null and transit.inside != null and not player.frozen, "the action button at the door goes inside")
 	if transit == null or transit.inside == null:
 		_finish()
 		return
@@ -81,6 +97,60 @@ func _initialize() -> void:
 	for i in 60: await physics_frame
 	check(transit.inside == null, "standing there doesn't go straight back in")
 	check(not is_instance_valid(room), "the room is freed")
+
+	print("As a wisp")
+	var stash := player.get_node("Stash") as VoidStash
+	var b := stash.blanket
+	for from: Array in [["from across the yard", 4.5, 0.0], ["at a slant", 3.0, 1.6], ["right at the door", 0.5, 0.0]]:
+		player.teleport(door.global_position + out * from[1] + side * from[2] + Vector3.UP * 0.05)
+		var to := door.global_position - player.global_position
+		player.facing_yaw = atan2(-to.x, -to.z)
+		for i in 10: await physics_frame
+		check(Abilities.use(player, &"wisp") and b._door == door, "%s, off to the door" % from[0])
+		var phases := []
+		var biggest := 0.0
+		var last := Vector3.INF
+		var pooled := false
+		var formed_at := Vector3.INF
+		for i in 300:
+			await process_frame
+			if phases.is_empty() or phases[-1] != b.phase:
+				phases.append(b.phase)
+			if b.phase == VoidBlanket.Phase.SHOOT:
+				if last != Vector3.INF:
+					biggest = maxf(biggest, b._was_at.distance_to(last))
+				last = b._was_at
+			if b.phase == VoidBlanket.Phase.POOL:
+				pooled = pooled or (transit.inside != null and not player.visual.visible and b._mesh.visible)
+			if b.phase == VoidBlanket.Phase.FORM and formed_at == Vector3.INF:
+				formed_at = player.global_position
+			if b.phase == VoidBlanket.Phase.POPPED:
+				break
+		var P := VoidBlanket.Phase
+		var hit := b._path.sample_baked(b._path.get_baked_length()).distance_to(door.front())
+		check(phases == [P.MELT, P.CURL, P.SHOOT, P.SOAK, P.POOL, P.FORM, P.POPPED], "melts, shoots, soaks in, seeps through and oozes out")
+		check(hit < 0.15 and biggest < 0.4, "onto the door itself (%.2f m from its middle, %.2f m a frame at most)" % [hit, biggest])
+		check(pooled and transit.inside != null, "a pool in the room before he's himself")
+		if transit.inside == null:
+			break
+		var entry := transit.inside.entry_transform()
+		check(formed_at.distance_to(entry.origin) < 0.05 and player.global_position.distance_to(entry.origin) < 0.1, "he comes up out of it where anyone comes in")
+		check(player.visual.visible and not b._mesh.visible and not player.frozen and player.collision_layer != 0 and player.is_physics_processing(), "himself again, free to move")
+		check(absf(angle_difference(player.facing_yaw, atan2(entry.basis.z.x, entry.basis.z.z))) < 0.2, "facing into the room")
+		for i in 60: await physics_frame
+		check(not stash.busy and not transit.is_busy(), "all done")
+		await _steer(Vector3(0, 0, 1), 150)
+		check(transit.inside == null, "and out he walks")
+	player.teleport(door.global_position + side * 2.0 + out * 3.0 + Vector3.UP * 0.05)
+	check(HouseDoor.in_line(player, -out, 6.0) == null, "aimed past the door, it's no way in")
+	check(HouseDoor.in_line(player, out, 6.0) == null, "nor facing away")
+	player.teleport(door.global_position + out * 8.0 + Vector3.UP * 0.05)
+	check(HouseDoor.in_line(player, -out, 6.0) == null, "nor from too far off")
+	villager.get_node("Brain").process_mode = Node.PROCESS_MODE_DISABLED  # (it'd stay home)
+	villager.teleport(door.global_position + out * 1.5 + Vector3.UP * 0.05)
+	player.teleport(door.global_position + out * 4.0 + Vector3.UP * 0.05)
+	for i in 3: await physics_frame
+	check(HouseDoor.in_line(player, -out, 6.0) == null, "nor with someone in the way")
 	_finish()
 
 
@@ -94,6 +164,19 @@ func _steer(dir: Vector3, frames: int) -> void:
 		await physics_frame
 	player.move_direction = Vector3.ZERO
 	for i in 40: await physics_frame
+
+
+## Press and let go of the action button (his controller listening just then).
+func _action() -> void:
+	var controller := player.get_node("Controller")
+	controller.process_mode = Node.PROCESS_MODE_INHERIT
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_SPACE
+		e.pressed = down
+		Input.parse_input_event(e)
+		for i in 2: await process_frame
+	controller.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _finish() -> void:

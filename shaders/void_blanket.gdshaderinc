@@ -1,6 +1,6 @@
 // The Imp as a blanket of void (see scripts/characters/void_blanket.gd): one
 // sheet, a disc moved between two shapes: spread out (a square blanket in the
-// air, or a ragged pool on the ground) and wrapped right round something (a
+// air, or a ragged pool on the ground or a door) and wrapped right round something (a
 // large item, or his own trunk, as a lump). Shared by the black itself
 // (void_blanket.gdshader) and its purple outline (void_blanket_rim.gdshader),
 // so they always agree. UV: x round the disc, y middle (0) to rim (1).
@@ -16,12 +16,15 @@ uniform vec3 item_at = vec3(0.0);  // the item's middle
 uniform vec3 item_half = vec3(0.4);  // half its size
 uniform float ground = 0.0;
 uniform float wrapped = 0.0;  // 0 spread out .. 1 wrapped round the item
+uniform float trail = 0.5;  // how far its rim lags behind its middle in wrapping
 uniform float rounded = 0.0;  // 0 the item's own box .. 1 a ball
 uniform float lumps = 0.0;  // jagged bulges, by this share of its size
 uniform float seed = 0.0;
 uniform float spikes = 0.0;  // 0 lumpy .. 1 those bulges blunt jags (the wisp)
 uniform float pooled = 0.0;  // 1: the spread sheet is a ragged pool, its middle drawn up from it first
+uniform vec3 wall = vec3(0.0);  // the way an upright pool faces, on a door (0: it's on the ground)
 uniform float smear = 0.0;  // the pool drawn out along `way`, by this share
+uniform float flap = 1.0;  // how much the spread sheet ripples (0 still)
 uniform float forward = 0.0;  // drawn this far (metres) toward the camera, clear of what it lies on or is round
 uniform vec2 rock = vec2(0.0);  // tipped over (radians, along X and Z)
 
@@ -39,6 +42,16 @@ float hug(vec3 d) {
 	return r * (1.0 + lumps * jag - 0.16 * (1.0 - rounded) * (0.35 - 0.65 * min(d.y, 0.0)) * pow(1.0 - pleat, 2.0) * sin(acos(clamp(d.y, -1.0, 1.0))));
 }
 
+// A direction on the pool (y off what it lies on), as it lies in the world.
+vec3 lie(vec3 v) {
+	return wall == vec3(0.0) ? v : cross(vec3(0.0, 1.0, 0.0), wall) * v.x + wall * v.y - vec3(0.0, v.z, 0.0);
+}
+
+// How far round the item the sheet's swung, `s` of the way out to its rim (0..1).
+float swung(float s) {
+	return smoothstep(0.0, 1.0, clamp(wrapped * (1.0 + trail) - trail * s, 0.0, 1.0));
+}
+
 vec3 sheet(vec2 uv) {
 	float a = uv.x * 2.0 * PI;
 	float s = uv.y;
@@ -48,15 +61,16 @@ vec3 sheet(vec2 uv) {
 	float far = s * reach * mix(1.0, 1.0 / max(abs(round_it.x), abs(round_it.y)), 0.85 * s * (1.0 - pooled));
 	far *= 1.0 + pooled * s * (0.13 * sin(a * 5.0 + TIME * 17.0) + 0.08 * sin(a * 8.0 - TIME * 11.0));
 	vec3 flat_at = vec3(round_it.x * far, 0.0, round_it.y * far);
-	flat_at.y = 0.09 * s * sin(a * 5.0 + TIME * 26.0) - 0.42 * far * far;
+	flat_at.y = 0.09 * flap * s * sin(a * 5.0 + TIME * 26.0) - 0.42 * far * far;
 	float along = dot(flat_at.xz, way);
 	flat_at.y += along * sin(reared);
 	flat_at.xz += way * along * (cos(reared) - 1.0 + smear);
-	vec3 p = over + flat_at;
+	vec3 p = over + lie(flat_at);
+	p += wall * max(-0.088 - dot(p - over, wall), 0.0);  // (`over` is 0.1 off it)
 
 	if (wrapped > 0.0) {
 		// Swung round the item, never through it.
-		float t = smoothstep(0.0, 1.0, clamp(wrapped * 1.5 - 0.5 * s, 0.0, 1.0));
+		float t = swung(s);
 		vec3 rel = p - item_at;
 		float from = length(rel);
 		float down = mix(acos(clamp(rel.y / max(from, 0.001), -1.0, 1.0)), s * PI, t);

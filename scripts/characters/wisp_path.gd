@@ -59,6 +59,16 @@ static func arc(motor: CharacterMotor, from: Vector3, to: Vector3, least: float,
 	return path
 
 
+## Straight from `from` to `to` in an arc `high` metres high in the middle.
+static func lob(from: Vector3, to: Vector3, high: float) -> Curve3D:
+	var path := Curve3D.new()
+	path.bake_interval = 0.05
+	for i in 13:
+		var u := i / 12.0
+		path.add_point(from.lerp(to, u) + Vector3.UP * 4.0 * high * u * (1.0 - u))
+	return path
+
+
 ## The ground under `at` if he can stand there (null if not): dry, open, clear
 ## of walls, trees and people, and level for `room` metres round.
 static func _spot(motor: CharacterMotor, grid: WorldGrid, at: Vector3, room: float) -> Variant:

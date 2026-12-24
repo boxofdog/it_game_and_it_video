@@ -24,6 +24,10 @@ extends Node3D
 ## From a stand he rises straight up; the faster he was going, the more he
 ## leaps forward as he takes shape, already running (back bent, head ducked),
 ## to land in his stride.
+##
+## Shot at a house's door (HouseDoor) it splats on that instead and soaks in,
+## the view dips to black as for any door (InteriorTransit), and the pool seeps
+## in over the doormat, wells up into a mound and he oozes up out of that.
 
 signal swallowed(item_id: StringName)
 signal finished
@@ -99,8 +103,21 @@ const ACROSS := 28
 @export var pool_slide := 0.6
 @export var leap_speed := 2.7
 @export var form_pop := 0.16
+## A door: half as wide as it splats on it (metres), seconds till it starts to
+## soak in, and to do it; then, inside, to seep in from the doormat and to ooze
+## up into himself; how far through that (0..1) he starts to bud, and the last
+## of the pool's drawn up into him; and half the size of the mound he wells up
+## as (metres).
+@export var splat_size := 0.42
+@export var splat_time := 0.14
+@export var soak_time := 0.25
+@export var seep_time := 0.45
+@export var ooze_time := 1.0
+@export var ooze_buds := 0.3
+@export var ooze_drained := 0.85
+@export var mound := Vector3(0.3, 0.04, 0.3)
 
-enum Phase { NONE, MELT, FLY, WRAP, CRUSH, BALL, CURL, SHOOT, POOL, FORM, POPPED }
+enum Phase { NONE, MELT, FLY, WRAP, CRUSH, BALL, CURL, SHOOT, SOAK, POOL, FORM, POPPED }
 
 var phase := Phase.NONE
 ## How far through the phase he is, in seconds.
@@ -131,6 +148,9 @@ var _down := Vector3.ZERO  # where it splashes, and how far it slides from there
 var _slide := 0.0
 var _leap := 0.0  # how fast he leaps up out of it (m/s)
 var _landed := false
+var _door: HouseDoor  # the door he's shot at (null: none)
+var _room: Interior  # and the room he's seeping into, once he's through
+var _end_high := 0.0  # how high the wisp ends up over his feet (metres)
 var _buds: VoidBuds  # his body, as it melts and takes shape
 var _lump_half := Vector3.ZERO
 var _lump_at := Vector3.ZERO
@@ -179,7 +199,15 @@ func shoot() -> bool:
 	_way = steer.normalized() if steer.length() > 0.1 else _motor.hands.facing()
 	_pace = maxf(Vector3(_motor.velocity.x, 0.0, _motor.velocity.z).dot(_way), 0.0) if steer.length() > 0.1 else 0.0
 	_leap = leap_speed * minf(_pace / _motor.sprint_speed, 1.0)
-	_to = WispPath.landing(_motor, _way, wisp_reach + _pace * _airtime(), wisp_furthest, pool_size)
+	_room = null
+	_door = HouseDoor.in_line(_motor, _way, wisp_reach)
+	if _door:
+		_leap = 0.0
+		_to = _door.global_position
+		var to := _door.front() - _motor.global_position
+		_way = Vector3(to.x, 0.0, to.z).normalized()
+	else:
+		_to = WispPath.landing(_motor, _way, wisp_reach + _pace * _airtime(), wisp_furthest, pool_size)
 	if _to == null:
 		return false
 	_yaw = _motor.facing_yaw
@@ -235,13 +263,24 @@ func _process(delta: float) -> void:
 		Phase.SHOOT:
 			_travel(delta)
 			if _gone() >= _path.get_baked_length():
-				_splash()
-				_go(Phase.POOL)
+				if _door:
+					_splat()
+				else:
+					_splash()
+				_go(Phase.SOAK if _door else Phase.POOL)
+		Phase.SOAK:
+			_tell(&"wrapped", clampf(1.0 - t / splash_time, 0.0, 1.0))
+			_tell(&"reach", splat_size * lerpf(0.4, 1.0, 1.0 - pow(1.0 - minf(t / pool_time, 1.0), 2.0)) * (1.0 - smoothstep(0.0, 1.0, (t - splat_time) / soak_time)))
+			if t >= splat_time and _door:
+				var transit := InteriorTransit.find_or_make(_door)
+				transit.entered.connect(_seep_in, CONNECT_ONE_SHOT)
+				transit.enter(_door, _motor, true)
+				_door = null
 		Phase.POOL:
 			_slither(t)
-			_tell(&"wrapped", clampf(1.0 - t / splash_time, 0.0, 1.0))
-			_tell(&"reach", pool_size * lerpf(0.4, 1.0, 1.0 - pow(1.0 - minf(t / pool_time, 1.0), 2.0)))
-			if t >= pool_time:
+			_tell(&"wrapped", clampf(1.0 - t / splash_time, 0.0, 1.0) if _room == null else 0.0)
+			_tell(&"reach", pool_size * (lerpf(0.4, 1.0, 1.0 - pow(1.0 - minf(t / pool_time, 1.0), 2.0)) if _room == null else smoothstep(0.0, seep_time, t)))
+			if t >= (pool_time if _room == null else seep_time):
 				_let_go()
 				_here = null
 				if _leap > 0.0:  # he flies it himself, running on
@@ -250,10 +289,14 @@ func _process(delta: float) -> void:
 				_form()
 				_go(Phase.FORM)
 		Phase.FORM:
-			var u := clampf(t / (pop_time if _to == null else form_time), 0.0, 1.0)
-			_buds.whole = u
-			if _to != null:
-				_tell(&"wrapped", smoothstep(0.0, 0.45, u))  # the pool drawn up into it
+			var u := clampf(t / (pop_time if _to == null else form_time if _room == null else ooze_time), 0.0, 1.0)
+			if _room == null:
+				_buds.whole = u
+				if _to != null:
+					_tell(&"wrapped", smoothstep(0.0, 0.45, u))  # the pool drawn up into it
+			else:
+				_buds.whole = clampf(inverse_lerp(ooze_buds, 1.0, u), 0.0, 1.0)
+				_tell(&"wrapped", minf(u / ooze_drained, 1.0))
 			_motor.visual.set(&"tuck", _leap / leap_speed)
 			_motor.visual.set(&"pull", _spring * u * u)
 			if u >= 1.0:
@@ -302,6 +345,9 @@ func _melt() -> void:
 		_buds.setup(_motor, _head)
 		_motor.visual.get_skeleton().skeleton_updated.connect(_place_lump)
 	_tell(&"ground", -1e3)
+	_tell(&"wall", Vector3.ZERO)
+	_tell(&"flap", 1.0)
+	_tell(&"trail", 0.5)
 	_tell(&"wrapped", 1.0)
 	_tell(&"rock", Vector2.ZERO)
 	_tell(&"rounded", 1.0)
@@ -331,7 +377,11 @@ func _place_lump() -> void:
 	var drawn := _motor.get_global_transform_interpolated().origin
 	_lump_at = drawn + _buds.middle - _motor.global_position
 	_lump_half = lump * lerpf(1.0, lump_left, himself)
-	_lump_at.y = maxf(_lump_at.y, drawn.y + _lump_half.y)  # sat on the ground, not in it
+	var sat := 1.0  # on the ground, not in it
+	if phase == Phase.FORM and _room:  # up out of the pool, from flat in it
+		sat = smoothstep(0.0, ooze_buds * 1.5, t / ooze_time)
+		_lump_half = mound.lerp(_lump_half, sat)
+	_lump_at.y = maxf(lerpf(drawn.y, _lump_at.y, sat), drawn.y + _lump_half.y * sat)
 	if phase == Phase.FORM and _to == null:  # swelling out of the ball
 		var swollen := smoothstep(0.0, 0.35, _buds.whole)
 		_lump_at = _ball_at().lerp(_lump_at, swollen)
@@ -342,7 +392,7 @@ func _place_lump() -> void:
 	_tell(&"seed", t * 2.5)
 	_tell(&"forward", 0.3 * (1.0 - himself))
 	if phase == Phase.FORM and _to != null:
-		_tell(&"over", Vector3(drawn.x, _down.y + 0.1, drawn.z))
+		_tell(&"over", Vector3(drawn.x, _down.y + _pool_high(), drawn.z))
 
 
 ## Off as a wisp from where he is now.
@@ -351,13 +401,19 @@ func _become_wisp() -> void:
 	# All of it on ground level with where he ends up: a shorter slide if
 	# there isn't room, then a smaller leap.
 	_landed = false
-	_slide = pool_slide + _pace * pool_time
-	var room := WispPath.level_back(_motor, _to, _way, _pace * _airtime() + _slide + pool_size) - pool_size
-	if _leap > 0.0:
-		_leap = minf(_leap, room / _pace * _gravity * 0.5)
-	_slide = clampf(room - _pace * _airtime(), 0.0, _slide)
-	_down = _to - _way * (_pace * _airtime() + _slide)
-	_path = WispPath.arc(_motor, _lump_at, _down + Vector3.UP * ball_size, arc_least, arc_most, ball_size)
+	_end_high = ball_size
+	if _door:
+		var end := _door.front() + _door.out() * ball_size
+		_end_high = end.y - _door.global_position.y
+		_path = WispPath.lob(_lump_at, end, minf(arc_least, 0.2 * _lump_at.distance_to(end)))
+	else:
+		_slide = pool_slide + _pace * pool_time
+		var room := WispPath.level_back(_motor, _to, _way, _pace * _airtime() + _slide + pool_size) - pool_size
+		if _leap > 0.0:
+			_leap = minf(_leap, room / _pace * _gravity * 0.5)
+		_slide = clampf(room - _pace * _airtime(), 0.0, _slide)
+		_down = _to - _way * (_pace * _airtime() + _slide)
+		_path = WispPath.arc(_motor, _lump_at, _down + Vector3.UP * ball_size, arc_least, arc_most, ball_size)
 	_trip = 0.0
 	_was_at = _path.sample_baked(0.0)
 	if _head:
@@ -377,7 +433,7 @@ func _travel(delta: float) -> void:
 	_trip += delta
 	var share := minf(_gone() / _path.get_baked_length(), 1.0)
 	var at := _path.sample_baked(share * _path.get_baked_length())
-	_here = at - (_lump_at - _from).lerp(Vector3.UP * ball_size, share)
+	_here = at - (_lump_at - _from).lerp(Vector3.UP * _end_high, share)
 	_tell(&"item_at", at)
 	_tell(&"seed", (melt_time + _trip) * 2.5)
 	var curled := minf(_trip / curl_time, 1.0)
@@ -411,19 +467,64 @@ func _splash() -> void:
 		_head.burst(_down + Vector3.UP * 0.1, 10, 4.2, trail_size, _way * 0.6)
 
 
+## The ball bursts flat on the door.
+func _splat() -> void:
+	var at := _door.front()
+	_tell(&"ground", _door.global_position.y)
+	_tell(&"wall", _door.out())
+	_tell(&"over", at + _door.out() * 0.1)
+	_tell(&"item_at", at + _door.out() * ball_size)
+	_tell(&"pooled", 1.0)
+	_tell(&"lumps", 0.0)
+	_tell(&"forward", 0.08)
+	_tell(&"reared", 0.0)
+	_tell(&"smear", 0.0)
+	if _head:
+		_head.burst(at + _door.out() * 0.1, 12, 4.2, trail_size, _door.out() * 0.6)
+
+
+## He's through, still a pool, on the doormat of `room`: over it to where
+## anyone else would come in.
+func _seep_in(room: Interior) -> void:
+	if phase != Phase.SOAK:  # knocked out of it on the way
+		_motor.frozen = false
+		return
+	_room = room
+	_pace = 0.0
+	_down = room.threshold_transform().origin
+	_to = room.entry_transform().origin
+	_way = _down.direction_to(_to)
+	_slide = _down.distance_to(_to)
+	_tell(&"ground", _down.y)
+	_tell(&"wall", Vector3.ZERO)
+	_tell(&"flap", 0.2)
+	_tell(&"trail", 2.0)
+	_tell(&"way", Vector2(_way.x, _way.z))
+	_tell(&"reach", 0.0)
+	_tell(&"wrapped", 0.0)
+	_slither(0.0)
+	_go(Phase.POOL)
+
+
 ## Seconds in the air, leaping out of the pool.
 func _airtime() -> float:
 	return 2.0 * _leap / _gravity
 
 
 ## The pool, and him in it, slid on `time` seconds from where it splashed: fast
-## at first, then at his own pace.
+## at first, then at his own pace. Seeping in, it eases there.
 func _slither(time: float) -> void:
 	var gone := func(x: float) -> float: return _pace * x + pool_slide * (1.0 - exp(-x / 0.07))
-	_here = _down + _way * _slide * gone.call(time) / gone.call(pool_time)
-	_tell(&"over", _here + Vector3.UP * 0.1)
-	_tell(&"item_at", _here + Vector3.UP * ball_size)
-	_tell(&"smear", 0.8 * exp(-time / 0.08))
+	var share: float = gone.call(time) / gone.call(pool_time) if _room == null else smoothstep(0.0, seep_time, time)
+	_here = _down + _way * _slide * share
+	_tell(&"over", _here + Vector3.UP * _pool_high())
+	_tell(&"item_at", _here + Vector3.UP * (ball_size if _room == null else 0.0))
+	_tell(&"smear", 0.8 * exp(-time / 0.08) if _room == null else 0.5 * (1.0 - share))
+
+
+## How high the pool's middle is (metres): seeping in, it's flat and quiet.
+func _pool_high() -> float:
+	return 0.1 if _room == null else 0.05
 
 
 ## The camera follows him, so he's carried along with it.
@@ -547,6 +648,8 @@ func _be_himself() -> void:
 
 func _finish() -> void:
 	_motor.visual.set(&"pull", 0.0)
+	_door = null
+	_room = null
 	phase = Phase.NONE
 	if not _motor.ragdoll.limp:
 		_motor.frozen = false

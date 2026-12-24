@@ -14,7 +14,10 @@ void vertex() {
 	vec3 p = sheet_facing(UV, n);
 	float theta;
 	vec3 right;
-	VERTEX = curve_point(p, theta, right) + camera_back * forward;
+	VERTEX = curve_point(p, theta, right);
+	if (is_main_view(CAMERA_POSITION_WORLD)) {
+		VERTEX += camera_back * forward;  // (its shadow stays under it)
+	}
 	NORMAL = n;
 }
 

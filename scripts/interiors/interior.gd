@@ -24,6 +24,12 @@ func entry_transform() -> Transform3D:
 	return ($Entry as Node3D).global_transform
 
 
+## Where the Imp seeps in as a pool: the doormat, facing into the room.
+func threshold_transform() -> Transform3D:
+	var into := -_exit.global_basis.z
+	return Transform3D(Basis.looking_at(Vector3(into.x, 0.0, into.z)), _exit.global_position)
+
+
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:

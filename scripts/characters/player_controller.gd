@@ -128,8 +128,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	var placer := get_tree().get_first_node_in_group(&"entity_placer") as EntityPlacer
 	if placer and placer.is_placing():
 		return  # those buttons place and cancel
-	if motor.hands.act() if use else _pick_up():
+	if (_open_door() or motor.hands.act()) if use else _pick_up():
 		get_viewport().set_input_as_handled()
+
+
+## The action button at a house's door: in he goes, whatever he's holding.
+func _open_door() -> bool:
+	var door := HouseDoor.at(motor)
+	return door != null and door.enter(motor)
 
 
 ## The pick-up button: put down what's in his hand, or else stash what's in

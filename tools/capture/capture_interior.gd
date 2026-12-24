@@ -1,5 +1,5 @@
 extends "res://tools/capture/capture_base.gd"
-## The Imp walks into the range house, wanders the room (camera turned once to
+## The Imp walks up to the range house's door and goes in, wanders the room (camera turned once to
 ## show the cutaway follow), and walks back out. 30 fps, real speed. The door's
 ## dip to black is drawn into the frames (it lives in the UI layer).
 
@@ -15,7 +15,9 @@ func run() -> void:
 	player.teleport(door.global_position + out * 2.6 + Vector3.UP * 0.05)
 	(cam as IsoCamera).snap_to_target()
 	await settle(30)
-	await _walk(-out, 110)
+	await _walk(-out, 60)
+	door.enter(player)
+	await _walk(Vector3.ZERO, 50)
 	await _walk(Vector3.ZERO, 20)
 	await _walk(Vector3(-1, 0, -1).normalized(), 70)
 	await _walk(Vector3(1, 0, 0), 70)
